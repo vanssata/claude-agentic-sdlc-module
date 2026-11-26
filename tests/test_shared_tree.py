@@ -50,7 +50,8 @@ templates/release-report.md
 templates/review-report.md
 templates/task-context.md
 using-riskrails.md
-workflows.md""".split("\n")
+workflows.md
+workers.md""".split("\n")
 
 SHARED_SET = r'''import os, sys
 sys.path.insert(0, os.path.join(sys.argv[1], "skills", "project-update"))
@@ -91,7 +92,7 @@ check(ufiles.sha(cur) in h.hashes("ai-init/" + P), "hashes() answers from index.
 check(h.shipped("ai-init/" + P, cur), "shipped() needs no blob")
 
 files = history.shared_files()
-check(len(files) == 25 and files.get(P) == cur, "shared_files() maps the 25 to .ai/<rel>", len(files))
+check(len(files) == 26 and files.get(P) == cur, "shared_files() maps the 26 to .ai/<rel>", len(files))
 
 paths = sorted(files)
 def refused():
@@ -108,7 +109,7 @@ tree = os.path.join(codex, "riskrails", "ai")
 shutil.copytree(upaths.SHARED, tree)
 os.remove(os.path.join(tree, "policies", "git.md")); os.remove(os.path.join(tree, "agents", "risk.md"))
 msg = refused()
-check(msg is not None and " 2 of the 25 " in msg, "require_shared: a partial tree refuses with the count", msg)
+check(msg is not None and " 2 of the 26 " in msg, "require_shared: a partial tree refuses with the count", msg)
 shutil.rmtree(tree); shutil.copytree(upaths.SHARED, tree)
 check(refused() is None, "require_shared: a full tree in every installed home passes")
 saved = upaths.SHARED
@@ -178,9 +179,9 @@ class SharedTree(ScratchCase):
         return run([RES, *args], cwd=cwd, merge=False)
 
     def test_01_the_shared_file_set(self):
-        self.check("the literal list names 25 files", len(SHARED) == 25, "the literal list is not 25 files")
+        self.check("the literal list names 26 files", len(SHARED) == 26, "the literal list is not 25 files")
         actual = sorted(files_under(AI, "f"))
-        self.check("ai/ holds exactly the 25 shared files", actual == sorted(SHARED),
+        self.check("ai/ holds exactly the 26 shared files", actual == sorted(SHARED),
                    "ai/ differs from the shared list: %s" % sorted(set(actual) ^ set(SHARED)))
         for f in ("policies/safety.md", "policies/security.md"):
             self.check(lbl("$f stays project-owned", f=f), not os.path.exists(os.path.join(AI, f)), lbl("$f must not be shared", f=f))
