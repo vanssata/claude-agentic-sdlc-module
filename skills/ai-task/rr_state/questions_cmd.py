@@ -109,8 +109,11 @@ def cmd_ask(args, root, rt=rr_runtime.Runtime()):
         handoff.write_handoff(root, state, "stage", rt=rt)
         task.save(root, state)
     print("%s asked → %s" % (" ".join(new_ids), relative))
-    for line in rr_questions.render_prose([q for q in questions if rr_questions.is_pending(q)]):
+    pending = [q for q in questions if rr_questions.is_pending(q)]
+    for line in rr_questions.render_prose([q for q in pending if q["id"] in new_ids]):
         print(line)
+    if len(pending) > len(new_ids):
+        print("%d pending: %s" % (len(pending), ", ".join(q["id"] for q in pending)))
     for item in asked if state is not None else []:
         # A question with at most three options fits the dialog beside "Not now";
         # a longer one stays on the file route (R36.3).
@@ -146,6 +149,11 @@ def apply_answers(lines, by_id, assignments, args, relative):
 
 
 def cmd_answer(args, root, rt=rr_runtime.Runtime()):
+    if args.via == "self" and not args.topic:
+        fs.die("--via self records the model's own pick on a topic question (--topic SLUG); "
+               "a task's question is the human's: relay their pick with --via picker or --via prose")
+    if args.by is None:
+        args.by = rt.name if args.via == "self" else (os.environ.get("USER") or "unknown")
     state = None if args.topic else task.load(root, rt=rt)
     path = fs.questions_path(root, state, args.topic)
     with locks.question_lock(path):

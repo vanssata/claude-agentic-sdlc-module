@@ -1437,7 +1437,7 @@ class TestQuestions(Ported):
         self.assertEqual((self.questions()[0]["pending"], self.questions()[0]["choice"]), (False, "B"))
         last = self.of("question_answered")[-1]
         self.assertEqual((last["actor"], last["data"]["via"]), ("agent", "picker"))
-        self.assertIn("--via {picker,prose}", self.p.ok("answer", "--help").stdout)
+        self.assertIn("--via {picker,prose,self}", self.p.ok("answer", "--help").stdout)
 
     def test_free_text_and_the_prose_reply(self):
         self.ask_rounding()

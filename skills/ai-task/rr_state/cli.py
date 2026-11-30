@@ -92,10 +92,11 @@ def main():
     p.set_defaults(func=questions_cmd.cmd_ask)
 
     p = sub.add_parser("answer"); p.add_argument("assignment", nargs="*")
-    p.add_argument("--prose"); p.add_argument("--by", default=who)
+    p.add_argument("--prose"); p.add_argument("--by", default=None)
     # `file` is not offered: it is what --sync writes, and it is the one route
-    # that is recorded as a human's.
-    p.add_argument("--via", choices=["picker", "prose"], default="prose")
+    # that is recorded as a human's. `self` is the model's own pick on a topic
+    # question; cmd_answer names it by the runtime when --by is not given.
+    p.add_argument("--via", choices=["picker", "prose", "self"], default="prose")
     p.add_argument("--topic"); p.set_defaults(func=questions_cmd.cmd_answer)
 
     p = sub.add_parser("questions"); p.add_argument("--pending", action="store_true")
@@ -152,6 +153,8 @@ def main():
     p.add_argument("--slug", help="3-24 characters of [a-z0-9] words joined by '-': the id becomes "
                                   "T-YYYY-MM-DD-HHMM-<slug> (UTC). Default: derived from --goal")
     p.add_argument("--amend", action="store_true")
+    p.add_argument("--step", help="with --amend: the one step to widen (--files, --tests, --after)")
+    p.add_argument("--after", default="", help="with --amend --step: the steps it now waits for (\"+s9\")")
     p.add_argument("--batch", action="store_true", help="the batch loop of /rr-build-all (needs --by)")
     p.add_argument("--no-batch", dest="no_batch", action="store_true", help="opt out of weight.json batch.default")
     p.set_defaults(func=start.cmd_start)
@@ -191,7 +194,9 @@ def main():
     args = parser.parse_args()
     if getattr(args, "topic", None):
         # Topic mode never touches .ai/: it must work where there is none (I11).
-        args.func(args, fs.find_docs_root(args.root), rt=rr_runtime.Runtime())
+        # The runtime is named, never claimed: `answer --via self` writes it.
+        docs_root = fs.find_docs_root(args.root)
+        args.func(args, docs_root, rt=rr_runtime.Runtime(name=rr_runtime.detect_runtime(None, docs_root)))
         return
     if args.command == "profile":
         # Read-only and task-free: it answers where there is no .ai/ at all.

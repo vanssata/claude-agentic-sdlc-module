@@ -1,7 +1,7 @@
 """task: the task record — its schema, defaults, load and save, the task id, the steps and their order, and the old-surface routing.
 
 core: TASK_COMMANDS, apply_defaults, TASK_ID_RE, open_gate, SCHEMA, is_v7, apply_defaults_v7, task_files, _overlap, order_shared_files, ready_steps, old_surface_refusal
-shell: load, claim_runtime, save, sealed_task_ids, next_task_id, valid_task_id, load_v7, parse_steps, check_steps, abandon_old, route_surface, in_flight
+shell: load, claim_runtime, save, sealed_task_ids, next_task_id, valid_task_id, load_v7, parse_steps, check_steps, amend_step, abandon_old, route_surface, in_flight
 """
 # pylint: disable=protected-access  # parse_steps calls fs._split_files, which partition.json assigns to fs
 import contextlib
@@ -338,6 +338,39 @@ def check_steps(steps, implied=()):
 
     for step in steps:
         visit(step["id"], [])
+
+
+def amend_step(steps, step_id, files, tests, after, batch):
+    """R11: one step not yet done gains files, tests and `after` edges; nothing is removed.
+    Validates everything first, and the caller saves only when this returns.
+    Returns (gained, implied): what was new on the step, and the implied edges as
+    (later, earlier, what they share) — in a batch task, for pairs that include
+    this step where both are not done, the plan order deciding the direction."""
+    step = next((s for s in steps if s["id"] == step_id), None)
+    if step is None:
+        fs.die("no step %s (have: %s)" % (step_id, ", ".join(s["id"] for s in steps)))
+    if step.get("status") == "done":
+        fs.die("step %s is done: a done step is not amended. Amend a step not yet done, or widen the task "
+               "with 'state.py start --amend --files \"+a\" --why \"…\"'" % step_id)
+    wanted = {"files": files, "tests": tests, "after": after}
+    for entries in wanted.values():
+        for entry in entries:
+            if entry.startswith("-"):
+                fs.die("start --amend only adds: \"%s\" would remove — nothing on a step is ever removed" % entry)
+    gained = {key: [e for e in dict.fromkeys(e.lstrip("+").strip() for e in entries)
+                    if e and e not in step[key]] for key, entries in wanted.items()}
+    implied = []
+    if any(gained.values()):
+        step["files"] += gained["files"]
+        step["tests"] += gained["tests"]
+        step["after"] += gained["after"]
+        if batch:
+            at = steps.index(step)
+            for n, other in enumerate(steps):
+                if other is not step and other.get("status") != "done":
+                    implied += order_shared_files([other, step] if n < at else [step, other])
+    check_steps(steps, implied)
+    return gained, implied
 
 
 def ready_steps(state):

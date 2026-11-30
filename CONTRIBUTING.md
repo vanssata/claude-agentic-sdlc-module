@@ -176,7 +176,10 @@ A release is one pull request to `main`:
 
 - `python3 tools/sync-version.py X.Y.Z` sets the five version keys in
   `package.json`, `.claude-plugin/plugin.json`,
-  `.claude-plugin/marketplace.json` and `.codex-plugin/plugin.json`;
+  `.claude-plugin/marketplace.json` and `.codex-plugin/plugin.json`, and (for
+  a version with no prerelease part) the `npx riskrails@`, `badge/version-` and
+  `releases/tag/v` forms of the old version in `README.md`,
+  `docs/installation.md` and `docs/getting-started.md`; `--check` compares them;
 - a `## [X.Y.Z] — <date>` section in `CHANGELOG.md`, and its compare link;
 - the badge, the version line and the `npx riskrails@X.Y.Z` lines in the
   README, `docs/installation.md` and `docs/getting-started.md`, and the version

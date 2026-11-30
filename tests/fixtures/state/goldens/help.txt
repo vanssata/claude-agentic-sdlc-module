@@ -53,7 +53,7 @@ options:
 $ state.py answer --help
 exit 0
 --- stdout
-usage: state.py answer [-h] [--prose PROSE] [--by BY] [--via {picker,prose}] [--topic TOPIC] [assignment ...]
+usage: state.py answer [-h] [--prose PROSE] [--by BY] [--via {picker,prose,self}] [--topic TOPIC] [assignment ...]
 
 positional arguments:
   assignment
@@ -62,7 +62,7 @@ options:
   -h, --help            show this help message and exit
   --prose PROSE
   --by BY
-  --via {picker,prose}
+  --via {picker,prose,self}
   --topic TOPIC
 --- stderr
 
@@ -178,7 +178,7 @@ options:
 $ state.py start --help
 exit 0
 --- stdout
-usage: state.py start [-h] [--goal GOAL] [--workflow WORKFLOW] [--files FILES] [--tests TESTS] [--declare DECLARE] [--mode MODE] [--by BY] [--why WHY] [--steps STEPS] [--plan-file PLAN_FILE] [--task-id TASK_ID] [--slug SLUG] [--amend] [--batch] [--no-batch]
+usage: state.py start [-h] [--goal GOAL] [--workflow WORKFLOW] [--files FILES] [--tests TESTS] [--declare DECLARE] [--mode MODE] [--by BY] [--why WHY] [--steps STEPS] [--plan-file PLAN_FILE] [--task-id TASK_ID] [--slug SLUG] [--amend] [--step STEP] [--after AFTER] [--batch] [--no-batch]
 
 options:
   -h, --help            show this help message and exit
@@ -198,6 +198,10 @@ options:
                         id becomes T-YYYY-MM-DD-HHMM-<slug> (UTC). Default:
                         derived from --goal
   --amend
+  --step STEP           with --amend: the one step to widen (--files, --tests,
+                        --after)
+  --after AFTER         with --amend --step: the steps it now waits for
+                        ("+s9")
   --batch               the batch loop of /rr-build-all (needs --by)
   --no-batch            opt out of weight.json batch.default
 --- stderr

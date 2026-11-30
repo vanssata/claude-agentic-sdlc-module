@@ -24,6 +24,17 @@ STATE="python3 $AI_HOME/skills/ai-task/state.py"
 `$AI_HOME/skills/project-init/templates/spec.md`. Derive
 `<slug>` from the topic (kebab-case, at most five words). If
 `docs/sdlc/specs/<slug>.md` exists, offer to refine it instead of starting over.
+Before the first question, read the binding policies — `.ai/policies/`, the
+constitution, the ADRs — then the last lessons file, totals row first:
+`git log -1 --name-only --format= -- 'docs/sdlc/specs/*.lessons.md'`.
+
+The refine path of an existing spec:
+
+- new questions go through `ask --topic`;
+- earlier answers are never edited, and a reversed decision is a new question;
+- only the touched sections are redesigned;
+- a `Revised <date>: Q<n>` line goes under the title.
+
 When `$ARGUMENTS` is a path to an intent file, read it fully — it is small by
 design — and skip to step 3 with it as the intent.
 
@@ -56,11 +67,16 @@ questions and answers still go through `ask` and `answer`. Otherwise:
 - stop when each part of the intent can be filled with something concrete —
   five to eight questions is typical.
 
+`--via self` is attribution only: which questions a run may answer itself is
+not settled (`ROADMAP.md`). Where a pick is the model's own, it is recorded as
+such: `$STATE answer --topic <slug> Q1=B --via self` (`--by` optional).
+
 Never hand-edit the questions file; a human may fill an `[Answer]:` line
 themselves, and the file is the record.
 
 ## 3. Policies the spec must honour
 
+0. `.ai/policies/`: binding, read before the first question (§1).
 1. `docs/sdlc/constitution.md`, this project's principles `C1`…`C<n>`: cite the
    ones a decision rests on. If it is absent, say so in one line and go on.
 2. The repo-root instruction files (`CLAUDE.md`, `AGENTS.md` — when both exist,
@@ -77,7 +93,10 @@ Delegate to `architect` on the STRONG tier
 agent file's model is the tier). Give it the intent, the policy list, and ask for
 Requirements (numbered, testable, each naming the outcome it satisfies), Design
 (components, data flow, at least two alternatives rejected), Interfaces (exact
-shapes) and Risks. It writes no code. Only an EXPERT trigger from
+shapes) and Risks. Ask it also: which tests and goldens pin each change; the failure
+cases of any requirement that moves user files (a requirement that moves, overwrites or
+deletes a user's files names them: it stops halfway, it runs twice, and what it never
+touches); who reads each text. It writes no code. Only an EXPERT trigger from
 `<home>/riskrails/routing.md` — an irreversible data-model or API
 decision — moves this to the top tier.
 
@@ -99,8 +118,8 @@ the plan)
 — or, when an intent file was given, keep the line pointing at it. Fill
 `### Decisions taken` from `docs/sdlc/intent/<slug>.questions.md`: each answered
 question with the option chosen, in the order asked. It stops the plan from
-reopening a settled question. Then fill every template section from the
-architect's output and your policy pass, listing each policy in **Policy
+reopening a settled question. Every `file:line` written into the spec is grepped when written. Then fill every template
+section from the architect's output and your policy pass, listing each policy in **Policy
 conformance** with one line on how the design honours it.
 
 **Flagged concerns** is mandatory and last: policy against policy, policy

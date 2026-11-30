@@ -40,9 +40,10 @@ in `d80246c` the same day; the spec it named was never written.
   `start` flag (per task), or both — and whether the dialog switch
   (`.ai/policies/dialog.json`) is the same switch or a second one.
 - Which questions a Hybrid run may answer itself. A question carries
-  `--recommend`; a self-answer needs its own `via` in the journal
-  (`question_answered` today records `picker` or `prose`) so a human can tell
-  afterwards what was decided without them.
+  `--recommend`; a self-answer needs its own `via` so a human can tell
+  afterwards what was decided without them. The attribution part is done in
+  4.4.0: `answer --topic … --via self` on a topic question. Which questions a
+  run may answer itself is still open.
 - What stays human in every mode: approval of a full-mode tree, lowering a
   mode, running past `SUITE_BUDGET` or `REVIEW_BUDGET`, `--confirm-delete`,
   `memory pack`, `memory cleanup`. The AI mode cannot be a way around any of
@@ -102,7 +103,7 @@ touch the files of a task. The ones that shape the next work:
   `/sdlc-*` and the rest), the `<home>/claude-agentic` symlink and the
   `current.json` fallback were removed in 4.0; they do not come back.
 
-## 5. Next, for 4.4.0: the platform's own diet
+## 5. Next, for 4.5.0: the platform's own diet
 
 A refactoring of its own (constitution C3), never mixed with a feature change.
 Two things to settle in its spec: which design limits `.pylintrc` should turn

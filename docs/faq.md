@@ -8,7 +8,8 @@ Read the reason first: every refusal names the rule and the way out.
 
 - **`SCOPE_CHANGE_REQUIRED`** — the file is not in the task's files. Widen the
   task in place, `state.py start --amend --files "+<path>" --why "…"`; it is
-  journaled, the task is not re-planned. A file that belongs to a different
+  journaled, the task is not re-planned. One step not yet done widens with
+  `start --amend --step <id> [--files "+a"] [--tests "+t"] [--after "+s9"] --why "…"`. A file that belongs to a different
   change is recorded with `state.py memory risk add` and left for its own task.
 - **A secret** (`.env`, `secrets/`, a key, a dump) — refused for read and
   write everywhere under `.ai/`. A test fixture that trips it goes into

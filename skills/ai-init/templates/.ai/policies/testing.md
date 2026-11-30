@@ -38,6 +38,8 @@ else runs in between.
 | once, after the **last** step | the full fast suite — unit and integration, no e2e | `verify_command` |
 | once, at the **end of the task**, after the full suite is green | the end-to-end suite | `e2e_command` |
 
+- A pty or interactive test waits for the output it expects, with a timeout, and
+  never sleeps.
 - A step never runs the full suite, and **never** runs e2e. If the plan named
   no test for a step, nothing runs for it.
 - A step's tests are scoped by path or filter, not by `--stop-on-failure`: the

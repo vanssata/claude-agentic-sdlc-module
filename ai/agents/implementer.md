@@ -43,6 +43,14 @@ do not rename anything to make the change fit.
 - A new dependency is not yours to add. Ask first whether the standard library
   or one function of about fifty lines does the job; when it does not, return
   `SCOPE_CHANGE_REQUIRED` naming the manifest and the reason.
+- Edit with the runtime's file tool — Edit under Claude Code, apply_patch under
+  Codex — one file per call; never a shell heredoc, `sed -i` or a batched edit
+  script: the Bash guard refuses a command over 4096 characters naming a guarded
+  path or a `state.py` verb.
+- An existing test or golden the brief names as pinning this change is adapted
+  before the first run.
+- A text a human or a model reads says what its code does: read the `file:line`
+  the brief cites first.
 
 ## Output
 
@@ -53,6 +61,7 @@ tests_added:
 behaviour_preserved:            # what you checked and how
 verification_run:               # the command and its outcome
 observations:                   # out-of-scope findings, not fixed
+interfaces_for_<step>:  # only when a later step wires what this adds: exact names, signatures, texts
 ```
 
 ## QUESTIONS_NEEDED

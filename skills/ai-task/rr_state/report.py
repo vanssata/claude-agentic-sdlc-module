@@ -253,7 +253,11 @@ def task_md_lines(root, state):
         out.append("- %s · %s · %s · %s%s" % (step["id"], ", ".join(step["files"]),
                                               ", ".join(step["tests"]) or "no tests", step["status"],
                                               " · after %s" % ", ".join(step["after"]) if step.get("after") else ""))
-    out += ["amended %s: +%s — %s" % (a["ts"], ", ".join(a["added"]), fs.one_line(a["why"]))
+    out += ["amended %s step %s: %s — %s" % (a["ts"], a["step"], " · ".join(
+                "+%s %s" % (key, ", ".join(a[key])) for key in ("files", "tests", "after") if a.get(key)),
+                fs.one_line(a["why"]))
+            if a.get("step") else
+            "amended %s: +%s — %s" % (a["ts"], ", ".join(a["added"]), fs.one_line(a["why"]))
             for a in state.get("amendments") or []]
     out += ["", questions.QUESTIONS_SECTION, "", "none"]
     out += ["", "## Verify", "", "| n | scope | exit | tree | log | expected_fail |", "|---|---|---|---|---|---|"]
