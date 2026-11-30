@@ -4,6 +4,24 @@ Notable changes to RiskRails (npm package `riskrails`). Format: [Keep a Changelo
 
 ## [Unreleased]
 
+## [4.4.0] — 2026-11-30
+
+The lessons of the 4.3.0 build go into the base workflow: each brief carries the rule that would have saved a round, a wrong step can be widened in place, and the model's own pick is recorded as its own.
+
+### Added
+- `state.py start --amend --step <id> [--files "+a"] [--tests "+t"] [--after "+s9"] --why "…"` widens one step that is not done yet: files, tests and `after` edges are appended, never removed. A done or unknown step, a cycle, a self edge or an entry starting with `-` is refused, and a refusal writes nothing. In batch, an implied edge is printed as `ordered:`. The file-only `start --amend --files` is unchanged.
+- `state.py answer --topic SLUG Q1=B --via self` records the model's own pick on a topic question as `by <runtime> via self`; `questions --sync` keeps the line. A task's question keeps today's routes, and `--via self` without `--topic` is refused.
+- A standing lessons file: `/rr-build-all` copies `skills/project-init/templates/lessons.md` to `docs/sdlc/specs/<slug>.lessons.md`, adds one row per step and a totals row before `/rr-ship`; `/rr-spec` reads the last one before its first question.
+- `/rr-spec` has a refine path for an existing spec, and reads `.ai/policies/`, the constitution and the ADRs first; `/rr-plan` revises an existing plan instead of copying the template over it.
+- `tools/state-partition.py --write` fills `kind`, `signature` and `value_hash` from `rr_state/*.py` and appends new names, printing `added:` and `PROBLEM:`; it never deletes. `tools/sync-version.py` also sets and checks the version in `README.md`, `docs/installation.md` and `docs/getting-started.md`.
+
+### Changed
+- `state.py ask` prints only the questions it added, then `N pending: Q1, Q3`; the full list stays on `state.py questions`.
+- The implementer contract: edit with the runtime's file tool, one file per call, never a heredoc or `sed -i` (the Bash guard refuses a command over 4096 characters naming a guarded path or a `state.py` verb); pinning tests are adapted before the first run; the RESULT gains `interfaces_for_<step>:`.
+- The planner and `/rr-plan` grep `tests/` and `tests/fixtures/` for every text a row changes and put every hit into that row's files. A `/rr-build-all` fixer writes its test first and reports `failing_before:`.
+- The spec template asks a requirement that moves, overwrites or deletes a user's files for its failure cases; the `testing.md` template says a pty test waits for its output with a timeout and never sleeps.
+- **Upgrade:** the spec and lessons templates and the skills come with the plugin update (`npx riskrails@4.4.0`); `/rr-setup --update` brings the new `.ai/policies/testing.md`, and an edited copy waits for you.
+
 ## [4.3.0] — 2026-11-15
 
 A user without a terminal takes a task's routine decisions from the question dialog and sees what waits on them; the installer is one step wizard with a review before it writes, and an uninstall.
@@ -150,6 +168,7 @@ Project schema 10 → 11: run `/rr-setup --update` after upgrading.
 - Risk tiers replaced by the weight and three modes (light, guarded, full); `/ai-*` and `/sdlc-*` become `/rr-*` (old names kept as aliases).
 - Guards in one Python process; task state in `.ai/state/state.json`. See "Upgrade to 3.0" in the README.
 
+[4.4.0]: https://github.com/vanssata/claude-agentic-sdlc-module/compare/v4.3.0...v4.4.0
 [4.3.0]: https://github.com/vanssata/claude-agentic-sdlc-module/compare/v4.2.0...v4.3.0
 [4.2.0]: https://github.com/vanssata/claude-agentic-sdlc-module/compare/v4.1.0...v4.2.0
 [4.1.0]: https://github.com/vanssata/claude-agentic-sdlc-module/compare/v4.0.1...v4.1.0

@@ -94,7 +94,7 @@ d63a548c927cbcbce2ba1c9d0915b0d285b16aeb5a652c68c1525ed58d11970a  - .ai/policies
 099f3debfe1ce808502661de4a31c3a349f149f5fe7246691d41a4966179a63c  - .ai/policies/path-guard.json
 8ec171f0fbdf38cc6996d496f01491fd1f21f04a435a118ad979b127a8be06f1  - .ai/policies/safety.md
 7224ede803ea81e65a456e21b6028a0e848e8a880456c6503eebe7534ca4f6aa  - .ai/policies/security.md
-4c45aee9b9fc5f6b4e1d9739e434c4094975a5a8dec6b9703fb25f3080680c77  - .ai/policies/testing.md
+0c37ca3cca862657548d4859f5a776d55cda084265bb521b19272d6146716079  - .ai/policies/testing.md
 1fe215bdd21b1d4761fd72392e3141ff56880c8c1ea13d8056713d15cfb96262  - .ai/policies/verification.md
 2f6bfa6ae620c1f0d6c2003d3dc60de493333caac3dabd7055ce9863add94ac0  - .ai/policies/weight.md
 466b88a9f466be8801bb4104135fa12f9454abcc115f38fe9bbdcecebfcf6ad5  - .ai/policies/weight.project.json
@@ -178,7 +178,7 @@ d63a548c927cbcbce2ba1c9d0915b0d285b16aeb5a652c68c1525ed58d11970a  - .ai/policies
 099f3debfe1ce808502661de4a31c3a349f149f5fe7246691d41a4966179a63c  - .ai/policies/path-guard.json
 8ec171f0fbdf38cc6996d496f01491fd1f21f04a435a118ad979b127a8be06f1  - .ai/policies/safety.md
 7224ede803ea81e65a456e21b6028a0e848e8a880456c6503eebe7534ca4f6aa  - .ai/policies/security.md
-4c45aee9b9fc5f6b4e1d9739e434c4094975a5a8dec6b9703fb25f3080680c77  - .ai/policies/testing.md
+0c37ca3cca862657548d4859f5a776d55cda084265bb521b19272d6146716079  - .ai/policies/testing.md
 1fe215bdd21b1d4761fd72392e3141ff56880c8c1ea13d8056713d15cfb96262  - .ai/policies/verification.md
 2f6bfa6ae620c1f0d6c2003d3dc60de493333caac3dabd7055ce9863add94ac0  - .ai/policies/weight.md
 ea1b675f59ab9e97cd2b584f1e27428907a650fb8bc917fcf8f683f180cd5bac  - .ai/policies/weight.project.json

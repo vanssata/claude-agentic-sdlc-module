@@ -62,7 +62,8 @@ SCOPE_CHANGE_REQUIRED — say which file and why, then widen the task in place:
 $STATE start --amend --files "+<path>" --why "<why the task needs it>"
 ```
 
-The amendment is journaled; the task is not re-planned. A file that belongs to
+The amendment is journaled; the task is not re-planned. One step not yet done widens with
+`start --amend --step <id> [--files "+a"] [--tests "+t"] [--after "+s9"] --why "…"`. A file that belongs to
 a different change is not amended in — it is recorded with `$STATE memory risk
 add --title … --where "file:line" --label RISK --what …` (in files mode that
 writes `.ai/project/known-risks.md`) and left for its own task.

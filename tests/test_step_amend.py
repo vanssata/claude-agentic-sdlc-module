@@ -1,0 +1,200 @@
+#!/usr/bin/env python3
+"""exec" python3 -I "$0" "$@"
+R11: `state.py start --amend --step <id>` widens one step not yet done.
+
+Every refusal exits 1 and leaves state.json, events.jsonl and task.md byte-identical.
+"""
+import json
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from test_ai_task_state import ZERO, Project  # noqa: E402  pylint: disable=wrong-import-position
+
+FILES = "src/a.py,src/b.py,src/c.py,src/d.py"
+PLAN = [{"id": "s1", "files": ["src/a.py"], "tests": ["tests/test_widget.py"]},
+        {"id": "s2", "files": ["src/b.py"], "tests": []},
+        {"id": "s3", "files": ["src/c.py"], "tests": [], "after": ["s1", "s2"]}]
+
+
+class TestStepAmend(unittest.TestCase):
+    def setUp(self):
+        self.p = Project(files={"src/a.py": "a\n", "src/b.py": "b\n", "src/c.py": "c\n", "src/d.py": "d\n",
+                                "src/e.py": "e\n"})
+        self.plan_path = os.path.join(self.p.tmp.name, "plan.json")
+
+    def tearDown(self):
+        self.p.close()
+
+    def begin(self, plan=None, *extra, files=FILES):
+        with open(self.plan_path, "w", encoding="utf-8") as fh:
+            json.dump(PLAN if plan is None else plan, fh)
+        return self.p.ok("start", "--goal", "g", "--workflow", "feature", "--files", files,
+                         "--plan-file", self.plan_path, *ZERO, *extra)
+
+    def task_id(self):
+        return self.p.state()["task_id"]
+
+    def snapshot(self):
+        out = []
+        tid = self.task_id()
+        for path in (self.p.state_file(),
+                     os.path.join(self.p.root, ".ai", "reports", tid, "events.jsonl"),
+                     os.path.join(self.p.root, ".ai", "reports", tid, "task.md")):
+            with open(path, "rb") as fh:
+                out.append(fh.read())
+        return out
+
+    def step(self, step_id):
+        return next(s for s in self.p.state()["steps"] if s["id"] == step_id)
+
+    def refused(self, text, *args):
+        before = self.snapshot()
+        done = self.p.run(*args)
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertIn("state.py: " + text, done.stderr)
+        self.assertEqual(self.snapshot(), before)
+
+    def amend(self, *args):
+        return self.p.run("start", "--amend", *args)
+
+    def test_success_appends_and_journals(self):
+        self.begin()
+        done = self.p.ok("start", "--amend", "--step", "s2", "--files", "+src/e.py,+src/b.py",
+                         "--tests", "+tests/test_e.py", "--after", "+s1", "--why", "s2 needs e")
+        n = len(self.p.state()["approved_plan"]["steps"][0]["allowed_files"])
+        self.assertEqual(done.stdout.strip(),
+                         "step s2 amended: +files src/e.py · +tests tests/test_e.py · +after s1 (%d files in scope)" % n)
+        s = self.p.state()
+        step = self.step("s2")
+        self.assertEqual((step["files"], step["tests"], step["after"]),
+                         (["src/b.py", "src/e.py"], ["tests/test_e.py"], ["s1"]))
+        self.assertEqual(step["status"], "pending")
+        allowed = s["approved_plan"]["steps"][0]["allowed_files"]
+        self.assertIn("src/e.py", allowed)
+        self.assertIn("tests/test_e.py", allowed)
+        data = [e for e in self.p.events(s["task_id"]) if e["event"] == "scope_change"][0]
+        self.assertEqual(data["actor"], "agent")
+        self.assertEqual(data["detail"], "s2: +files src/e.py · +tests tests/test_e.py · +after s1 — s2 needs e")
+        self.assertEqual(data["data"], {"added": ["src/e.py", "tests/test_e.py"], "why": "s2 needs e", "step": "s2",
+                                        "files": ["src/e.py"], "tests": ["tests/test_e.py"], "after": ["s1"],
+                                        "implied": []})
+        self.assertEqual(s["amendments"][0]["step"], "s2")
+        line = [ln for ln in self.p.task_md(s["task_id"]).split("\n") if ln.startswith("amended ")]
+        self.assertEqual(len(line), 1)
+        self.assertRegex(line[0], r"^amended \S+ step s2: \+files src/e\.py · \+tests tests/test_e\.py "
+                                  r"· \+after s1 — s2 needs e$")
+
+    def test_ready_follows_new_edge(self):
+        self.begin()
+        self.assertEqual(self.p.ok("steps", "--ready").stdout.split(), ["s1", "s2"])
+        self.p.ok("start", "--amend", "--step", "s2", "--after", "+s1", "--why", "s2 reads what s1 writes")
+        self.assertEqual(self.p.ok("steps", "--ready").stdout.split(), ["s1"])
+
+    def test_batch_implied_edge_is_printed(self):
+        self.begin([{"id": "s1", "files": ["src/a.py"]}, {"id": "s2", "files": ["src/b.py"]},
+                    {"id": "s3", "files": ["src/c.py"]}], "--batch", "--by", "ivan")
+        done = self.p.ok("start", "--amend", "--step", "s2", "--files", "+src/a.py", "--why", "shares a")
+        self.assertIn("ordered: s2 after s1 (shares src/a.py)", done.stdout)
+        self.assertEqual(self.step("s2")["after"], ["s1"])
+        data = [e for e in self.p.events(self.task_id()) if e["event"] == "scope_change"][0]["data"]
+        self.assertEqual(data["implied"], [["s2", "s1", "src/a.py"]])
+        self.assertEqual(self.step("s3")["after"], [])             # a pair without the amended step is left alone
+        # the earlier step amended: the later one is put after it
+        done = self.p.ok("start", "--amend", "--step", "s1", "--files", "+src/c.py", "--why", "shares c")
+        self.assertIn("ordered: s3 after s1 (shares src/c.py)", done.stdout)
+        self.assertEqual(self.step("s3")["after"], ["s1"])
+
+    def test_no_implied_edge_outside_batch(self):
+        self.begin()
+        done = self.p.ok("start", "--amend", "--step", "s2", "--files", "+src/a.py", "--why", "shares a")
+        self.assertNotIn("ordered:", done.stdout)
+        self.assertEqual(self.step("s2")["after"], [])
+
+    def test_implied_edges_skip_done_steps(self):
+        self.begin([{"id": "s1", "files": ["src/a.py"]}, {"id": "s2", "files": ["src/b.py"]}], "--batch", "--by", "ivan")
+        self.p.ok("step-done", "s1")
+        done = self.p.ok("start", "--amend", "--step", "s2", "--files", "+src/a.py", "--why", "w")
+        self.assertNotIn("ordered:", done.stdout)
+        self.assertEqual(self.step("s1")["after"], [])
+
+    def test_refusals_leave_three_files_alone(self):
+        self.begin()
+        self.p.ok("step-done", "s1")
+        cases = (
+            (["--step", "s99", "--files", "+x", "--why", "w"], "no step s99 (have: s1, s2, s3)"),
+            (["--step", "s1", "--files", "+x", "--why", "w"],
+             "step s1 is done: a done step is not amended. Amend a step not yet done, or widen the task with "
+             "'state.py start --amend --files \"+a\" --why \"…\"'"),
+            (["--step", "s2", "--after", "+s3", "--why", "w"], "the steps' after form a cycle: "),
+            (["--step", "s2", "--after", "+s2", "--why", "w"], "step s2 lists itself in after"),
+            (["--step", "s2", "--after", "+s99", "--why", "w"],
+             "step s2 is after s99, which is not a step (have: s1, s2, s3)"),
+            (["--step", "s2", "--files=-src/b.py", "--why", "w"],
+             "start --amend only adds: \"-src/b.py\" would remove — nothing on a step is ever removed"),
+            (["--step", "s2", "--tests=-t", "--why", "w"],
+             "start --amend only adds: \"-t\" would remove — nothing on a step is ever removed"),
+            (["--step", "s2", "--after=-s1", "--why", "w"],
+             "start --amend only adds: \"-s1\" would remove — nothing on a step is ever removed"),
+            (["--step", "s2", "--files", "+x"],
+             "--amend --step s2 needs --files, --tests or --after (\"+a,+b\"), and --why "
+             "\"<why the step needs them>\""),
+            (["--step", "s2", "--why", "w"],
+             "--amend --step s2 needs --files, --tests or --after (\"+a,+b\"), and --why "
+             "\"<why the step needs them>\""),
+            (["--after", "+s1", "--why", "w"], "--after needs --step <id>: an after edge belongs to one step"),
+        )
+        for args, text in cases:
+            with self.subTest(args=args):
+                self.refused(text, "start", "--amend", *args)
+        self.refused("--step and --after belong to 'start --amend --step <id>': they widen one step of the task "
+                     "in flight", "start", "--step", "s2", "--files", "+x", "--why", "w")
+        self.refused("--step and --after belong to 'start --amend --step <id>': they widen one step of the task "
+                     "in flight", "start", "--after", "+s1", "--goal", "g")
+
+    def test_cycle_through_an_implied_edge(self):
+        self.begin([{"id": "s1", "files": ["src/a.py"], "after": ["s2"]}, {"id": "s2", "files": ["src/b.py"]}],
+                   "--batch", "--by", "ivan")
+        self.refused("the steps' after form a cycle: s1 -> s2 -> s1 (s2 after s1 is implied: they share src/a.py",
+                     "start", "--amend", "--step", "s2", "--files", "+src/a.py", "--why", "w")
+
+    def test_direct_cycle(self):
+        self.begin()
+        self.refused("the steps' after form a cycle: ", "start", "--amend", "--step", "s1", "--after", "+s3",
+                     "--why", "w")
+
+    def test_task_without_steps(self):
+        self.p.start()
+        self.refused("task %s has no steps: widen it with 'state.py start --amend --files \"+a\" --why \"…\"'"
+                     % self.task_id(), "start", "--amend", "--step", "s1", "--files", "+x", "--why", "w")
+
+    def test_rerun_is_unchanged_and_writes_nothing(self):
+        self.begin()
+        self.p.ok("start", "--amend", "--step", "s2", "--files", "+src/e.py", "--after", "+s1", "--why", "w")
+        before = self.snapshot()
+        done = self.p.ok("start", "--amend", "--step", "s2", "--files", "+src/e.py", "--after", "+s1", "--why", "w")
+        self.assertEqual(done.stdout.strip(), "step s2 unchanged: src/e.py, after s1 already there")
+        self.assertEqual(self.snapshot(), before)
+
+    def test_in_progress_step_keeps_status_and_gets_a_note(self):
+        self.begin()
+        self.assertEqual(self.step("s1")["status"], "in_progress")
+        before = self.step("s1")["tree_before"]
+        done = self.p.ok("start", "--amend", "--step", "s1", "--after", "+s2", "--why", "w")
+        self.assertIn("note: s1 is in progress and now waits for s2, which is not done: 'steps --ready' leaves it "
+                      "out until s2 is done", done.stdout)
+        self.assertEqual((self.step("s1")["status"], self.step("s1")["tree_before"]), ("in_progress", before))
+        self.assertEqual(self.p.ok("steps", "--ready").stdout.split(), ["s2"])
+
+    def test_file_form_is_unchanged(self):
+        self.begin()
+        done = self.p.ok("start", "--amend", "--files", "+src/e.py", "--why", "w")
+        self.assertIn("scope amended: +src/e.py", done.stdout)
+        data = [e for e in self.p.events(self.task_id()) if e["event"] == "scope_change"][0]["data"]
+        self.assertEqual(data, {"added": ["src/e.py"], "why": "w"})
+        self.assertRegex(self.p.task_md(self.task_id()), r"(?m)^amended \S+: \+src/e\.py — w$")
+
+
+if __name__ == "__main__":
+    unittest.main()

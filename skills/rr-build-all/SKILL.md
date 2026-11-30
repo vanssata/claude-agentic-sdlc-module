@@ -59,6 +59,8 @@ blocking question is not started.
    `start` itself (`ordered: s4 after s1 (shares …)`), so two implementers never hold one file.
    In full mode the written plan is the programme plan the human already accepted. With
    `batch.default` true in `.ai/policies/weight.json` the flag is implied; `--no-batch` opts out.
+   The lessons file: copy `skills/project-init/templates/lessons.md` (under `$AI_HOME`) to
+   `docs/sdlc/specs/<slug>.lessons.md`, and put that path in the task's own `--files`.
 3. **A human row** becomes a question the moment every step before it is done — asked
    **before** the next wave is dispatched:
    `$STATE ask "G1 is yours: <what>" --option "A: done" --option "B: not yet" --recommend A`,
@@ -90,12 +92,21 @@ spawn with no agent named, on that model. Its brief is the implementer contract,
 - Its own tests, run directly: `step_test_command` from `.ai/policies/testing.md` with the
   step's tests in place of `{files}`. **A subagent never calls `state.py`** — one state file,
   one writer, this session.
+- It names who reads each text the step writes and the `file:line` that text describes.
+- It lists the tests and goldens that pin what the step changes: "adapt them before the
+  first run".
+- A characterization golden recorded while another step of the same wave edits the code it
+  runs comes from `git archive HEAD`, unpacked into the implementer's own scratch directory.
 - It returns `## RESULT`, or `## SCOPE_CHANGE_REQUIRED`, or `## QUESTIONS_NEEDED`.
 
 After the wave, in this session:
 
-- `RESULT` → `$STATE step-done <id>` for each step. Exit 6 names a file outside the task:
-  `$STATE start --amend --files "+<path>" --why "…"`, then `step-done` again.
+- `RESULT` → `$STATE step-done <id>` for each step, then one row in the lessons file. Exit 6
+  names a file outside the task: `$STATE start --amend --files "+<path>" --why "…"`, then
+  `step-done` again. To widen one step not yet done:
+  `start --amend --step <id> [--files "+a"] [--tests "+t"] [--after "+s9"] --why "…"`. A step in
+  progress that gains an unfinished `after` gets a `note:`, not a stop — the session decides.
+- Sort every `observations` entry of the wave into a follow-up, a `memory risk add` or none.
 - `SCOPE_CHANGE_REQUIRED` → amend as above and send the same step again. A file that belongs
   to another change goes into `.ai/project/known-risks.md`, not into the task.
 - `QUESTIONS_NEEDED` → `$STATE ask --batch /path/questions.json`, show the questions, **stop**;
@@ -123,7 +134,7 @@ failure") — each with `file:line`. Then:
 - the new regressions, grouped by the file they point at → one fixer subagent per group, in
   parallel, at most `batch.parallel`, on the batch tier, briefed with the failures' excerpts
   and the files it may touch (that group's files, inside the task's). Fix the code, never the
-  test; report `files_changed` and what stayed unfixed;
+  test; report `files_changed` and what stayed unfixed. The fixer brief of §5 applies;
 - one run: `$STATE verify --scope all --after-fix "<n> regressions: <one line each>"`.
 
 Red again → the same once more. Exit 6 `SUITE_BUDGET` — past `batch.max_suite_runs`
@@ -152,6 +163,10 @@ EOF
   parallel; `$STATE verify --scope all --after-fix "B1,H1: …"` (red: §4's batch); then
   **§5 again, a full pass** — a fix batch across many files is a new change, not a scoped one.
 
+The fixer brief makes "test first" numbered steps: (1) write the test that pins the finding;
+(2) run it, put its failing line in RESULT as `failing_before:`; (3) fix the code; (4) run it
+green. A RESULT without `failing_before:` goes back (C2).
+
 Exit 6 `REVIEW_BUDGET` after `batch.review_rounds_max` passes (shipped 3 — three failed
 reviews) — the next verdict is the human's: the pick in the dialog, or the command it prints,
 in their own terminal. Show the open findings and **stop**. A `verify` past its budget inside
@@ -159,7 +174,7 @@ this loop is `SUITE_BUDGET`, handled the same way.
 
 ## 6. Ship
 
-`/rr-ship` — `close` measures the two facts and, in full mode, asks the human to approve,
+First add the totals row to the lessons file, ranked by cost. Then `/rr-ship` — `close` measures the two facts and, in full mode, asks the human to approve,
 exactly as for any task; for a documents-only change since the green suite it is
 `$STATE verify --scope step --files "<doc_tests>" && $STATE verify --scope e2e && $STATE close`. Suggest `/clear` after it.
 

@@ -37,7 +37,11 @@ When `$ARGUMENTS` is a spec (default: the newest `docs/sdlc/specs/*.md`):
 3. Challenge it before writing: *what could this break* (callers, migrations,
    config, other environments) and *which step is the riskiest — can it move
    earlier or be split*. The answers go into **Risks**; mark the risky step.
-4. Copy the template to `docs/sdlc/plans/<slug>.md`, fill **Files that change /
+   For every command, refusal or text a row changes, run
+   `grep -rl '<fixed phrase>' tests/ tests/fixtures/` and put every hit into that row's
+   files. Name the function and the place the text is printed, not only the file.
+4. Copy the template to `docs/sdlc/plans/<slug>.md` — when that plan already exists, revise
+   it instead of copying the template over it — and fill **Files that change /
    Order of work / Risks / Proof / Rollback**; Proof maps every requirement R<n>
    to a test or command. One round of corrections; suggest the commit
    `plan: <title>`. Each row of the plan is later one task, planned below —

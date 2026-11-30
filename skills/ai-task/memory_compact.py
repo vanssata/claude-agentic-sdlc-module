@@ -24,7 +24,7 @@ OTHER_RE = re.compile(r"^X\. Other")
 ANSWER_RE = re.compile(r"^\[Answer\]:\s*(.*)$")
 META_RE = re.compile(r"^asked: (\S+) · stage: (\S+)(?: · by: (.+))?$")
 CONTEXT_RE = re.compile(r"^context: (.+)$")
-TRAILER_RE = re.compile(r"\s+—\s+by ([^—]+?) via (picker|prose|file|terminal|unattended|dialog) at "
+TRAILER_RE = re.compile(r"\s+—\s+by ([^—]+?) via (picker|prose|file|terminal|unattended|dialog|self) at "
                         r"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)\s*$")
 CHOICE_TEXT_RE = re.compile(r"^([A-W])\s*[—:-]\s*(.+)$")
 OTHER_TEXT_RE = re.compile(r"^X\s*:\s*(.+)$")

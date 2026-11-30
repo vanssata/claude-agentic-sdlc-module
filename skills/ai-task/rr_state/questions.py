@@ -31,7 +31,7 @@ CONTEXT_RE = re.compile(r"^context: (.+)$")
 # The trailer must be a suffix free text cannot produce: a closed `via`
 # vocabulary, an exact timestamp, and a name that cannot span another em dash —
 # otherwise `X: we chose Adyen — by the way it is cheaper` eats its own answer.
-VIA_VALUES = "picker|prose|file|terminal|unattended|dialog"
+VIA_VALUES = "picker|prose|file|terminal|unattended|dialog|self"
 TRAILER_RE = re.compile(
     r"\s+—\s+by ([^—]+?) via (%s) at (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)\s*$" % VIA_VALUES)
 CHOICE_RE = re.compile(r"^[A-W]$")
