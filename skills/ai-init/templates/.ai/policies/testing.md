@@ -106,6 +106,14 @@ differently say so here — `bite_codes: 1,2` for pytest (2 is a collection
 error, such as a missing import), `1,2` for phpunit, `101` for cargo. Any other
 code is the runner's own usage error and does not count as a bite.
 
+`ran_pattern` (optional, in `policies/verification.md`) is a regex over the verify log whose first
+group captures the number of executed tests — unittest `Ran (\d+) tests?`, pytest `(\d+) passed`.
+A suite run that exits 0 but shows `Ran 0 tests`, or only skipped tests (unittest `OK (skipped=N)`
+with N equal to Ran; pytest `N skipped` and no `passed`), is not green: guarded and full mode
+record it red with the reason `zero tests ran` or `all tests skipped`; light mode stays green and
+prints a warning. With no `ran_pattern`, or a log the pattern does not match, the run is not
+measured and nothing changes. Only the log's tail is read.
+
 `lint_command` and `typecheck_command` are read by the deterministic sensors,
 never by a model. They decide, together with the test run, whether a light-mode change
 can skip its model review (`state.py close` measures them). A **missing** line is

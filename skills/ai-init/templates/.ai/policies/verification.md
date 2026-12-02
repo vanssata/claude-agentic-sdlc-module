@@ -11,6 +11,7 @@ typecheck_command:   # e.g. vendor/bin/phpstan analyse --no-progress | mypy . | 
 single_test:         # how to run one test, for the failing-test-first step of a bugfix
 doc_tests:           # the suites a documents-only edit runs after a green suite — e.g. tests/test_docs.py; `none` if the project has none
 bite_codes:          # exit codes that mean "a test failed" (default 1) — e.g. 1,2 for pytest and phpunit, 101 for cargo
+ran_pattern:         # optional: a regex over the verify log whose first group is the count of tests run — e.g. Ran (\d+) tests? for unittest, (\d+) passed for pytest; absent = not measured
 healthy_output:      # two or three lines of what a green run ends with
 
 ## Project specifics

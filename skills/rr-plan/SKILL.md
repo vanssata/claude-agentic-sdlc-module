@@ -29,8 +29,7 @@ When `$ARGUMENTS` is a spec (default: the newest `docs/sdlc/specs/*.md`):
    `$AI_HOME/skills/project-init/templates/plan.md`. If the spec's
    **Flagged concerns** holds unresolved items, list them and have the human
    resolve or explicitly accept each one before planning.
-2. If `superpowers:writing-plans` is available, use it for the step
-   granularity. Otherwise map each requirement to the files that must change
+2. Map each requirement to the files that must change
    (`grep -n`; `Explore` when a file is not found in a few calls), order the
    steps so each leaves the repository working, one step about one commit, and
    name the command or test that proves it.
@@ -43,7 +42,9 @@ When `$ARGUMENTS` is a spec (default: the newest `docs/sdlc/specs/*.md`):
 4. Copy the template to `docs/sdlc/plans/<slug>.md` — when that plan already exists, revise
    it instead of copying the template over it — and fill **Files that change /
    Order of work / Risks / Proof / Rollback**; Proof maps every requirement R<n>
-   to a test or command. One round of corrections; suggest the commit
+   to a test or command. Add a **Review focus** list (the likely uncovered inputs, each
+   with the test that covers it) and a **Global constraints** block, copied verbatim into
+   every implementer brief. One round of corrections; suggest the commit
    `plan: <title>`. Each row of the plan is later one task, planned below —
    unless the whole plan runs as one task through `/rr-build-all` (the project's
    `batch.default` in `weight.json`, or the developer's call): then every row

@@ -20,6 +20,14 @@ Intent: `docs/sdlc/intent/{{SLUG}}.md` · Spec: `docs/sdlc/specs/{{SLUG}}.md`
 
 <!-- Which tests / commands demonstrate each requirement is met. -->
 
+## Global constraints
+
+<!-- Rules every implementer follows; copied verbatim into every brief. -->
+
+## Review focus
+
+<!-- Likely uncovered inputs, each with the test that covers it. -->
+
 ## Rollback
 
 <!-- How to undo if it goes wrong after merge. -->

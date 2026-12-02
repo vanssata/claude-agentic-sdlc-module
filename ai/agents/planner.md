@@ -51,6 +51,9 @@ open_questions:
   `grep -rl '<fixed phrase>' tests/ tests/fixtures/`.
 - Put every hit into that row's files.
 - Name the function and the place the text is printed, not only the file.
+- The plan carries a **Review focus** list (likely uncovered inputs, each with
+  the test that covers it) and a **Global constraints** block that the main
+  session copies verbatim into every implementer brief.
 - For T5, migration analysis is part of the plan, not an afterthought: locks,
   table size, duration, deployment order, old-version compatibility, and a
   rollback that has been rehearsed rather than described.

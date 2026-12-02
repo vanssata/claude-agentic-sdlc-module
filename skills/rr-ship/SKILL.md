@@ -39,6 +39,8 @@ Then the mode table decides:
 | 4 | a question is pending | show it; §4 |
 | 5 `APPROVAL_REFUSED` | rejected, and nothing changed since | address the rejection, `verify --scope all`, close again |
 
+`close` also prints `tests_weakened` and `not proven:` lines, what a green result does not prove (e2e not run, test files deleted or heavily cut, untested paths the reviewer named); the human reads them before approving, and they never refuse the close.
+
 An edit after `verify` moves the tree: fact (a) goes red and `close` says so.
 Run `verify --scope all` once more rather than arguing with it.
 
