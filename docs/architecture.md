@@ -203,7 +203,8 @@ Nothing under `hooks/` imports `rr_state`, and `rr_state` imports nothing under
 
 From 4.2, `.ai/reports/` and `.ai/memory/` are git-ignored by default; they go
 to git only in a project that shares its record (`state.py memory enable
---share git`).
+--share git`, or a sharing storage mode picked in the `/rr-setup` dialog:
+`state.py storage migrate --to <mode> --apply`).
 
 The commands, by group: `start` (with `--amend`, `--mode --by`, `--plan-file`,
 `--batch`), `step-done`, `steps`, `batch`, `verify`, `review`, `close`;

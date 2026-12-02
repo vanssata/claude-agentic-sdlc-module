@@ -46,6 +46,7 @@ INTERPRETER_FLAG_RE = re.compile(r"^-[IS]+$")
 PUSH_REF_RE = re.compile(r"^[A-Za-z0-9._/-]+$")
 NPX_PACKAGE_RE = re.compile(r"^riskrails@[0-9A-Za-z.+-]+$")
 BATCH_ON = {"--by": True, "--why": False}   # `batch on` options, each at most once; True = required. rr_state/labels.py keeps the same table
+STORAGE_MODES = ("files-local", "files-shared-light", "files-shared-full", "db-local", "db-shared")   # rr_store.MODES; rr_state/labels.py keeps a copy
 TS = "%Y-%m-%dT%H:%M:%SZ"
 
 # hooks/guard/dialog.py -> the plugin root; the Stop reminder names its
@@ -329,15 +330,15 @@ def validate_label(label):
     if state_label_ok(tokens):
         return None
     return ("a label starts with git commit, git push, a human-only state.py command (approve, reject, "
-            "profile set, verify/review/start --by, batch on --by, memory enable) or npx riskrails@<v>")
+            "profile set, verify/review/start --by, batch on --by, memory enable, storage migrate --to <mode> --apply) or npx riskrails@<v>")
 
 
 def state_label_ok(tokens):
     """python3 [-I|-S…] <…/state.py> approve|reject|profile set|verify --by|
     review --by|start --mode … --by|batch on --by S [--why S]|memory enable [--author S] [--period month|quarter|year]
     [--index none|sqlite]: each option at most once, as two words, in any order, and no other
-    memory verb. rr_state/labels.py keeps the same rule; tests/test_dialog_contract.py pins the
-    two equal."""
+    memory verb; storage migrate --to <MODE> --apply, exactly. rr_state/labels.py keeps the same rule;
+    tests/test_dialog_contract.py pins the two equal."""
     if not tokens or not INTERPRETER_RE.match(tokens[0]):
         return False
     i = 1
@@ -348,6 +349,8 @@ def state_label_ok(tokens):
     rest = tokens[i + 1:]
     while rest[:1] in (["--root"], ["--runtime"]) and len(rest) >= 2:
         rest = rest[2:]
+    if rest[:2] == ["storage", "migrate"]:
+        return len(rest) == 5 and rest[2] == "--to" and rest[3] in STORAGE_MODES and rest[4] == "--apply"
     if rest[:2] == ["batch", "on"]:
         names, values = rest[2::2], rest[3::2]
         return (len(names) == len(values) == len(set(names)) and set(names) <= set(BATCH_ON)

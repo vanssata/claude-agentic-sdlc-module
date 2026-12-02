@@ -67,6 +67,10 @@ Not everything has a dialog route. These stay in your own terminal:
 
 - every `state.py memory` verb except `enable` (`disable`, `cleanup`, `pack`,
   `redact`);
+- `state.py storage set` and `storage migrate --resume|--abort`; a switch of
+  the storage mode, `storage migrate --to <mode> --apply`, may also be picked
+  in the `/rr-setup` dialog, since it moves the originals into a backup and
+  deletes nothing;
 - `update.py --confirm-delete`, which deletes files and is confirmed by a
   typed name;
 - approving a `full_irreversible` task, `state.py approve --confirm <operation>`.

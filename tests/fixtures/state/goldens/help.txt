@@ -560,10 +560,10 @@ options:
 $ state.py storage --help
 exit 0
 --- stdout
-usage: state.py storage [-h] {show,export,doc,set,migrate} ...
+usage: state.py storage [-h] {show,export,doc,set,migrate,sync} ...
 
 positional arguments:
-  {show,export,doc,set,migrate}
+  {show,export,doc,set,migrate,sync}
     show                the mode, the store, the database, the backups, the
                         remote
     export              read the record out of the active store, byte for byte
@@ -573,6 +573,8 @@ positional arguments:
                         exit 9 naming migrate
     migrate             move the record between stores: a dry run, or --apply
                         (the human's)
+    sync                db-shared: push the record to the Postgres remote and
+                        pull the other clones'
 
 options:
   -h, --help            show this help message and exit
@@ -669,5 +671,19 @@ options:
   --apply     run it: backup, copy, verify, flip, move
   --resume    finish an unfinished migration
   --abort     drop an unfinished migration that has not flipped yet
+--- stderr
+
+$ state.py storage sync --help
+exit 0
+--- stdout
+usage: state.py storage sync [-h] [--push-only | --pull-only | --status] [--timeout TIMEOUT]
+
+options:
+  -h, --help         show this help message and exit
+  --push-only        push, do not pull
+  --pull-only        pull, do not push
+  --status           what is pending and the last batch; no network
+  --timeout TIMEOUT  seconds for the connection and each statement (default 5,
+                     or sync.timeout_s of .ai/local/storage.json)
 --- stderr
 

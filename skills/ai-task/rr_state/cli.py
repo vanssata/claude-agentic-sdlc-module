@@ -102,6 +102,13 @@ def storage_parsers(sub):
     s.add_argument("--apply", action="store_true", help="run it: backup, copy, verify, flip, move")
     s.add_argument("--resume", action="store_true", help="finish an unfinished migration")
     s.add_argument("--abort", action="store_true", help="drop an unfinished migration that has not flipped yet")
+    s = ssub.add_parser("sync", help="db-shared: push the record to the Postgres remote and pull the other clones'")
+    only = s.add_mutually_exclusive_group()
+    only.add_argument("--push-only", dest="push_only", action="store_true", help="push, do not pull")
+    only.add_argument("--pull-only", dest="pull_only", action="store_true", help="pull, do not push")
+    only.add_argument("--status", action="store_true", help="what is pending and the last batch; no network")
+    s.add_argument("--timeout", type=float, help="seconds for the connection and each statement (default 5, or "
+                                                  "sync.timeout_s of .ai/local/storage.json)")
 
 
 def main():

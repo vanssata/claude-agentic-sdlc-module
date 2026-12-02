@@ -420,7 +420,10 @@ class TestOptions(OptionsProject):
                  "period": "quarter", "fts5": False},
                 {"key": "runtime", "state": "unset", "declared": [], "auto": INSTALLED},
                 {"key": "survey", "state": "unset"},
-                {"key": "verify", "state": "unset", "proposal": None, "also": []}]})
+                {"key": "verify", "state": "unset", "proposal": None, "also": []},
+                {"key": "storage", "state": "unset", "current": "default", "explicit": False,
+                 "move": {"tasks": 0, "logs": 0, "bytes": 0}, "sqlite_hooks": True, "wal": True,
+                 "remote_configured": False}]})
 
     def test_detects_configured(self):
         self.build()
@@ -431,8 +434,9 @@ class TestOptions(OptionsProject):
         data = self.options()
         self.assertEqual(data["ask"], [])
         self.assertEqual([(o["key"], o["state"]) for o in data["options"]],
-                         [("memory", "set"), ("runtime", "set"), ("survey", "set"), ("verify", "set")])
-        memory, runtime, _survey, verify = data["options"]
+                         [("memory", "set"), ("runtime", "set"), ("survey", "set"), ("verify", "set"),
+                          ("storage", "unset")])   # storage has its own rounds: never in `ask`, whatever --all says
+        memory, runtime, _survey, verify, _storage = data["options"]
         self.assertEqual((memory["current"], memory["period"]), ("packages", None))
         self.assertEqual((runtime["declared"], runtime["auto"]), (["claude"], "claude"))
         self.assertEqual(verify, {"key": "verify", "state": "set", "current": "make test"})
@@ -1137,11 +1141,163 @@ class TestOptionsOpenOutcomes(OpenProject):
                     got = setup.open_dialog("/p", spec)
                 self.assertEqual((got, stdout.getvalue(), stderr.getvalue()), (want, out, err))
 
+    def test_storage_and_share_go_with_open_only(self):
+        self.build()
+        for flag in ("--storage", "--share"):
+            done = self.run_setup("options", "--json", flag, "--root", self.root)
+            self.assertEqual((done.returncode, done.stdout), (2, ""))
+            self.assertIn("go with --open", done.stderr)
+        done = self.run_setup("options", "--open", "--storage", "--share", "--root", self.root)
+        self.assertEqual((done.returncode, done.stdout), (2, ""))
+        self.assertIn("not allowed with argument", done.stderr)
+
     def test_open_and_json_exclude_each_other(self):
         self.build()
         done = self.run_setup("options", "--open", "--json", "--root", self.root)
         self.assertEqual((done.returncode, done.stdout), (2, ""))
         self.assertIn("not allowed with argument", done.stderr)
+
+
+class TestStorageRounds(OpenProject):
+    """Round S (`options --open --storage`) and round S2 (`--open --share`): where the project's task record is kept
+    (docs/sdlc/specs/storage-modes.md, Design 6 and Setup option). Read by the human in the dialog, and by the model
+    that sends it; the options call keeps its four decisions."""
+
+    def migrate(self, mode):
+        return "python3 %s %s" % (shlex.quote(STATE), shlex.join(
+            ["--root", self.root, "storage", "migrate", "--to", mode, "--apply"]))
+
+    def mode(self, name):
+        self.write(".ai/policies/storage.json", json.dumps({"schema": 1, "mode": name}))
+
+    def round(self, flag, env):
+        """What a round sends: (the question, its option labels, the decision state.py stored). In a database mode the
+        decision is in the database, not in decision.json: the stored one is then None."""
+        done = self.open(flag, env=env)
+        [question] = self.asked(done)
+        stored = self.decisions()
+        return question, [o["label"] for o in question["options"]], stored[0] if stored else None
+
+    def settle(self):
+        for opened in self.decisions():
+            done = subprocess.run([sys.executable, "-I", STATE, "--root", self.root, "decision", "fallback", "--id",
+                                   opened["id"], "--why", "test"], capture_output=True, text=True, check=False,
+                                  env=dict(self.env))
+            self.assertEqual(done.returncode, 0, done.stderr)
+
+    def test_options_json_says_what_storage_is(self):
+        self.build()
+        self.write(".ai/reports/T-1/task.md", "x" * 10)
+        self.write(".ai/reports/T-2/task.md", "y" * 5)
+        self.write(".ai/state/logs/T-1/verify.log", "z" * 7)
+        self.mode("files-shared-full")
+        storage = self.option(self.options(), "storage")
+        self.assertEqual(storage, {"key": "storage", "state": "set", "current": "files-shared-full", "explicit": True,
+                                   "move": {"tasks": 2, "logs": 1, "bytes": 22}, "sqlite_hooks": True, "wal": True,
+                                   "remote_configured": False})
+        self.write(".ai/local/storage.json", "{}")
+        self.assertIs(self.option(self.options(), "storage")["remote_configured"], True)
+
+    def test_the_options_call_keeps_its_four_decisions(self):
+        """R1: a project that never picks storage is asked the four it is asked today, in that order."""
+        env = self.project("four")
+        self.assertEqual(self.options("--all")["ask"], ["memory", "runtime", "survey", "verify"])
+        self.open("--all", env=env)
+        self.assertEqual([d["setup_key"] for d in self.decisions()], ["memory", "runtime", "survey", "verify"])
+
+    def test_round_s_per_current_mode(self):
+        """Unset and files-local read alike (keep, a database, share); otherwise keep, the two local modes less the
+        current one, and share. Each switch is `storage migrate --to <mode> --apply`; `share` is a choice."""
+        share = "Shared with the team ▸"
+        cases = [("unset", None, ["Files, local — today's default (keep)", "db-local", share]),
+                 ("files-local", "files-local", ["Files, local — current (keep)", "db-local", share]),
+                 ("light", "files-shared-light", ["Keep — Knowledge through git (1.2)", "files-local", "db-local", share]),
+                 ("db-local", "db-local", ["Keep — Database, local", "files-local", share]),
+                 ("db-shared", "db-shared",
+                  ["Keep — Everything through a shared PostgreSQL (3)", "files-local", "db-local", share])]
+        for name, mode, want in cases:
+            with self.subTest(name):
+                env = self.project("s-" + name)       # self.root is this project's from here on
+                if mode:
+                    self.mode(mode)
+                question, got, stored = self.round("--storage", env)
+                self.assertEqual(got, [self.migrate(w) if w in ("files-local", "db-local") and i else w
+                                       for i, w in enumerate(want)])
+                self.assertEqual(question["header"], "Storage")
+                if stored:     # the files modes: what the skill reads back after a pick
+                    self.assertEqual((stored["setup_key"], stored["kind"]), ("storage", "setup"))
+                    self.assertEqual([o.get("value") for o in stored["options"]],
+                                     ["keep"] + [None] * (len(want) - 2) + ["share"])
+                    self.assertEqual([o["kind"] for o in stored["options"]],
+                                     ["choice"] + ["command"] * (len(want) - 2) + ["choice"])
+                self.settle()
+
+    def test_round_s_changes_nothing_but_the_decision(self):
+        env = self.project("s-quiet")
+        before = {rel: v for rel, v in snapshot(self.tmp).items() if "/.git/" not in rel and not rel.endswith("/.git")}
+        self.round("--storage", env)
+        after = {rel: v for rel, v in snapshot(self.tmp).items() if "/.git/" not in rel and not rel.endswith("/.git")}
+        changed = {rel for rel in after if rel not in before or after[rel] != before[rel]}
+        self.assertEqual({rel for rel in changed if "/.ai/state" not in rel and not rel.endswith("/.ai")}, set(),
+                         "only state.py's decision files")
+        self.assertFalse(os.path.exists(self.path(".ai/policies/storage.json")))
+
+    def test_round_s2_is_its_own_call_and_ends_with_back(self):
+        """S2 lists the three sharing modes less the current one, then `Back — keep <current>`; the db-shared entry
+        tells the human to set the connection in their own shell and the dialog never asks for it."""
+        env = self.project("s2")
+        question, got, stored = self.round("--share", env)
+        self.assertEqual(question["header"], "Share")
+        self.assertEqual((stored["setup_key"], [o["kind"] for o in stored["options"]]),
+                         ("share", ["command"] * 3 + ["choice"]))
+        self.assertEqual(got, [self.migrate("files-shared-light"), self.migrate("files-shared-full"),
+                               self.migrate("db-shared"), "Back — keep Files, local (today's default)"])
+        self.assertEqual(stored["options"][3]["value"], "keep")
+        db = stored["options"][2]["description"]
+        self.assertIn("RISKRAILS_DB_URL or .ai/local/storage.json in your own shell", db)
+        self.assertNotIn("postgres://", json.dumps(stored))
+        self.settle()
+        self.mode("files-shared-light")
+        _question, got, _stored = self.round("--share", env)
+        self.assertEqual(got, [self.migrate("files-shared-full"), self.migrate("db-shared"),
+                               "Back — keep Knowledge through git (1.2)"])
+
+    def test_round_s_never_opens_s2(self):
+        """Sharing sits behind a second, deliberate pick: no option of round S is a sharing command."""
+        env = self.project("s-no-share")
+        _question, got, _stored = self.round("--storage", env)
+        self.assertEqual([g for g in got if "files-shared" in g or "db-shared" in g], [])
+
+    def test_memory_is_unavailable_in_a_database_mode(self):
+        for mode in ("db-local", "db-shared"):
+            with self.subTest(mode):
+                self.build()
+                self.mode(mode)
+                data = self.options("--all")
+                memory = self.option(data, "memory")
+                self.assertEqual(memory["state"], "unavailable")
+                self.assertIn(mode, memory["why"])
+                self.assertNotIn("memory", data["ask"])
+        self.mode("files-shared-full")
+        self.assertEqual(self.option(self.options("--all"), "memory")["state"], "unset")
+
+    def test_without_a_dialog_the_command_is_printed_for_the_human(self):
+        """OPTIONS_FALLBACK: the questions as prose, then each storage command for the human's own terminal; nothing is
+        opened and nothing is written."""
+        self.build()
+        before = snapshot(self.tmp)
+        done = self.run_setup("options", "--open", "--storage", "--root", self.root)
+        self.assertEqual((done.returncode, done.stderr), (0, ""), done.stdout)
+        head, body = done.stdout.split("\n", 1)
+        self.assertTrue(head.startswith("OPTIONS_FALLBACK ") and "dialog.json" in head, head)
+        self.assertIn("   b) storage migrate --to db-local --apply — ", body)
+        self.assertIn("storage is switched from the human's own terminal when there is no dialog: %s\n" % self.migrate("db-local"),
+                      body)
+        self.assertEqual(snapshot(self.tmp), before)
+        done = self.run_setup("options", "--open", "--share", "--root", self.root)
+        for mode in ("files-shared-light", "files-shared-full", "db-shared"):
+            self.assertIn("own terminal when there is no dialog: %s\n" % self.migrate(mode), done.stdout)
+        self.assertNotIn("migrate --to files-local", done.stdout)
 
 
 if __name__ == "__main__":

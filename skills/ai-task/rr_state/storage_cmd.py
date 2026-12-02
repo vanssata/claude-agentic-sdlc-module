@@ -1,7 +1,7 @@
 """storage_cmd: `state.py storage show / export / set / migrate` -- what the storage mode is, the record read out of its store, and the human's two ways to change the mode (docs/sdlc/specs/storage-modes.md, Design 7 and 9).
 
 core: dsn_fingerprint, dsn_has_password, as_line, pick_lines, header, split_lines, canon, sha, verified, phase_no, open_decision_ids, track_target, safe_rel, make_item, row_item
-shell: store_module, memory_module, memory_problems, remote_config, tree_bytes, backups, db_size, quick_check_result, unfinished_migration, show_facts, print_show, cmd_storage_show, use_db, open_db, read_file, walk_names, files_task_items, db_task_items, task_items, log_item, hot_items, task_ids, all_items, all_log_names, check_out, write_items, export_selection, cmd_storage_export, refuse, crash_at, storage_human, run_git, set_by, tracked_paths, sqlite_problem, mount_fstype, wal_problem, files_manifest, db_manifest, json_file, flight_refusals, plan_refusals, build_plan, print_plan, restore_hint, corrupt, open_migrate_db, source_bytes, db_bytes, put_journal, put_consent, put_db, put_file, copy_item, scan, mark_item, mark_phase, pending_items, phase_backup, phase_copy, phase_verify, phase_move, prune_empty, gitignore_overrides, flip, phase_flip, phase_finish, migrate_run, migrate_abort, finish_text, cmd_storage_set, migrate_target, cmd_storage_migrate, cmd_storage
+shell: store_module, memory_module, memory_problems, remote_config, tree_bytes, backups, db_size, quick_check_result, unfinished_migration, show_facts, print_show, cmd_storage_show, use_db, open_db, read_file, walk_names, files_task_items, db_task_items, task_items, log_item, hot_items, task_ids, all_items, all_log_names, check_out, write_items, export_selection, cmd_storage_export, refuse, crash_at, storage_human, run_git, set_by, tracked_paths, sqlite_problem, mount_fstype, wal_problem, files_manifest, db_manifest, json_file, flight_refusals, plan_refusals, build_plan, print_plan, restore_hint, corrupt, open_migrate_db, source_bytes, db_bytes, put_journal, put_consent, put_db, put_file, copy_item, scan, mark_item, mark_phase, pending_items, phase_backup, phase_copy, phase_verify, phase_move, prune_empty, gitignore_overrides, flip, phase_flip, phase_finish, migrate_run, migrate_abort, finish_text, cmd_storage_set, migrate_target, cmd_storage_migrate, cmd_storage_sync, cmd_storage
 """
 import hashlib
 import io
@@ -30,6 +30,10 @@ try:
     import memory_store                   # the memory record's packages; beside state.py as rr_store is
 except ImportError:
     memory_store = None
+try:
+    import memory_remote                  # the Postgres sync; it loads psycopg only inside its functions
+except ImportError:
+    memory_remote = None
 
 ENV_DSN = "RISKRAILS_DB_URL"
 WHAT = ("task.md", "journal", "state", "docs", "all")
@@ -92,8 +96,13 @@ def remote_config(root):
     problem = None
     if not dsn:
         via = "file"
+        path = os.path.join(root, store_module().LOCAL_REL)
         try:
-            with open(os.path.join(root, store_module().LOCAL_REL), encoding="utf-8") as fh:
+            mode = os.stat(path).st_mode & 0o777
+            if mode & 0o077:
+                problem = "%s is mode %04o, readable by others: chmod 600 it, it holds the remote's URL (sync refuses it)" \
+                    % (store_module().LOCAL_REL, mode)
+            with open(path, encoding="utf-8") as fh:
                 data = json.load(fh)
             url = (data.get("remote") or {}).get("url") if isinstance(data, dict) else None
             dsn = url.strip() if isinstance(url, str) else ""
@@ -104,7 +113,7 @@ def remote_config(root):
     if not dsn:
         return {"configured": False, "via": None, "fingerprint": None, "password": False, "problem": problem}
     return {"configured": True, "via": via, "fingerprint": dsn_fingerprint(dsn),
-            "password": dsn_has_password(dsn), "problem": None}
+            "password": dsn_has_password(dsn), "problem": problem}
 
 
 def tree_bytes(path):
@@ -567,10 +576,12 @@ def crash_at(phase):
         os._exit(86)  # pylint: disable=protected-access
 
 
-def storage_human(root, what, rt=rr_runtime.Runtime()):
+def storage_human(root, what, rt=rr_runtime.Runtime(), allow_dialog=False):
     """`set` and `migrate --apply|--resume|--abort` are the human's, as `memory enable` is: a terminal outside
-    any agent session or AI_UNATTENDED. Returns the route for storage.json's `via`; else exit 5 and the command."""
-    via, why = dialog.human_route(root, rt=rt)
+    any agent session or AI_UNATTENDED. Only `migrate --to <mode> --apply` passes allow_dialog: the exact command the
+    human picked in /rr-setup's storage round is their answer (WP8). Returns the route for storage.json's `via`;
+    else exit 5 and the command."""
+    via, why = dialog.human_route(root, allow_dialog=allow_dialog, rt=rt)
     if via is None:
         cmd = " ".join(shlex.quote(a) for a in sys.argv[sys.argv.index("storage"):]) if "storage" in sys.argv \
             else "storage %s" % what
@@ -1319,7 +1330,10 @@ def cmd_storage_migrate(args, root, rt=rr_runtime.Runtime()):
     if args.to and args.to not in store.MODES:
         fs.die("unknown storage mode %r: one of %s" % (args.to, ", ".join(store.MODES)), 2)
     applying = args.apply or args.resume or args.abort
-    via = storage_human(root, "migrate", rt) if applying else None
+    via = storage_human(root, "migrate", rt, allow_dialog=bool(args.apply and args.to)) if applying else None
+    if via == "dialog":
+        pick = dialog.pick_data(dialog.DIALOG_PICK[0])
+        print("storage: via dialog (consent %s, decision %s)" % (pick["consent"], pick["decision"]))
     found, row = store.mode(root), unfinished_migration(root)
     with store.exit_on_failure():
         if args.abort:
@@ -1379,7 +1393,44 @@ def cmd_storage_doc(args, root, rt=rr_runtime.Runtime()):
     print("stored %s for task %s" % (args.name, args.task))
 
 
+def cmd_storage_sync(args, root, rt=rr_runtime.Runtime()):
+    """`storage sync`: push the unsynced record to the Postgres of db-shared and pull the other clones'
+    (memory_remote does the work). Read by the human at the terminal and the model that ran it: a
+    failure is a fixed class and the SQLSTATE, never the driver's text, so no DSN reaches it. Exit 3 when
+    the remote failed (the records stay pending), 1 when it is not configured, 9 outside db-shared."""
+    del rt
+    store = store_module()
+    found = store.mode(root)
+    if found["mode"] != "db-shared":
+        refuse("'storage sync' is for the db-shared mode; this project is %s" % found["mode"])
+    if memory_remote is None:
+        fs.die("memory_remote.py is missing beside state.py: re-run `npx riskrails`")
+    con = fs.db_for(root)
+    if con is None:
+        fs.die("the record of this project is not in the database right now (a task begun as files is in flight)", 3)
+    if args.status:
+        remote = remote_config(root)
+        print("remote: %s" % ("configured via %s (fingerprint %s)" % (remote["via"], remote["fingerprint"])
+                              if remote["configured"] else "not configured"))
+        if remote["problem"]:
+            print("problem: %s" % remote["problem"])
+        print("\n".join(memory_remote.status_lines(con)))
+        return
+    try:
+        cfg = memory_remote.read_config(root)
+        timeout = args.timeout if args.timeout is not None else cfg.timeout
+        if timeout <= 0:
+            fs.die("--timeout takes a number of seconds above 0", 2)
+        print("\n".join(memory_remote.sync(root, con, cfg, timeout, do_push=not args.pull_only,
+                                           do_pull=not args.push_only)))
+    except memory_remote.ConfigError as exc:
+        fs.die(str(exc), 1)
+    except memory_remote.SyncError as exc:
+        fs.die(memory_remote.failure_text(exc), 3)
+
+
 def cmd_storage(args, root, rt=rr_runtime.Runtime()):
     """Dispatch of `state.py storage <action>`."""
     {"show": cmd_storage_show, "export": cmd_storage_export, "set": cmd_storage_set,
-     "migrate": cmd_storage_migrate, "doc": cmd_storage_doc}[args.storage_action](args, root, rt=rt)
+     "migrate": cmd_storage_migrate, "doc": cmd_storage_doc,
+     "sync": cmd_storage_sync}[args.storage_action](args, root, rt=rt)

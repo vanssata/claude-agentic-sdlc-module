@@ -97,8 +97,7 @@ def cmd_recall(args, root, rt=rr_runtime.Runtime()):
 def cmd_memory(args, root, rt=rr_runtime.Runtime()):
     mem, store = memory_modules()
     action = args.memory_action
-    if store.db_store(root) and action in ("export", "verify", "migrate", "rebuild", "cleanup", "restore", "pack",
-                                           "redact"):
+    if store.db_store(root) and action in ("export", "verify", "migrate", "rebuild", "cleanup", "restore", "pack"):
         fs.die("'memory %s' works on .ai/memory/ files; in a database mode the compact record lives in %s and "
                "close writes it ('memory status', 'show', 'search', 'risks' read it)"
                % (action, store.rr_store.DB_REL), 2)
@@ -124,7 +123,8 @@ def memory_enable(args, root, mem, _store, rt=rr_runtime.Runtime()):
     print("memory: packages mode on (%s); every teammate's next close exports" % mem.io.POLICY_REL)
     if hook == "local":
         print("record: local — .ai/memory/ and .ai/reports/ are git-ignored; 'state.py memory enable --share git' "
-              "in your own terminal shares them through git and checks pushes")
+              "in your own terminal shares them through git and checks pushes (a sharing storage mode picked in "
+              "/rr-setup's storage question shares them too: 'state.py storage show')")
     else:
         print("pre-push: %s" % hook)
     if hook in ("foreign", "hookspath"):
@@ -328,10 +328,15 @@ def memory_pack(args, root, mem, _store, rt=rr_runtime.Runtime()):
                                                           len(removed)))
 
 
-def memory_redact(args, root, mem, _store, rt=rr_runtime.Runtime()):
+def memory_redact(args, root, mem, store, rt=rr_runtime.Runtime()):
     via = memory_human(root, "redact", rt=rt)
-    rid, name = mem.cleanup.redact(root, args.rid, args.field, args.why, by="%s via %s" % (os.environ.get("USER") or
-                                                                                   "unknown", via))
+    by = "%s via %s" % (os.environ.get("USER") or "unknown", via)
+    if store.db_store(root):
+        with store.rr_store.exit_on_failure():
+            rid = mem.cleanup.redact_db(store.rr_store.shared(root), args.rid, args.field, args.why, by=by)
+        print("redacted: %s in %s (new rid %s)" % (args.field, store.rr_store.DB_REL, rid))
+        return
+    rid, name = mem.cleanup.redact(root, args.rid, args.field, args.why, by=by)
     print("redacted: %s in %s (new rid %s)" % (args.field, os.path.join(mem.io.MEMORY_REL, name), rid))
 
 

@@ -187,6 +187,7 @@
     "cleanup",
     "restore",
     "redact",
+    "redact_db",
     "pack"
    ],
    "imports": [
@@ -884,6 +885,12 @@
   "redact": {
    "kind": "function",
    "signature": "(root, rid, field, why, by=None)",
+   "label": "shell",
+   "value_hash": null
+  },
+  "redact_db": {
+   "kind": "function",
+   "signature": "(con, rid, field, why, by=None)",
    "label": "shell",
    "value_hash": null
   },

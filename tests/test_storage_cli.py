@@ -134,6 +134,27 @@ class TestShow(Base):
             for word in SECRET + (dsn,):
                 self.assertNotIn(word, text)
 
+    def test_group_readable_dsn_file_is_a_problem_in_show_and_sync_status(self):
+        dsn = "postgresql://%s:%s@%s/%s" % (SECRET[0], SECRET[1], SECRET[2], SECRET[3])
+        path = self.p.path(rr_store.LOCAL_REL)
+        write(path, json.dumps({"schema": 1, "remote": {"url": dsn}}))
+        self.p.set_mode("db-shared")
+        rr_store.connect(self.p.root, "state").close()
+        for mode, fixed in ((0o644, False), (0o600, True)):
+            os.chmod(path, mode)
+            for args in (("storage", "show"), ("storage", "show", "--json"), ("storage", "sync", "--status")):
+                code, out, err = self.p.run(*args)
+                text = out.decode() + err.decode()
+                self.assertEqual(code, 0, (args, text))
+                if fixed:
+                    self.assertNotIn("chmod 600", text, args)
+                else:
+                    self.assertIn("chmod 600", text, args)
+                    if "--json" not in args:
+                        self.assertRegex(text, r"problem: .*0644.*chmod 600")
+                for word in SECRET + (dsn,):
+                    self.assertNotIn(word, text, args)
+
     def test_env_wins_over_file_and_fingerprint_follows_the_dsn(self):
         write(self.p.path(rr_store.LOCAL_REL), json.dumps({"remote": {"url": "postgresql://a@h/one"}}))
         file_fp = json.loads(self.p.run("storage", "show", "--json")[1])["remote"]

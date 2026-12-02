@@ -1,7 +1,7 @@
 """close: the `close` command -- what the mode table still owes, the gate, and the archive of a closed task.
 
 core: close_owed
-shell: cmd_close_v7, archive_v7, memory_after_close, memory_in_close_txn
+shell: cmd_close_v7, archive_v7, is_shared, sync_after_close, memory_after_close, memory_in_close_txn
 """
 import os
 
@@ -153,10 +153,32 @@ def archive_v7(root, state, tree, result, facts=None, rt=rr_runtime.Runtime()):
         if in_db:
             memory_in_close_txn(root, state)
             fs.dbx(root, "outbox_add", "export", state["task_id"])
+            if is_shared(root):
+                fs.dbx(root, "outbox_add", "push", state["task_id"])
     print("%s %s (%s): %s" % (state["task_id"], result, state["mode"],
                               os.path.relpath(fs.task_md_path(root, state), root)))
     print("state: %s" % os.path.relpath(target, root))
+    if in_db and is_shared(root):
+        sync_after_close(root)
     return in_db
+
+
+def is_shared(root):
+    """True in the db-shared mode, the one whose record goes to a remote."""
+    return fs.rr_store is not None and fs.rr_store.mode(root)["mode"] == "db-shared"
+
+
+def sync_after_close(root):
+    """db-shared: one push attempt after close's local commit (spec Design 8). Whatever fails prints the pending
+    line and close still exits 0; RISKRAILS_DB_SYNC=0 makes no attempt. Read by the human and the model."""
+    try:
+        import memory_remote              # pylint: disable=import-outside-toplevel
+    except ImportError:
+        return
+    con = fs.db_for(root)
+    if con is not None:
+        for line in memory_remote.attempt_at_close(root, con):
+            print(line)
 
 
 def memory_in_close_txn(root, state):

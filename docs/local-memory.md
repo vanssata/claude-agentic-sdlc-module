@@ -183,7 +183,9 @@ files/packages choice is unavailable, and `memory status` says so
 
 The record is shared exactly when git does not ignore `.ai/memory/`; a local
 record (git-ignored, the default) has nothing for git to carry. `state.py
-memory enable --share git` — the human's own terminal, no dialog route —
+memory enable --share git` — the human's own terminal, no dialog route (a
+sharing storage mode, `state.py storage migrate --to <mode> --apply`, is the
+one way to share the record that a `/rr-setup` dialog pick may run) —
 appends `!.ai/memory/` and `!.ai/reports/` to `.gitignore` and installs the
 pre-push hook; `--share local` appends the ignore lines again and removes our
 hook. The checks V1–V9 and `memory verify --fresh-clone` apply to a shared

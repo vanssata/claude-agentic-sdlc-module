@@ -1,6 +1,6 @@
 """dialog_cmd: the consent and decision commands -- decision open/show/settle/fallback, the pick applied, and the read-only consent view.
 
-core: SETTLE_EFFECT, INSTALL_RE, SETUP_VALUES, SETUP_VALUE_MAX, SETUP_SPEC_MAX, setup_option_why, setup_decision_why, setup_spec_why
+core: SETTLE_EFFECT, INSTALL_RE, SETUP_VALUES, STORAGE_KEYS, SETUP_VALUE_MAX, SETUP_SPEC_MAX, setup_option_why, setup_decision_why, setup_spec_why
 shell: cmd_decision, decision_open, install_open, read_setup_spec, setup_command_why, check_setup_labels, setup_open, decision_settle, apply_choice, cmd_consent
 """
 # pylint: disable=unused-argument  # uniform cli dispatch: cmd_consent takes rt like every command
@@ -20,7 +20,13 @@ SETTLE_EFFECT = {"defer": "defer", "keep": "ack", "ack": "ack", "answer": "answe
 # (what the skill applies is what the human read: one of these words, or, for verify only, a command shown verbatim
 # in its own label), the longest value, and the most characters of a spec it reads.
 SETUP_VALUES = {"memory": ("off", "keep"), "runtime": ("auto", "claude", "codex", "both"),
-                "survey": ("light", "full", "keep"), "verify": ("", "other", "keep", "edit")}
+                "survey": ("light", "full", "keep"), "verify": ("", "other", "keep", "edit"),
+                "storage": ("keep", "share"), "share": ("keep",)}
+STORAGE_KEYS = ("storage", "share")   # the decisions whose commands are `storage migrate --to <MODE> --apply`
+# The modes each round may offer: round S the local ones, round S2 (`share`, behind `SETUP_PICK storage=share`) the
+# sharing ones, so every sharing mode sits behind a second, deliberate pick.
+STORAGE_ROUND_MODES = {"storage": tuple(m for m in labels.STORAGE_MODES if m.endswith("-local")),
+                       "share": tuple(m for m in labels.STORAGE_MODES if not m.endswith("-local"))}
 SETUP_VALUE_MAX = 200
 SETUP_SPEC_MAX = 262144
 INSTALL_RE = re.compile(r"^npx riskrails@(\d+\.\d+\.\d+) --yes$")   # the one command an install decision offers
@@ -64,7 +70,7 @@ def cmd_decision(args, root, rt=rr_runtime.Runtime()):
 
 def decision_open(args, root, rt=rr_runtime.Runtime()):
     """The openers the model may call: --kind commit (git commit and git push), --kind setup (the /rr-setup
-    questions: choices that set a value, and this project's `memory enable`) and --kind install (one
+    questions: choices that set a value, this project's `memory enable` and its `storage migrate --to <MODE> --apply`) and --kind install (one
     `npx riskrails@X.Y.Z --yes`); nothing else."""
     if args.kind == "setup":
         setup_open(args, root, rt=rt)
@@ -203,25 +209,34 @@ def setup_spec_why(spec):
     return None if len(set(keys)) == len(keys) else "a decision key is used once"
 
 
-def setup_command_why(root, label):
-    """Why `label` is not exactly `python3 <this state.py> --root <this project> memory enable [options]`, else
-    None. validate_label alone also passes another --root, a --runtime, interpreter flags, approve and git commit
+def setup_command_why(root, label, key="memory"):
+    """Why `label` is not exactly `python3 <this state.py> --root <this project> memory enable [options]` (the
+    memory decision) or `... storage migrate --to <MODE> --apply` (the storage and share decisions), else None.
+    validate_label alone also passes another --root, a --runtime, interpreter flags, approve and git commit
     (R11, B1); the paths must be absolute, as the labels state_label writes."""
     why = labels.validate_label(label)
     if why:
         return why
     words = shlex.split(label)
-    if len(words) >= 6 and words[0] == "python3" and words[2] == "--root" and words[4:6] == ["memory", "enable"] \
+    verb = ["storage", "migrate"] if key in STORAGE_KEYS else ["memory", "enable"]
+    if len(words) >= 6 and words[0] == "python3" and words[2] == "--root" and words[4:6] == verb \
             and os.path.isabs(words[1]) and os.path.realpath(words[1]) == os.path.realpath(fs.ENTRY) \
             and os.path.isabs(words[3]) and os.path.realpath(words[3]) == os.path.realpath(root):
-        return None
+        if key not in STORAGE_KEYS or (len(words) == 9 and words[6] == "--to"
+                                       and words[7] in STORAGE_ROUND_MODES[key]):
+            return None
+        return ("the %s decision offers only the %s modes (%s)"
+                % (key, "local" if key == "storage" else "sharing", ", ".join(STORAGE_ROUND_MODES[key])))
+    if key in STORAGE_KEYS:
+        return ("a storage command is exactly python3 <this state.py> --root <this project> storage migrate "
+                "--to <mode> --apply")
     return ("a setup command is exactly python3 <this state.py> --root <this project> memory enable "
             "[--author S] [--period P] [--index none|sqlite]")
 
 
 def check_setup_labels(root, decisions):
-    """Every label of the spec, before anything is written (exit 6): only the memory decision offers a command, and
-    that is setup_command_why's; a choice never reads as a command, because the gate passes a Bash command equal
+    """Every label of the spec, before anything is written (exit 6): only the memory, storage and share decisions
+    offer a command, and that is setup_command_why's; a choice never reads as a command, because the gate passes a Bash command equal
     to any pick and dialog_pick runs a pick that is a state.py label; and a verify choice that sets a command
     shows it, whole, as one `span` of its label, because the skill applies the value and the human reads the
     label (R11, B1)."""
@@ -232,8 +247,8 @@ def check_setup_labels(root, decisions):
         for option in options:
             label = option["label"]
             if option["kind"] == "command":
-                why = setup_command_why(root, label) if item["key"] == "memory" else \
-                    "only the memory decision offers a command"
+                why = setup_command_why(root, label, item["key"]) if item["key"] == "memory" \
+                    or item["key"] in STORAGE_KEYS else "only the memory, storage and share decisions offer a command"
             elif not 0 < len(label) <= labels.LABEL_MAX or not label.isprintable():
                 why = "a choice label is 1 to %d printable characters" % labels.LABEL_MAX
             elif label.startswith(("python3", "git", "npx")) or labels.label_argv(label) \

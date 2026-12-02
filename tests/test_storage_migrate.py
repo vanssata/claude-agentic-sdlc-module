@@ -14,12 +14,14 @@ import hashlib
 import io
 import json
 import os
+import shlex
 import shutil
 import sqlite3
 import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -222,6 +224,48 @@ class TestDryRunAndRoutes(Base):
         self.assertEqual((data["schema"], data["mode"], data["via"], data["set_by"]),
                          (1, "db-local", "unattended", "Ivan Test"))
         self.assertNotIn("project_id", data)
+
+    def test_a_dialog_pick_of_the_exact_apply_command_is_the_human_route(self):
+        """WP8 (storage-modes F1): the command the human picked in /rr-setup's round S or S2, verbatim, lets
+        `migrate --to <mode> --apply` run once, and prints which consent it ran under; `set`, `--resume`,
+        `--abort`, another mode and a second run of the spent pick stay the terminal's (exit 5)."""
+        p = self.project()
+        home = os.path.join(p.tmp, "home")
+        os.makedirs(os.path.join(home, "riskrails"))
+        with open(os.path.join(home, "riskrails", "profile.json"), "w", encoding="utf-8") as fh:
+            json.dump({"plan": "max", "dialog": {"tool": "AskUserQuestion"}}, fh)
+        p.write(".ai/policies/dialog.json", json.dumps({"version": 1, "enabled": True, "window_seconds": 120,
+                                                        "stop_blocks_max": 2}))
+        env = {"CLAUDECODE": "1", "CLAUDE_CODE_SESSION_ID": "sess-1", "CLAUDE_CONFIG_DIR": home,
+               "CLAUDE_CODE_SESSION_ATTENDED": "1"}
+        label = "python3 %s --root %s storage migrate --to db-local --apply" % (shlex.quote(STATE), shlex.quote(p.root))
+        stamp, now = "%Y-%m-%dT%H:%M:%SZ", time.time()
+        pick = {"v": 1, "type": "pick", "id": "C1", "decision": "D1", "option": 2, "order": 1, "label": label,
+                "session": "sess-1", "tool_use_id": "toolu_forged", "transcript": "", "runtime": "claude",
+                "at": time.strftime(stamp, time.gmtime(now)), "expires_at": time.strftime(stamp, time.gmtime(now + 120))}
+        decision = {"id": "D1", "kind": "setup", "task": None, "runtime": "claude", "session": "sess-1", "tree": "",
+                    "opened_at": pick["at"], "opened_by": "the test", "header": "Storage", "multi_select": False,
+                    "question": "Storage?", "setup_key": "storage",
+                    "options": [{"kind": "choice", "label": "Keep", "value": "keep", "effect": "set", "n": 1},
+                                {"kind": "command", "label": label, "n": 2}]}
+        p.write(".ai/state/decision.json", json.dumps({"version": 1, "open": [decision]}))
+        p.write(".ai/state/consent.jsonl", json.dumps(pick) + "\n")
+        for args in (("set", "files-local"), ("migrate", "--resume"), ("migrate", "--abort"),
+                     ("migrate", "--to", "files-shared-light", "--apply"), ("migrate", "--to", "db-local", "--apply", "--resume")):
+            with self.subTest(args=args):
+                code, _, err = p.run("storage", *args, env=env)
+                self.assertIn(code, (2, 5), err)
+                self.assertFalse(p.exists(rr_store.MODE_REL))
+        for args in (("set", "files-local"), ("migrate", "--resume"), ("migrate", "--abort"),
+                     ("migrate", "--to", "files-shared-light", "--apply")):
+            self.assertEqual(p.run("storage", *args, env=env)[0], 5, args)
+        code, out, err = p.run("storage", "migrate", "--to", "db-local", "--apply", env=env)
+        self.assertEqual(code, 0, err)
+        self.assertIn("storage: via dialog (consent C1, decision D1)", out)
+        self.assertEqual(json.loads(p.read(rr_store.MODE_REL))["via"], "dialog")
+        self.assertEqual(p.run("storage", "migrate", "--to", "files-local", "--apply", env=env)[0], 5)
+        again = p.run("storage", "migrate", "--to", "db-local", "--apply", env=env)
+        self.assertNotEqual(again[0], 0, "the pick is spent")
 
     def test_usage_errors_exit_2(self):
         p = self.recorded()

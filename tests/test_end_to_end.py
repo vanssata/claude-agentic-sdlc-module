@@ -11,6 +11,7 @@ with AI_E2E=1 python3 -I -m unittest discover -s tests -p test_end_to_end.py.
 import json
 import os
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -62,6 +63,44 @@ class TestEndToEnd(unittest.TestCase):
                 self.assertEqual(self.reports(task), ["events.jsonl", "task.md"])
                 stops = [e for e in events if e["event"] in ("question_asked", "gate_requested")]
                 self.assertEqual(stops, [], "a light task stops for no one")
+
+    def test_light_path_in_db_local_under_each_runtime(self):
+        """Storage modes R17, R7: the same three calls in db-local; the task lives in the database and
+        no state.json, task.md or events.jsonl is left."""
+        self.p.write(".gitignore", ".ai/local/\n.ai/state/*\n.ai/reports/\n.ai/policies/storage.json\n")
+        for git in (["add", "-A"], ["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "ignore local"]):
+            subprocess.run(["git", "-C", self.p.root] + git, check=True, capture_output=True)
+        self.call("storage", "set", "db-local", human=True)
+        db_path = os.path.join(self.p.root, ".ai", "local", "riskrails.sqlite3")
+        for runtime in ("claude", "codex"):
+            with self.subTest(runtime=runtime):
+                self.calls = 0
+                out = self.call("start", "--goal", "copy fix (%s)" % runtime, "--workflow", "bugfix",
+                                "--files", "src/widget.py", "--tests", "tests/test_widget.py", *ZERO,
+                                runtime=runtime).stdout
+                task = out.strip().split("\n")[-2].split()[0]
+                self.p.write("src/widget.py", "x = '%s'\n" % runtime)
+                self.call("verify", "--scope", "all", runtime=runtime)
+                self.call("close", runtime=runtime)
+                self.assertEqual(self.calls, 3)
+                self.assertFalse(self.p.in_flight())
+                self.assertTrue(os.path.isfile(db_path))
+                con = sqlite3.connect(db_path)
+                try:
+                    self.assertEqual(con.execute("SELECT result FROM tasks WHERE task_id = ?", (task,)).fetchone(),
+                                     ("closed",))
+                    events = [json.loads(r[0]) for r in
+                              con.execute("SELECT line FROM journal WHERE task_id = ? ORDER BY seq", (task,))]
+                    self.assertEqual([r[0] for r in con.execute("SELECT name FROM docs WHERE task_id = ?", (task,))],
+                                     ["task.md"])
+                finally:
+                    con.close()
+                self.assertEqual({e["runtime"] for e in events}, {runtime})
+                self.assertEqual(events[-1]["event"], "task_closed")
+                self.assertEqual(os.listdir(os.path.join(self.p.root, ".ai", "state")) if os.path.isdir(
+                    os.path.join(self.p.root, ".ai", "state")) else [], [])
+                reports = os.path.join(self.p.root, ".ai", "reports")
+                self.assertEqual(os.listdir(reports) if os.path.isdir(reports) else [], [])
 
     def test_guarded_path(self):
         self.call("start", "--goal", "two-step change", "--workflow", "feature", "--files", "src/widget.py",

@@ -4,6 +4,28 @@ Notable changes to RiskRails (npm package `riskrails`). Format: [Keep a Changelo
 
 ## [Unreleased]
 
+## [4.5.0] — 2026-12-02
+
+A project chooses where its riskrails record lives and what of it git sees: files as before, or one SQLite database, kept local or shared through PostgreSQL. A project with no `.ai/policies/storage.json` behaves byte for byte as in 4.4.0.
+
+### Added
+- Five storage modes in `.ai/policies/storage.json`: `files-local`, `files-shared-light`, `files-shared-full`, `db-local` and `db-shared`. They differ in what git sees (the knowledge under `.ai/policies/`, `.ai/rules/`, `.ai/project/` and `docs/sdlc/`, with or without topic questions and the record); the hot state (the current task, the session, decisions, the consent ledger, the handoff) is never tracked.
+- `state.py storage show|export|set|migrate|sync|doc`. `show` prints the mode, the store, the database, the backups and the remote; `export` reads the record out of the active store byte for byte; `set` changes the mode when no data moves and otherwise exits 9 naming `migrate`; `migrate` is a dry run, or `--apply`, and moves the originals into `.ai/local/backup/` without deleting anything; `doc` puts in or shows a file an agent authors under `.ai/reports/<id>/`.
+- In the DB modes the hot state, journal, `task.md`, verify logs, consent ledger and close archive live in `.ai/local/riskrails.sqlite3` (Python standard library only) and a light task leaves no file under `.ai/state/` or `.ai/reports/`. The consent lines are hash-chained.
+- The memory record lives in the database in a DB mode, and the hooks read it there.
+- Postgres sync for `db-shared`: `state.py storage sync [--push-only | --pull-only | --status]`. `psycopg` is optional and loaded only when a sync runs. The connection string comes from `RISKRAILS_DB_URL` or from `.ai/local/storage.json` (mode `0600`) and is never printed. `RISKRAILS_DB_SYNC=0` turns off the push at close.
+- A managed `.gitignore` block for the chosen mode. `/rr-setup --update` keeps your `storage.json` and re-applies the block only when that file exists.
+- `/rr-setup` asks the storage question in its own rounds: round S (keep, or a local mode) and, behind a second deliberate pick, round S2 (the sharing modes).
+
+### Changed
+- A storage switch, including a sharing mode, may now be the exact command the human picked in the `/rr-setup` dialog, run verbatim and once (`.ai/policies/safety.md`). `storage set` and `storage migrate --resume|--abort` have no dialog route, and the `memory` verbs keep their terminal-only routes.
+- In a DB mode every hook reads the hot state from the database. Each hook call adds one stat of the database file and, when it exists, one read of about 1.5 to 3 ms; the files modes pay one failed stat.
+
+### Security
+- New denies: reading `.ai/local/storage.json`, which can hold the connection string, and writing the database through the `sqlite3` command line or an interpreter one-liner.
+- The database and its `-wal` and `-shm` files are `0600`, and a `.ai/local/` the plugin creates is `0700`, because the database holds the session prompt and the handoff.
+- **Upgrade:** the skills and hooks come with the plugin update (`npx riskrails@4.5.0`); `/rr-setup --update` brings the new `.ai/policies/safety.md`, and an edited copy waits for you. Switching to a DB mode is your choice: `state.py storage migrate --to db-local --apply` from your terminal, or the `/rr-setup` dialog.
+
 ## [4.4.0] — 2026-11-30
 
 The lessons of the 4.3.0 build go into the base workflow: each brief carries the rule that would have saved a round, a wrong step can be widened in place, and the model's own pick is recorded as its own.
