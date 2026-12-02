@@ -164,6 +164,25 @@ def handoff_path(root):
     return os.path.join(root, ".ai", "state", "handoff.md")
 
 
+def store_handoff(root, text):
+    """The one write of handoff.md: atomic, 0600. Raises on failure."""
+    path = handoff_path(root)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = "%s.%d.tmp" % (path, os.getpid())
+    with open(tmp, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    # It carries the user's verbatim instruction, so it is theirs to read.
+    # events.jsonl is committed with the task and stays 0644; this one is
+    # git-ignored and describes a session.
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, path)
+
+
+def remove_handoff(root):
+    with contextlib.suppress(OSError):
+        os.remove(handoff_path(root))
+
+
 def decision_path(root):
     return os.path.join(root, ".ai", "state", "decision.json")
 

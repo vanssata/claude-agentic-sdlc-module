@@ -387,13 +387,9 @@ def old_surface_refusal(state):
             % (state.get("task_id"), state.get("schema") or "<7"))
 
 
-def abandon_old(_args, root, rt=rr_runtime.Runtime()):
-    """close --abandon for a task the old surface started: the record moves to
-    .ai/state/logs/<task>/state.json as it is, and nothing else is measured."""
-    state = load(root, rt=rt)
-    state["result"] = "abandoned"
-    state["closed_at"] = fs.now()
-    journal.emit(root, state, "task_closed", "abandoned", {"abandoned": True, "surface": "old"}, rt=rt)
+def archive_state(root, state):
+    """The one write of the closed task's record, .ai/state/logs/<task>/state.json,
+    stamped and atomic; returns its path."""
     fs.ensure_logs(root, state["task_id"])
     target = os.path.join(fs.logs_dir(root, state["task_id"]), "state.json")
     state["updated_at"] = fs.now()
@@ -402,8 +398,18 @@ def abandon_old(_args, root, rt=rr_runtime.Runtime()):
         json.dump(state, fh, indent=2, ensure_ascii=False)
         fh.write("\n")
     os.replace(tmp, target)
-    with contextlib.suppress(OSError):
-        os.remove(fs.handoff_path(root))
+    return target
+
+
+def abandon_old(_args, root, rt=rr_runtime.Runtime()):
+    """close --abandon for a task the old surface started: the record moves to
+    .ai/state/logs/<task>/state.json as it is, and nothing else is measured."""
+    state = load(root, rt=rt)
+    state["result"] = "abandoned"
+    state["closed_at"] = fs.now()
+    journal.emit(root, state, "task_closed", "abandoned", {"abandoned": True, "surface": "old"}, rt=rt)
+    target = archive_state(root, state)
+    fs.remove_handoff(root)
     fs.remove_state(root)
     print("%s abandoned (old surface)" % state["task_id"])
     print("state: %s" % os.path.relpath(target, root))

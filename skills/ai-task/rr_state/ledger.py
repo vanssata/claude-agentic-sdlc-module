@@ -107,11 +107,32 @@ def live_picks(ledger, session, at=None):
     return live
 
 
+def load_decision_doc(root):
+    """decision.json as parsed, unchecked: the one read of the file. Raises what
+    open() and json.load() raise; each caller keeps its own handling."""
+    with open(fs.decision_path(root), encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def decisions_exist(root):
+    return os.path.exists(fs.decision_path(root))
+
+
+def ledger_exists(root):
+    return os.path.exists(fs.ledger_path(root))
+
+
+def read_ledger_from(root, position):
+    """consent.jsonl's bytes from the byte cursor on: the one raw read. Raises OSError."""
+    with open(fs.ledger_path(root), "rb") as fh:
+        fh.seek(position)
+        return fh.read()
+
+
 def read_decisions(root):
     """decision.json, or an empty document when there is none."""
     try:
-        with open(fs.decision_path(root), encoding="utf-8") as fh:
-            data = json.load(fh)
+        data = load_decision_doc(root)
     except FileNotFoundError:
         return {"version": 1, "open": []}
     except (OSError, ValueError, RecursionError) as exc:
