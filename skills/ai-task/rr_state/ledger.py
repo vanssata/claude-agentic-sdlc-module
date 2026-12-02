@@ -1,7 +1,7 @@
 """ledger: the consent ledger and the decision file, read and written as plain data.
 
 core: LEDGER_LINE_MAX, LEDGER_TYPES, parse_ts, latest_rounds, next_decision_id
-shell: ledger_append, read_ledger, live_picks, read_decisions, write_decisions
+shell: ledger_append, read_ledger, live_picks, read_decisions, write_decisions, load_decision_doc, decisions_exist, ledger_exists, ledger_size, read_ledger_from
 """
 import contextlib
 import json
@@ -120,6 +120,11 @@ def decisions_exist(root):
 
 def ledger_exists(root):
     return os.path.exists(fs.ledger_path(root))
+
+
+def ledger_size(root):
+    """consent.jsonl's length in bytes: the cursor a new task starts from. Raises OSError."""
+    return os.path.getsize(fs.ledger_path(root))
 
 
 def read_ledger_from(root, position):

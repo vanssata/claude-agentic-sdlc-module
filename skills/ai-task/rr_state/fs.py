@@ -1,6 +1,6 @@
 """The store: where the state, the session, the journal and the logs live, and the clock, the root search and the one subprocess runner.
 
-shell: ENTRY, now, now_ms, find_root, find_root_quiet, die, state_path, remove_state, read_session, safe_sensor, find_docs_root, questions_path, read_lines, run_text, read_text, current_tree, ensure_logs
+shell: ENTRY, now, now_ms, find_root, find_root_quiet, die, state_path, remove_state, read_session, safe_sensor, find_docs_root, questions_path, read_lines, run_text, read_text, current_tree, ensure_logs, log_path, store_handoff, remove_handoff
 core: session_path, journal_path, _split_files, SLUG_RE, one_line, handoff_path, decision_path, ledger_path, logs_dir, task_md_path
 """
 
@@ -225,6 +225,13 @@ def ensure_logs(root, task_id):
     if not os.path.exists(ignore):
         with open(ignore, "w", encoding="utf-8") as fh:
             fh.write("*\n")
+
+
+def log_path(root, task_id, name):
+    """The one place a command's log goes: .ai/state/logs/<task>/<name>, the
+    directory made first."""
+    ensure_logs(root, task_id)
+    return os.path.join(logs_dir(root, task_id), name)
 
 
 def task_md_path(root, state):

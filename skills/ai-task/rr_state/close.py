@@ -3,8 +3,6 @@
 core: close_owed
 shell: cmd_close_v7, archive_v7, memory_after_close
 """
-import contextlib
-import json
 import os
 
 from rr_state import dialog, fs, gate, handoff, journal, report, task
@@ -143,16 +141,8 @@ def archive_v7(root, state, tree, result, facts=None, rt=rr_runtime.Runtime()):
     journal.emit(root, state, "task_closed", "abandoned" if result == "abandoned" else "",
          {"abandoned": result == "abandoned", "mode": state["mode"], "w": state["weight"].get("w")}, rt=rt)
     report.write_task_md(root, state)
-    fs.ensure_logs(root, state["task_id"])
-    target = os.path.join(fs.logs_dir(root, state["task_id"]), "state.json")
-    state["updated_at"] = fs.now()
-    tmp = "%s.%d.tmp" % (target, os.getpid())
-    with open(tmp, "w", encoding="utf-8") as fh:
-        json.dump(state, fh, indent=2, ensure_ascii=False)
-        fh.write("\n")
-    os.replace(tmp, target)
-    with contextlib.suppress(OSError):
-        os.remove(fs.handoff_path(root))
+    target = task.archive_state(root, state)
+    fs.remove_handoff(root)
     fs.remove_state(root)
     print("%s %s (%s): %s" % (state["task_id"], result, state["mode"],
                               os.path.relpath(fs.task_md_path(root, state), root)))

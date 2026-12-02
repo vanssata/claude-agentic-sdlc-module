@@ -71,7 +71,7 @@ def cmd_reject(args, root, rt=rr_runtime.Runtime()):
     # A rejection needs no route, but a picked reject spends its pick, so the
     # approval decision settles.
     pick = dialog.dialog_pick(root, rt=rt)
-    if os.path.exists(fs.decision_path(root)):
+    if rr_ledger.decisions_exist(root):
         rr_ledger.read_decisions(root)    # an unreadable file refuses before anything is recorded (5580)
     task.claim_runtime(root, state, rt=rt)
     state["human_approval"].update({

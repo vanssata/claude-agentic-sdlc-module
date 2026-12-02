@@ -4,7 +4,6 @@ core: md_cell, waiting_line
 shell: two_facts, pending_questions, waiting_decisions, waiting, status_lines, schema_line, task_md_lines, write_task_md
 """
 import contextlib
-import json
 import os
 import re
 import sys
@@ -93,8 +92,7 @@ def waiting_decisions(root):
     writes: not settled, and not every command pick of the latest dialog call used.
     An unreadable decision.json waits for nobody here; the decision commands say why."""
     try:
-        with open(fs.decision_path(root), encoding="utf-8") as fh:
-            opened = json.load(fh)["open"]
+        opened = rr_ledger.load_decision_doc(root)["open"]
     except (OSError, ValueError, KeyError, TypeError, RecursionError):
         return []
     ledger = rr_ledger.read_ledger(root)
@@ -328,9 +326,7 @@ def write_task_md(root, state):
             if not any(questions.HEADING_RE.match(line) for line in section):
                 section = ["", "none"]
             text = "\n".join(before + section + ([""] if section[-1] else []) + after) + "\n"
-            with open(tmp, "w", encoding="utf-8") as fh:
-                fh.write(text)
-            os.replace(tmp, path)
+            questions.store_text(path, text)
     except Exception as exc:  # pylint: disable=broad-exception-caught  # derived artefact: never fatal
         with contextlib.suppress(OSError):
             os.unlink(tmp)

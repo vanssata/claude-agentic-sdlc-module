@@ -57,8 +57,7 @@ def run_v7(root, state, scope, args, tcfg, rt=rr_runtime.Runtime()):
         command = fs.safe_sensor(sensors.expand_files, command, files) or command
     runs = state["verify"]["runs"]
     n = len(runs) + 1
-    fs.ensure_logs(root, state["task_id"])
-    log = os.path.join(fs.logs_dir(root, state["task_id"]), "%s-%d.log" % (scope, n))
+    log = fs.log_path(root, state["task_id"], "%s-%d.log" % (scope, n))
     before = fs.current_tree(root)
     result = fs.safe_sensor(sensors.run_command, root, command, log, tcfg.get("timeout_seconds", 1800),
                          tcfg.get("log_max_bytes", 2097152))
