@@ -13,6 +13,7 @@ import json
 import os
 import re
 import shutil
+import statistics
 import subprocess
 import sys
 import tempfile
@@ -32,6 +33,7 @@ import state  # noqa: E402,F401  pylint: disable=wrong-import-position,unused-im
 from rr_state import dialog as rr_dialog, dialog_cmd as rr_dialog_cmd, labels as rr_labels  # noqa: E402  pylint: disable=wrong-import-position
 from test_ai_task_state import CLEAN, DIALOG_SESSION, STATE, DialogProject  # noqa: E402  pylint: disable=wrong-import-position
 from guard_harness import decision as decision_of, hook_output  # noqa: E402  pylint: disable=wrong-import-position
+import timing  # noqa: E402  pylint: disable=wrong-import-position
 
 PUSH = "git push origin feat/x"
 SPIKE = os.path.join(ROOT, "tests", "fixtures", "dialog")
@@ -869,16 +871,21 @@ class TestGateFastPath(HookCase):
 
     def test_gate_fast_path(self):
         """timed: the floor of the whole ai-guard.py process on a Grep payload, no decision.json.
-        Bare-interpreter and gate runs are interleaved and the minimum of each is compared:
-        load only adds time, a real slowdown raises every run including the minimum."""
-        budget = 0.015 * timed_factor()
-        bare, gate = [], []
+        Bare-interpreter, reference and gate runs are interleaved and the minimum of bare and
+        gate is compared: load only adds time, a real slowdown raises every run including the
+        minimum. The guard's own imports slow down under load too, so the 15 ms budget scales
+        by the reference's slowdown (tests/timing.py, capped at 4)."""
+        bare, ref, gate = [], [], []
         for _ in range(7):
             bare.append(timed(["python3", "-I", "-S", "-c", "pass"], ""))
+            ref.append(timing.reference_ms())
             gate.append(timed(["python3", "-I", "-S", os.path.join(ROOT, "hooks", "ai-guard.py")],
                               json.dumps(self.grep()), self.s.root))
+        budget = timing.budget_ms(15, ref) / 1000
         floor = min(gate) - min(bare)
-        self.assertLessEqual(floor, budget, "%.1f ms over the interpreter's start" % (floor * 1000))
+        self.assertLessEqual(floor, budget, "%.1f ms over the interpreter's start, budget %.1f ms "
+                             "(reference median %.1f ms, slowdown %.2f)"
+                             % (floor * 1000, budget * 1000, statistics.median(ref), timing.slowdown(ref)))
 
 
 class TestDecisionGate(HookCase):  # pylint: disable=too-many-public-methods  # one test per case keeps failures named
@@ -1519,13 +1526,6 @@ def timed(command, stdin, cwd=None):
     started = time.perf_counter()
     subprocess.run(command, input=stdin, capture_output=True, text=True, check=False, cwd=cwd)
     return time.perf_counter() - started
-
-
-def timed_factor():
-    try:
-        return float(os.environ.get("AI_TIMED_FACTOR") or 1)
-    except ValueError:
-        return 1.0
 
 
 class TestPayloadFields(unittest.TestCase):

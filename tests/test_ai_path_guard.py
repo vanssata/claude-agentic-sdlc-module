@@ -17,6 +17,7 @@ from string import Template
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from guard_harness import (FIXTURES, HookAsserts, guard, bash, codex_fixtures,  # noqa: E402  pylint: disable=wrong-import-position
                            decision, fixtures, run)
+import timing  # noqa: E402  pylint: disable=wrong-import-position
 
 TWIN_OF = "test-ai-path-guard.sh"
 # `pass "$name"` is decide()'s label parameter and `pass "and within $4 ms
@@ -100,19 +101,28 @@ class TestAiPathGuard(HookAsserts, unittest.TestCase):  # pylint: disable=too-ma
             out = self.out(payload, env)
             self.assertIn(needle, out, "%s: %s" % (label, out[:200]))
 
-    def timed(self, label, expect, payload, max_ms):
+    @staticmethod
+    def measured(action):
+        """ms of one run, and the slowdown of three reference runs around it (tests/timing.py)."""
+        ref = [timing.reference_ms()]
         t0 = time.monotonic()
-        self.decide(label, expect, payload)
+        action()
         ms = int((time.monotonic() - t0) * 1000)
+        ref += [timing.reference_ms(), timing.reference_ms()]
+        return ms, ref
+
+    def timed(self, label, expect, payload, max_ms):
+        ms, ref = self.measured(lambda: self.decide(label, expect, payload))
+        limit = timing.budget_ms(max_ms, ref)
         with self.subTest("%s: within %d ms (%d ms)" % (label, max_ms, ms)):
-            self.assertLess(ms, max_ms, "%s took %d ms" % (label, ms))
+            self.assertLess(ms, limit, "%s took %d ms, budget %.0f ms (slowdown %.2f)"
+                            % (label, ms, limit, timing.slowdown(ref)))
 
     def within(self, template, payload, max_ms):
-        t0 = time.monotonic()
-        self.out(payload)
-        ms = int((time.monotonic() - t0) * 1000)
+        ms, ref = self.measured(lambda: self.out(payload))
+        limit = timing.budget_ms(max_ms, ref)
         with self.subTest(Template(template).substitute(ms=ms)):
-            self.assertLess(ms, max_ms)
+            self.assertLess(ms, limit, "%d ms, budget %.0f ms (slowdown %.2f)" % (ms, limit, timing.slowdown(ref)))
 
     def b(self, command, cwd=None):
         return bash(command, cwd or self.root)
