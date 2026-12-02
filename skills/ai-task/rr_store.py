@@ -140,6 +140,11 @@ def mode(root):
     return out
 
 
+def store_of(mode_name):
+    """'files' or 'db': where the record of a mode lives."""
+    return _MODE_TABLE[mode_name][0]
+
+
 def _busy_ms(role):
     busy = _ROLES[role][0]
     if busy is None:
@@ -175,14 +180,39 @@ def connect(root, role):
     import sqlite3  # pylint: disable=import-outside-toplevel
     if role not in _ROLES:
         raise ValueError("unknown role %r" % role)
-    _, read_only, creates = _ROLES[role]
-    busy = _busy_ms(role)
+    creates = _ROLES[role][2]
     path = db_path(root)
     existed = os.path.isfile(path)
     if not creates and not existed:
         raise StoreError("no store database at %s" % DB_REL)
-    if creates:
+    old_umask = None
+    if creates and not existed:
+        # The database holds the user's prompts and handoff: private to the owner, like files mode.
+        # A .ai/local/ that already exists is the user's and keeps its mode; -wal/-shm take the main
+        # file's mode, and the umask covers a build that does not.
+        folder = os.path.dirname(path)
+        if not os.path.isdir(folder):
+            os.makedirs(os.path.dirname(folder), exist_ok=True)
+            os.makedirs(folder, mode=0o700, exist_ok=True)
+        old_umask = os.umask(0o077)
+        try:
+            os.close(os.open(path, os.O_CREAT | os.O_WRONLY, 0o600))
+        except OSError:
+            os.umask(old_umask)
+            raise
+    elif creates:
         os.makedirs(os.path.dirname(path), exist_ok=True)
+    try:
+        return _open(sqlite3, path, role, existed)
+    finally:
+        if old_umask is not None:
+            os.umask(old_umask)
+
+
+def _open(sqlite3, path, role, existed):
+    """The body of connect: open, check the schema, create it for a creating role."""
+    _, read_only, creates = _ROLES[role]
+    busy = _busy_ms(role)
     con = None
     try:
         con = sqlite3.connect(_uri(path) if read_only else path, uri=read_only, timeout=busy / 1000.0,
@@ -438,3 +468,213 @@ def quick_check(con):
     """[] when PRAGMA quick_check passes, else its messages."""
     rows = [r[0] for r in con.execute("PRAGMA quick_check")]
     return [] if rows == ["ok"] else rows
+
+
+def atomic_write(path, data, perm=0o644):
+    """Write `data` to `path` through a temp file in the same directory and an os.replace."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = "%s.%d.tmp" % (path, os.getpid())
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, perm)
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+        os.chmod(tmp, perm)
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+
+
+def write_mode_file(root, mode_name, via, by):
+    """Write .ai/policies/storage.json (schema 1). project_id is kept, and made (uuid4) only when the mode
+    turns shared and the file has none. Returns what it wrote."""
+    if mode_name not in MODES:
+        raise ValueError("unknown mode %r" % mode_name)
+    import uuid  # pylint: disable=import-outside-toplevel
+    data = {"schema": SCHEMA, "mode": mode_name}
+    pid = mode(root)["project_id"] or (str(uuid.uuid4()) if mode_name == "db-shared" else None)
+    if pid:
+        data["project_id"] = pid
+    data.update(set_at=now(), set_by=by, via=via)
+    atomic_write(os.path.join(root, MODE_REL), (json.dumps(data, indent=2) + "\n").encode("utf-8"))
+    return data
+
+
+_BLOCK_HEAD = "# riskrails storage "
+
+
+def _managed(block):
+    """True when `block` (its lines, header to footer) is the block of one of the five modes."""
+    head = block[0][len(_BLOCK_HEAD):].split(" ", 1)[0] if block and block[0].startswith(_BLOCK_HEAD) else None
+    return head in MODES and block == gitignore_block(head)
+
+
+def gitignore_plan(root, mode_name):
+    """What rewriting the managed block of .gitignore for `mode_name` takes: (action, bytes). action is
+    'same' (the block is there already: no write), 'write' (the whole new file). StoreError(code 9) for a
+    symlinked .gitignore and for a block that is not one of the five managed blocks (hand-edited, or a
+    half of one); its text names the expected block. CRLF files keep their line ending."""
+    expected = gitignore_block(mode_name)
+    path = os.path.join(root, ".gitignore")
+    if os.path.islink(path):
+        raise StoreError("STORAGE_REFUSED — .gitignore is a symlink; 'state.py storage' does not write through it:"
+                         " replace it with a regular file first", 9)
+    try:
+        with open(path, "rb") as fh:
+            data = fh.read()
+    except FileNotFoundError:
+        return "write", ("\n".join(expected) + "\n").encode("utf-8")
+    eol = "\r\n" if b"\r\n" in data else "\n"
+    lines = data.decode("utf-8", "surrogateescape").split("\n")
+    if lines[-1] == "":
+        lines.pop()
+    lines = [line[:-1] if line.endswith("\r") else line for line in lines]
+    starts = [i for i, line in enumerate(lines) if line.startswith(_BLOCK_HEAD)]
+    ends = [i for i, line in enumerate(lines) if line == BLOCK_END]
+    if starts or ends:
+        if len(starts) != 1 or len(ends) != 1 or ends[0] < starts[0] or not _managed(lines[starts[0]:ends[0] + 1]):
+            raise StoreError("STORAGE_REFUSED — the managed block in .gitignore was edited by hand, and "
+                             "'state.py storage' will not overwrite it. The block for %s is:\n%s\nRestore it, or "
+                             "remove the block, then run again" % (mode_name, "\n".join(expected)), 9)
+        if lines[starts[0]:ends[0] + 1] == expected:
+            return "same", None
+        lines[starts[0]:ends[0] + 1] = expected
+    else:
+        lines += ([""] if lines and lines[-1] != "" else []) + expected
+    return "write", (eol.join(lines) + eol).encode("utf-8", "surrogateescape")
+
+
+def gitignore_apply(root, mode_name):
+    """Rewrite the managed block; True when the file was written."""
+    action, data = gitignore_plan(root, mode_name)
+    if action == "same":
+        return False
+    path = os.path.join(root, ".gitignore")
+    try:
+        perm = os.stat(path).st_mode & 0o777
+    except FileNotFoundError:
+        perm = 0o644
+    atomic_write(path, data, perm)
+    return True
+
+
+# ---------------------------------------------------------------- the backend of state.py (WP4)
+
+STATE_REL = ".ai/state/state.json"        # a task still in flight as a file stays in the files (R19)
+_SHARED = {}                              # the one state-role connection of this process, and its root
+
+
+class exit_on_failure:  # pylint: disable=invalid-name  # used as a function: `with exit_on_failure():`
+    """For a command line: a StoreError or a sqlite3 failure inside the block ends the process with its
+    code (3 retry, 9 refused) and one fixed line, never a traceback. Anything else passes through."""
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        if exc_type is None:
+            return False
+        if isinstance(exc, StoreError):
+            code, text = exc.code, str(exc)
+        elif exc_type.__module__ == "sqlite3":
+            busy = "locked" in str(exc) or "busy" in str(exc)
+            code, text = 3, "store database %s: %s; retry, or run `state.py storage show --check`" % (
+                exc_type.__name__, "busy" if busy else "unusable")
+        else:
+            return False
+        import sys  # pylint: disable=import-outside-toplevel
+        print("state.py: %s" % text, file=sys.stderr)
+        raise SystemExit(code)
+
+
+def shared(root):
+    """The state-role connection of this process for `root`, opened on first use. Creates the file."""
+    if _SHARED.get("root") != root:
+        close_shared()
+        _SHARED["con"] = connect(root, "state")
+        _SHARED["root"] = root
+    return _SHARED["con"]
+
+
+def active():
+    """The connection shared() opened, or None: the questions lock asks it, and has no root."""
+    return _SHARED.get("con")
+
+
+def close_shared():
+    con = _SHARED.pop("con", None)
+    _SHARED.pop("root", None)
+    if con is not None:
+        con.close()
+
+
+def has_hot_state(root):
+    """True when the database holds a task in flight: a mode flipped back to files mid-task still serves it (R19)."""
+    if not has_db(root):
+        return False
+    try:
+        con = connect(root, "hook-read")
+    except (StoreError, ImportError):
+        return False
+    try:
+        return con.execute("SELECT 1 FROM hot WHERE slot = 'state'").fetchone() is not None
+    except Exception:  # pylint: disable=broad-exception-caught  # a store that cannot answer holds no task for us
+        return False
+    finally:
+        con.close()
+
+
+def task_db(root):
+    """The shared connection when this project's record is read and written in the database, else None.
+    The state file decides first: a task that began as a file finishes as one (R19), and a task that
+    began in the database finishes there when the mode has since changed back to files."""
+    if os.path.exists(os.path.join(root, STATE_REL)):
+        return None
+    if mode(root)["store"] != "db" and not has_hot_state(root):
+        return None
+    return shared(root)
+
+
+def task_doc_db(path):
+    """(connection, task id) when `path` is <root>/.ai/reports/<task>/task.md and that project keeps its
+    record in the database, else None. A topic questions file is never named task.md (R16)."""
+    if os.path.basename(path) != "task.md":
+        return None
+    task_dir = os.path.dirname(path)
+    reports = os.path.dirname(task_dir)
+    ai_dir = os.path.dirname(reports)
+    if os.path.basename(reports) != "reports" or os.path.basename(ai_dir) != ".ai":
+        return None
+    con = task_db(os.path.dirname(ai_dir))
+    return None if con is None else (con, os.path.basename(task_dir))
+
+
+def hot_note_decisions(con, count):
+    """The state slot mirrors how many decisions are open, so a hook reads both from one row."""
+    with write_txn(con):
+        con.execute("UPDATE hot SET open_decisions = ? WHERE slot = 'state'", (int(count),))
+
+
+def hot_count(con, slot):
+    """open_decisions of a slot, 0 when it is empty."""
+    row = con.execute("SELECT open_decisions FROM hot WHERE slot = ?", (slot,)).fetchone()
+    return row[0] if row else 0
+
+
+def task_known(con, task_id):
+    """True when any table holds a record of this task id: a new task never reuses one."""
+    return any(con.execute("SELECT 1 FROM %s WHERE task_id = ? LIMIT 1" % table, (task_id,)).fetchone()
+               for table in ("tasks", "docs", "journal", "logs"))
+
+
+def task_archive(con, task_id, state_body, started_at, closed_at, result):
+    """The closed task's last state, as the bytes state.json would hold."""
+    with write_txn(con):
+        con.execute("INSERT OR REPLACE INTO tasks(task_id, started_at, closed_at, result, archived_state)"
+                    " VALUES (?, ?, ?, ?, ?)", (task_id, started_at, closed_at, result, _blob(state_body)))
+
+
+def outbox_add(con, kind, ref):
+    """One row for the exporter or the pusher; the same (kind, ref) twice is one row."""
+    with write_txn(con):
+        con.execute("INSERT OR IGNORE INTO outbox(kind, ref, created_at) VALUES (?, ?, ?)", (kind, ref, now()))

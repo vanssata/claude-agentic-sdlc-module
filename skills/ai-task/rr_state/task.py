@@ -63,13 +63,12 @@ def apply_defaults(state):
 
 def load(root, required=True, claim=None, rt=rr_runtime.Runtime()):
     path = fs.state_path(root)
-    if not os.path.exists(path):
+    if not fs.state_exists(root):
         if required:
             fs.die("no task in flight (%s does not exist). Start one with state.py start." % path)
         return None
     try:
-        with open(path, encoding="utf-8") as fh:
-            data = json.load(fh)
+        data = json.loads(fs.read_state(root))
     except (OSError, ValueError, RecursionError) as exc:
         # Loud on purpose: a corrupt state file must never be silently replaced,
         # because ai-scope-guard's boundaries are derived from it.
@@ -112,12 +111,7 @@ def save(root, state):
     state["updated_at"] = fs.now()
     path = fs.state_path(root)
     try:
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        tmp = "%s.%d.tmp" % (path, os.getpid())
-        with open(tmp, "w", encoding="utf-8") as fh:
-            json.dump(state, fh, indent=2, ensure_ascii=False)
-            fh.write("\n")
-        os.replace(tmp, path)
+        fs.write_state(root, state)
     except OSError as exc:
         fs.die("cannot write %s (%s) — the state is the contract, so nothing was recorded" % (path, exc))
 
@@ -151,7 +145,8 @@ def next_task_id(root, goal="", slug=None, at=None):
     for n in range(1, 10):
         task_id = memory_format.new_task_id(stamp, memory_format.with_suffix(base, n))
         if not (os.path.exists(os.path.join(root, ".ai", "reports", task_id))
-                or os.path.exists(os.path.join(root, ".ai", "state", "logs", task_id)) or task_id in sealed):
+                or os.path.exists(os.path.join(root, ".ai", "state", "logs", task_id)) or task_id in sealed
+                or fs.task_in_db(root, task_id)):
             return task_id
     fs.die("%s and -2 … -9 are all taken this minute: start again with another --slug \"<3-24 characters>\""
         % memory_format.new_task_id(stamp, base), 2)
@@ -389,10 +384,15 @@ def old_surface_refusal(state):
 
 def archive_state(root, state):
     """The one write of the closed task's record, .ai/state/logs/<task>/state.json,
-    stamped and atomic; returns its path."""
-    fs.ensure_logs(root, state["task_id"])
+    stamped and atomic; returns its path. In the database it is the task's row, and the path is the
+    name `storage export --what state` gives it."""
     target = os.path.join(fs.logs_dir(root, state["task_id"]), "state.json")
     state["updated_at"] = fs.now()
+    if fs.db_for(root) is not None:
+        fs.dbx(root, "task_archive", state["task_id"], json.dumps(state, indent=2, ensure_ascii=False) + "\n",
+               state.get("created"), state.get("closed_at"), state.get("result"))
+        return target
+    fs.ensure_logs(root, state["task_id"])
     tmp = "%s.%d.tmp" % (target, os.getpid())
     with open(tmp, "w", encoding="utf-8") as fh:
         json.dump(state, fh, indent=2, ensure_ascii=False)

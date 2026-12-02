@@ -1,6 +1,6 @@
 """The store: where the state, the session, the journal and the logs live, and the clock, the root search and the one subprocess runner.
 
-shell: ENTRY, now, now_ms, find_root, find_root_quiet, die, state_path, remove_state, read_session, safe_sensor, find_docs_root, questions_path, read_lines, run_text, read_text, current_tree, ensure_logs, log_path, store_handoff, remove_handoff
+shell: ENTRY, now, now_ms, find_root, find_root_quiet, die, state_path, remove_state, read_session, safe_sensor, find_docs_root, questions_path, read_lines, run_text, read_text, current_tree, ensure_logs, log_path, store_handoff, remove_handoff, db_for, dbx, txn, doc_target, task_in_db, put_doc, state_exists, read_state, write_state
 core: session_path, journal_path, _split_files, SLUG_RE, one_line, handoff_path, decision_path, ledger_path, logs_dir, task_md_path
 """
 
@@ -16,6 +16,12 @@ try:
     import sensors                        # measurement only; it never writes this file
 except ImportError:                       # an old install that shipped state.py alone
     sensors = None
+
+# rr_store.py sits beside state.py; the entry puts that directory on sys.path.
+try:
+    import rr_store
+except ImportError:                       # an old install that shipped state.py alone
+    rr_store = None
 
 ENTRY = ""      # the entry's path: the entry sets it (fs.ENTRY = os.path.abspath(__file__)), code here reads it at call time
 
@@ -59,12 +65,113 @@ def die(message, code=1):
     sys.exit(code)
 
 
+def db_for(root):
+    """The database connection when this project's record lives there (storage.json says db), else None.
+    A task that began as a file finishes as one: while state.json exists the files serve it (R19). A
+    store that cannot be opened ends the command with exit 3 and one line, never a traceback."""
+    if rr_store is None:
+        return None
+    try:
+        with rr_store.exit_on_failure():
+            return rr_store.task_db(root)
+    except ImportError:
+        die("python has no sqlite3, and the storage mode of this project is db", 3)
+    return None
+
+
+def dbx(root, name, *args, **kwargs):
+    """rr_store.<name>(connection, *args) on the project's database; exit 3 when the store fails."""
+    con = db_for(root)
+    with rr_store.exit_on_failure():
+        return getattr(rr_store, name)(con, *args, **kwargs)
+
+
+@contextlib.contextmanager
+def txn(root):
+    """Several writes as ONE transaction in the database (re-entrant); in the files, no more than a block.
+    Never hold it across a subprocess."""
+    con = db_for(root)
+    if con is None:
+        yield
+        return
+    with rr_store.exit_on_failure(), rr_store.write_txn(con):
+        yield
+
+
+def doc_target(path):
+    """(connection, task id) when `path` is a task.md the database holds, else None."""
+    if rr_store is None or os.path.basename(path) != "task.md":
+        return None
+    try:
+        with rr_store.exit_on_failure():
+            return rr_store.task_doc_db(path)
+    except ImportError:
+        die("python has no sqlite3, and the storage mode of this project is db", 3)
+    return None
+
+
+def task_in_db(root, task_id):
+    """A task id the database already holds a record of (a new task never reuses one)."""
+    return db_for(root) is not None and dbx(root, "task_known", task_id)
+
+
+def put_doc(path, text):
+    """Store task.md in the database when it lives there; False when `path` is a file."""
+    target = doc_target(path)
+    if target is None:
+        return False
+    with rr_store.exit_on_failure():
+        rr_store.doc_put(target[0], target[1], "task.md", text)
+    return True
+
+
 def state_path(root):
     """The task's state file: state.json, the only name read."""
     return os.path.join(root, ".ai", "state", "state.json")
 
 
+def state_exists(root):
+    if db_for(root) is not None:
+        return dbx(root, "hot_get", "state") is not None
+    return os.path.exists(state_path(root))
+
+
+def read_state(root):
+    """state.json's text. Raises what open() raises; in the database an absent slot is FileNotFoundError."""
+    if db_for(root) is not None:
+        body = dbx(root, "hot_get", "state")
+        if body is None:
+            raise FileNotFoundError(state_path(root))
+        return body.decode("utf-8")
+    with open(state_path(root), encoding="utf-8") as fh:
+        return fh.read()
+
+
+def write_state(root, state):
+    """The one write of the task's state: atomic as a file; one row, with the step and the open decisions a
+    hook reads, in the database. Raises OSError on a file that cannot be written."""
+    con = db_for(root)
+    if con is not None:
+        text = json.dumps(state, indent=2, ensure_ascii=False) + "\n"
+        step = (state.get("approved_plan") or {}).get("current_step_id")
+        with rr_store.exit_on_failure():
+            rr_store.hot_put(con, "state", text, task_id=state.get("task_id"),
+                             step_id=step if isinstance(step, str) else None,
+                             open_decisions=rr_store.hot_count(con, "decision"))
+        return
+    path = state_path(root)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = "%s.%d.tmp" % (path, os.getpid())
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(state, fh, indent=2, ensure_ascii=False)
+        fh.write("\n")
+    os.replace(tmp, path)
+
+
 def remove_state(root):
+    if db_for(root) is not None:
+        dbx(root, "hot_del", "state")
+        return
     with contextlib.suppress(FileNotFoundError):
         os.remove(os.path.join(root, ".ai", "state", "state.json"))
 
@@ -82,8 +189,12 @@ def ai_unattended():
 def read_session(root):
     """The hook's sidecar (I5). Absent, half-written or unreadable is normal."""
     try:
-        with open(session_path(root), encoding="utf-8") as fh:
-            data = json.load(fh)
+        if db_for(root) is not None:
+            body = dbx(root, "hot_get", "session")
+            data = json.loads(body.decode("utf-8")) if body is not None else {}
+        else:
+            with open(session_path(root), encoding="utf-8") as fh:
+                data = json.load(fh)
     except (OSError, ValueError, RecursionError):
         return {}
     return data if isinstance(data, dict) else {}
@@ -137,6 +248,11 @@ def questions_path(root, state, topic):
 
 
 def read_lines(path):
+    target = doc_target(path)
+    if target is not None:
+        with rr_store.exit_on_failure():
+            body = rr_store.doc_get(target[0], target[1], "task.md")
+        return None if body is None else body.decode("utf-8").split("\n")
     try:
         with open(path, encoding="utf-8") as fh:
             return fh.read().split("\n")
@@ -165,7 +281,10 @@ def handoff_path(root):
 
 
 def store_handoff(root, text):
-    """The one write of handoff.md: atomic, 0600. Raises on failure."""
+    """The one write of handoff.md: atomic, 0600; one hot row in the database. Raises on failure."""
+    if db_for(root) is not None:
+        dbx(root, "hot_put", "handoff", text)
+        return
     path = handoff_path(root)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = "%s.%d.tmp" % (path, os.getpid())
@@ -179,6 +298,9 @@ def store_handoff(root, text):
 
 
 def remove_handoff(root):
+    if db_for(root) is not None:
+        dbx(root, "hot_del", "handoff")
+        return
     with contextlib.suppress(OSError):
         os.remove(handoff_path(root))
 

@@ -70,7 +70,10 @@ def load_lines(path):
 
 def store_text(path, text):
     """The one write of task.md or a questions file: atomic through '<path>.<pid>.tmp'.
-    Raises; a caller that cleans up removes that tmp itself."""
+    Raises; a caller that cleans up removes that tmp itself. task.md is the `docs` row of the task when
+    the database holds the record."""
+    if fs.put_doc(path, text):
+        return
     tmp = "%s.%d.tmp" % (path, os.getpid())
     with open(tmp, "w", encoding="utf-8") as fh:
         fh.write(text)
@@ -187,7 +190,8 @@ def is_pending(question):
 
 
 def write_questions(path, lines):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if fs.doc_target(path) is None:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
     if in_task_md(path):
         # Only §Questions is replaced; the other sections stay as rendered.
         before, section, after = split_task_md(load_lines(path) or [])

@@ -46,6 +46,9 @@ directly; the hooks, which run as `python3 -I -S`, load it by path.
 
   A hook role on a missing database raises `StoreError` with code 3. A schema other than
   `SCHEMA` raises code 9.
+- **The files are private to the owner.** A `.ai/local/` that `rr_store` creates is `0700`, the
+  database and its `-wal`/`-shm` files are `0600` (the database holds the session prompt and the
+  handoff); an existing `.ai/local/` keeps its mode.
 - **The file runs in WAL mode**, so readers never block the writer. `synchronous` is `NORMAL`,
   except `FULL` for a consent append. Where WAL cannot be switched on, creating the file is
   refused with code 9.

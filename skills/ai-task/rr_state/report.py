@@ -319,7 +319,8 @@ def write_task_md(root, state):
     path = fs.task_md_path(root, state)
     tmp = "%s.%d.tmp" % (path, os.getpid())
     try:
-        os.makedirs(os.path.dirname(path), exist_ok=True)
+        if fs.doc_target(path) is None:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
         with locks.question_lock(path):
             before, _, after = questions.split_task_md(task_md_lines(root, state))
             section = questions.question_lines(path)

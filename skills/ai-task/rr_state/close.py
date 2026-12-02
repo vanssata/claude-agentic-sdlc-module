@@ -1,7 +1,7 @@
 """close: the `close` command -- what the mode table still owes, the gate, and the archive of a closed task.
 
 core: close_owed
-shell: cmd_close_v7, archive_v7, memory_after_close
+shell: cmd_close_v7, archive_v7, memory_after_close, memory_in_close_txn
 """
 import os
 
@@ -54,8 +54,8 @@ def cmd_close_v7(args, root, rt=rr_runtime.Runtime()):
     """Two facts, the mode table, the gate, the archive; exits 2 naming what is owed."""
     state = task.load_v7(root, rt=rt)
     if args.abandon:
-        archive_v7(root, state, fs.current_tree(root), "abandoned", rt=rt)
-        memory_after_close(root, state["task_id"])
+        if not archive_v7(root, state, fs.current_tree(root), "abandoned", rt=rt):
+            memory_after_close(root, state["task_id"])
         return
     policy = rr_policy.weight_policy(root)
     tree = fs.current_tree(root)
@@ -119,13 +119,14 @@ def cmd_close_v7(args, root, rt=rr_runtime.Runtime()):
         approval = state["human_approval"]
         state["gate"].update(approved_by=approval.get("granted_by"), approved_at=approval.get("granted_at"),
                              via=approval.get("via"), approved_tree=state["gate"].get("tree"))
-    archive_v7(root, state, tree, "closed", facts, rt=rt)
-    memory_after_close(root, state["task_id"])
+    if not archive_v7(root, state, tree, "closed", facts, rt=rt):
+        memory_after_close(root, state["task_id"])
 
 
 def archive_v7(root, state, tree, result, facts=None, rt=rr_runtime.Runtime()):
     """§Changes and §Verdict into task.md, the state into .ai/state/logs/<task>/,
-    and nothing else under reports/ (D4, R8)."""
+    and nothing else under reports/ (D4, R8). In the database, one transaction; returns True then, so
+    the caller leaves the memory export of the files to memory_in_close_txn."""
     base = state["diff"].get("base_tree")
     stats = {f["path"]: f for f in (fs.safe_sensor(sensors.numstat, root, base, tree) or [])} if base and tree else {}
     names = (facts or {}).get("diff") or fs.safe_sensor(sensors.diff_files, root, base, tree) or []
@@ -138,20 +139,44 @@ def archive_v7(root, state, tree, result, facts=None, rt=rr_runtime.Runtime()):
     state["result"] = result
     state["closed_at"] = fs.now()
     state["next_action"] = "none — task %s" % result
-    journal.emit(root, state, "task_closed", "abandoned" if result == "abandoned" else "",
-         {"abandoned": result == "abandoned", "mode": state["mode"], "w": state["weight"].get("w")}, rt=rt)
-    report.write_task_md(root, state)
-    target = task.archive_state(root, state)
-    fs.remove_handoff(root)
-    fs.remove_state(root)
+    # In the database everything below is ONE transaction: the close line, task.md, the archived state,
+    # the deletion of the hot rows, the memory entries and the outbox row land together or not at all.
+    # The git measurements above are done: no subprocess runs while it is open.
+    in_db = fs.db_for(root) is not None   # asked while the state exists: after remove_state a files task would look like a db one
+    with fs.txn(root):
+        journal.emit(root, state, "task_closed", "abandoned" if result == "abandoned" else "",
+             {"abandoned": result == "abandoned", "mode": state["mode"], "w": state["weight"].get("w")}, rt=rt)
+        report.write_task_md(root, state)
+        target = task.archive_state(root, state)
+        fs.remove_handoff(root)
+        fs.remove_state(root)
+        if in_db:
+            memory_in_close_txn(root, state)
+            fs.dbx(root, "outbox_add", "export", state["task_id"])
     print("%s %s (%s): %s" % (state["task_id"], result, state["mode"],
                               os.path.relpath(fs.task_md_path(root, state), root)))
     print("state: %s" % os.path.relpath(target, root))
+    return in_db
+
+
+def memory_in_close_txn(root, state):
+    """The memory in the database (WP6): inside close's one transaction, export_to_db writes the task's
+    entries and its seal on the same connection. A db project's close does not call memory_after_close,
+    so it keeps no .ai/memory/ file."""
+    try:
+        import memory_export              # pylint: disable=import-outside-toplevel
+    except ImportError:
+        return
+    con = fs.db_for(root)
+    if con is not None:
+        for line in memory_export.export_to_db(con, root, state):
+            print(line)
 
 
 def memory_after_close(root, task_id):
     """§D5: packages mode exports the closed task. Files mode (no memory.json)
-    imports nothing and prints nothing (R15)."""
+    imports nothing and prints nothing (R15). A project that keeps its record in the database
+    exports nothing here: cmd_close_v7 does not call it, memory_in_close_txn is its place."""
     if not os.path.exists(os.path.join(root, ".ai", "policies", "memory.json")):
         return
     try:

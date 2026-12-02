@@ -21,3 +21,8 @@ You are the cheapest reader in the pipeline, and large logs and large files are
 yours precisely so they never reach the caller's context: `grep -n` first, read
 only the ranges that matched, and hand back the excerpt with `file:line` — never
 the file, never the log, never a range you did not need.
+
+A verify log of a task whose storage mode is a database is not on disk: when
+`.ai/state/logs/<task>/` has no such file, read it with
+`state.py storage export --task <task> --log <name> --grep <regex>` (or `--tail <n>`),
+and cite the line you read from its output.

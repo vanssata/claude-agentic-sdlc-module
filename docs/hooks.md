@@ -146,10 +146,49 @@ regex pass; the timed cases in `tests/test_guard_characterization.py` keep an
 `Edit`, `Write` or `Read` inside the step under 25 ms and a 1 KB `Bash`
 command under 40 ms ([hook-performance.md](hook-performance.md)).
 
+## The hooks in the database storage modes
+
+In a project whose record is in `.ai/local/riskrails.sqlite3` (the `db-local` and
+`db-shared` modes of `state.py storage set`) the hooks read and write the same
+bytes there, through stdlib `sqlite3` loaded by `skills/ai-task/rr_store.py`'s
+path (`hooks/guard/decision.py`: `has_db`, `store_module`, `connection`, `hot`). They
+never import `rr_state` and never touch the network. The rule is one for every
+reader: **the file first**. Only when `state.json` (for the session: `state.json` alone) or `decision.json`
+is absent and the database exists is the row asked (`hot` slots `state`, `decision`, `session`; one read-only query on a
+connection the whole guard process shares, `?mode=ro`, `query_only=1`, 200 ms busy). So a mode flipped by
+`git pull`, a garbled `storage.json` and a task still in flight in the old store keep their guards: the
+hooks never parse the mode, and a state file that exists is the task.
+
+- **Consent follows its source.** With the decision in the database (no `decision.json`, no
+  `consent.jsonl`), the gate, `dialog-gate.py` and the git consent rule read the `consent` table and append to it:
+  the lock is one write transaction (`BEGIN IMMEDIATE`, 2 s busy, `synchronous=FULL`), the re-read and the
+  `use` line inside it, so no file and no lock file appear under `.ai/state/`.
+- **The session sidecar** is the `session` row when the database file exists, no `state.json` does, and the
+  mode is `db` or the database holds the task (`hooks/guard/dialog.py:102` `session_in_db`; a `session.json` file
+  does not decide it). `context-guard.py` writes it only while a task is in flight or a decision is open
+  (`hooks/context-guard.py:674-686`), which in a database mode means the database already exists (a hook never
+  creates it: only `state.py` does), with a 500 ms busy wait and a skipped write after
+  (`hooks/guard/dialog.py:125` `session_update`). `state.py storage migrate` does not move the session: it puts
+  `.ai/state/session.json` in the backup and removes it, unless git tracks it, and the next prompt recreates it
+  in the database (`skills/ai-task/rr_state/storage_cmd.py` `phase_backup`, `drop_session`).
+- **A store the hooks cannot read** (no `sqlite3` under `python3 -I -S`, a busy or corrupt file, a schema
+  they do not read) answers as a missing file does: no task, nothing open. That is a way for the guards to fail
+  open that files mode does not have (spec F6), and `context-guard.py` says so at `SessionStart`, in the
+  transcript and in the model's context: "the guards cannot read this project's store …", with the reason
+  and `state.py storage show --check`. It names no DSN and no path.
+- **New refusals** (path check): `.ai/local/storage.json` holds the remote store's DSN and is a secret —
+  no read, no write, not through `cat`, an interpreter one-liner or an `eval`;
+  `.ai/local/riskrails.sqlite3` and its `-wal`, `-shm` and `-journal` files are control files — no tool, redirect,
+  `rm`, `mv`, `cp` over it, no interpreter one-liner or `eval` that names it with an SQL write verb or a write
+  call, and no `sqlite3` command that names it without `-readonly` (the shell cannot be told a read from a
+  write by its SQL). Read it with `sqlite3 -readonly <db> …` or `state.py storage export`.
+  The statusline (`runtime-gate.py`) and its task lookup read the same rows.
+
 ## The scope check — during an implementation step
 
 Runs on `Edit`, `Write`, `MultiEdit` and `NotebookEdit` (an `apply_patch`
-arrives as an `Edit`). It reads `.ai/state/state.json` and acts only while `current_stage` is `implementation` and a
+arrives as an `Edit`). It reads `.ai/state/state.json` (or, with no such file, the `state` row of the
+database) and acts only while `current_stage` is `implementation` and a
 step is current: a write to a file the step does not name in `allowed_files`,
 or names in `forbidden_files`, is refused with `SCOPE_CHANGE_REQUIRED` in the
 reason. Globs use extended-glob syntax. The answer is never to reword the

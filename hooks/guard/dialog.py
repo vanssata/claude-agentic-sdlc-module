@@ -54,6 +54,117 @@ TS = "%Y-%m-%dT%H:%M:%SZ"
 # that state.py checks a pick's path against itself (R36.10).
 PLUGIN = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 STATE_PY = os.path.join(PLUGIN, "skills", "ai-task", "state.py")
+SESSION_BUSY_MS = 500                       # the session write waits this long, then skips (spec §4)
+DB_REL = os.path.join(".ai", "local", "riskrails.sqlite3")
+
+
+# -- the store: the hooks' DB branch -------------------------------------------
+# guard/decision.py holds the loader (store_module, connection, hot): it is the
+# module every guard call imports, so the DB branch costs a hook one import less.
+# It is imported here only when a call needs the database, so a half-done install
+# without it leaves this module, and the consent rule built on it, as they were.
+# A hook reads the files first, as it always did; only when its file is absent and
+# .ai/local/riskrails.sqlite3 exists does it ask the database, so a mode flipped by git
+# pull, a garbled storage.json and a task still in flight in the old store all keep
+# working (spec storage-modes §2, R19). A store that cannot be opened or read answers
+# "no state", as a missing file does (F6); the SessionStart warning of context-guard.py
+# tells the human.
+
+def has_db(root):
+    return os.path.isfile(os.path.join(root, DB_REL))
+
+
+def store_module():
+    from guard import decision              # pylint: disable=import-outside-toplevel,cyclic-import
+    return decision.store_module()
+
+
+def connection(root, role):
+    from guard import decision              # pylint: disable=import-outside-toplevel,cyclic-import
+    return decision.connection(root, role)
+
+
+def hot(root, slot):
+    from guard import decision              # pylint: disable=import-outside-toplevel,cyclic-import
+    return decision.hot(root, slot)
+
+
+def hot_json(root, slot):
+    """The JSON object of a hot slot, or None."""
+    row = hot(root, slot)
+    try:
+        data = json.loads(row[0].decode("utf-8", "replace")) if row else None
+    except (ValueError, RecursionError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def session_in_db(root):
+    """True when the session sidecar lives in the database: no state.json says a task began as a file
+    (R19), and the mode is db or the database holds the task in flight."""
+    if os.path.exists(os.path.join(root, ".ai", "state", "state.json")) or not has_db(root):
+        return False
+    try:
+        return store_module().mode(root)["store"] == "db" or hot(root, "state") is not None
+    except Exception:                       # pylint: disable=broad-exception-caught
+        return False
+
+
+def session_doc(root):
+    """The session sidecar as a dict ({} when there is none), from the store it lives in."""
+    if session_in_db(root):
+        return hot_json(root, "session") or {}
+    try:
+        with open(os.path.join(root, ".ai", "state", "session.json"), encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError, RecursionError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def session_update(root, updates):
+    """Merge `updates` into the session slot of the database; False when it was skipped (busy, corrupt)."""
+    con = connection(root, "hook-write")
+    if con is None:
+        return False
+    try:
+        mod = store_module()
+        con.execute("PRAGMA busy_timeout=%d" % SESSION_BUSY_MS)
+        with mod.write_txn(con):
+            body = mod.hot_get(con, "session")
+            try:
+                data = json.loads(body.decode("utf-8", "replace")) if body else {}
+            except (ValueError, RecursionError):
+                data = {}
+            data = data if isinstance(data, dict) else {}
+            data.update(updates)
+            mod.hot_put(con, "session", json.dumps(data, ensure_ascii=False))
+        return True
+    except Exception:                       # pylint: disable=broad-exception-caught
+        return False
+
+
+def store_problem(root):
+    """Why the hooks cannot read root's database, or None when they can (or there is none). The text names no
+    DSN and no path outside the project: SessionStart shows it to the human and the model (F6)."""
+    if not has_db(root):
+        return None
+    try:
+        mod = store_module()
+        import sqlite3                      # pylint: disable=import-outside-toplevel,unused-import
+    except ImportError:
+        return "this Python has no sqlite3 under -I -S"
+    except Exception:                       # pylint: disable=broad-exception-caught
+        return "the plugin's rr_store.py cannot be loaded"
+    con = connection(root, "hook-read")
+    if con is None:
+        return "the database cannot be opened (busy, not a database, or a schema this plugin does not read)"
+    try:
+        if mod.quick_check(con):
+            return "the database failed its integrity check"
+    except Exception:                       # pylint: disable=broad-exception-caught
+        return "the database failed its integrity check"
+    return None
 
 
 def stamp(at):
@@ -261,10 +372,13 @@ def state_label_ok(tokens):
 
 def read_decisions(root):
     """The open decisions of .ai/state/decision.json, in file order; [] when
-    there is none or it cannot be read (only state.py writes it)."""
+    there is none or it cannot be read (only state.py writes it). With no file, the database's
+    `decision` slot, the same bytes."""
     try:
         with open(os.path.join(root, ".ai", "state", "decision.json"), encoding="utf-8") as fh:
             data = json.load(fh)
+    except FileNotFoundError:
+        data = hot_json(root, "decision")
     except (OSError, ValueError, TypeError, RecursionError):
         return []
     opened = data.get("open") if isinstance(data, dict) else None
@@ -380,10 +494,32 @@ def ledger_path(root):
     return os.path.join(root, ".ai", "state", "consent.jsonl")
 
 
+def ledger_in_db(root):
+    """True when the consent ledger is the database's: there is one, and neither decision.json nor
+    consent.jsonl says the decision began in the files (R19). A hook appends consent to the store the
+    decision came from."""
+    return has_db(root) and not os.path.exists(os.path.join(root, ".ai", "state", "decision.json")) \
+        and not os.path.exists(ledger_path(root))
+
+
 @contextlib.contextmanager
 def ledger_lock(root):
     """consent.lock by O_EXCL, portable where flock is not; a lock older than
-    LOCK_STALE_S belongs to a writer that died and is taken over (R36.6)."""
+    LOCK_STALE_S belongs to a writer that died and is taken over (R36.6). In the
+    database the lock is the write transaction, committed with synchronous=FULL:
+    what a pick spent is read and written under it, and no file is created."""
+    if ledger_in_db(root):
+        con = connection(root, "hook-write")
+        if con is None:
+            raise OSError("the consent ledger of the database cannot be opened")
+        mod = store_module()
+        con.execute("PRAGMA synchronous=FULL")
+        try:
+            with mod.write_txn(con):
+                yield
+        finally:
+            con.execute("PRAGMA synchronous=NORMAL")
+        return
     path = os.path.join(root, ".ai", "state", "consent.lock")
     os.makedirs(os.path.dirname(path), exist_ok=True)
     deadline = time.time() + 2 * LOCK_STALE_S
@@ -422,6 +558,12 @@ def encode_line(line):
 
 
 def write_line(root, data):
+    if ledger_in_db(root):
+        con = connection(root, "hook-write")
+        if con is None:
+            raise OSError("the consent ledger of the database cannot be opened")
+        store_module().consent_append(con, data)
+        return
     fd = os.open(ledger_path(root), os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
     try:
         if os.write(fd, data) != len(data):
@@ -435,17 +577,35 @@ def read_ledger(root, path=None, types=LEDGER_TYPES):  # pylint: disable=dangero
     line is skipped, so a damaged ledger shows fewer picks, never more."""
     entries = []
     try:
-        with open(path or ledger_path(root), encoding="utf-8") as fh:
-            for raw in fh:
+        if path is None and ledger_in_db(root):
+            lines = db_consent_lines(root)
+            fh = None
+        else:
+            fh = open(path or ledger_path(root), encoding="utf-8")  # pylint: disable=consider-using-with
+            lines = fh
+        try:
+            for raw in lines:
                 try:
                     entry = json.loads(raw)
                 except (ValueError, RecursionError):
                     continue
                 if isinstance(entry, dict) and entry.get("v") == 1 and entry.get("type") in types:
                     entries.append(entry)
+        finally:
+            if fh is not None:
+                fh.close()
     except OSError:
         return []
     return entries
+
+
+def db_consent_lines(root):
+    """The database's consent lines in order; [] when it cannot be read: fewer picks, never more."""
+    con = connection(root, "hook-read")
+    try:
+        return store_module().consent_lines(con) if con is not None else []
+    except Exception:                       # pylint: disable=broad-exception-caught
+        return []
 
 
 def ledger_index(ledger):

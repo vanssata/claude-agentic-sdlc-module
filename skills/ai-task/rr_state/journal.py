@@ -68,6 +68,10 @@ def append_journal(root, task_id, text):
     swallowed, because the state write is the contract and the journal is not."""
     if not task_id:
         return False
+    if fs.db_for(root) is not None:
+        # The line is stored whole, its newline included: the bytes the file would hold.
+        fs.dbx(root, "journal_append", task_id, text.encode("utf-8"))
+        return True
     path = fs.journal_path(root, task_id)
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -91,6 +95,16 @@ def append_journal(root, task_id, text):
 def read_journal(root, task_id):
     """Tolerant by design (I3): an unparseable line is counted, never fatal."""
     events, skipped = [], 0
+    if fs.db_for(root) is not None:
+        for raw in fs.dbx(root, "journal_lines", task_id):
+            line = raw.decode("utf-8", "replace").strip()
+            if not line:
+                continue
+            try:
+                events.append(json.loads(line))
+            except (ValueError, RecursionError):
+                skipped += 1
+        return events, skipped
     try:
         with open(fs.journal_path(root, task_id), encoding="utf-8") as fh:
             for line in fh:

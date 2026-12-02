@@ -145,6 +145,8 @@
     "risk_close_files",
     "risk_data",
     "standalone_risk",
+    "risk_entry",
+    "standalone_risk_db",
     "append_entries"
    ],
    "imports": [
@@ -227,6 +229,7 @@
     "export",
     "record_lines",
     "index_import",
+    "export_to_db",
     "pending_ids",
     "after_close"
    ],
@@ -241,6 +244,7 @@
   "memory_status": {
    "layer": 5,
    "defs": [
+    "status_lines_db",
     "status_lines",
     "fts_line",
     "unmigrated",
@@ -553,6 +557,12 @@
    "label": "core",
    "value_hash": null
   },
+  "export_to_db": {
+   "kind": "function",
+   "signature": "(con, root, state)",
+   "label": "shell",
+   "value_hash": null
+  },
   "pending_ids": {
    "kind": "function",
    "signature": "(root, cfg=None)",
@@ -619,6 +629,12 @@
    "label": "shell",
    "value_hash": null
   },
+  "status_lines_db": {
+   "kind": "function",
+   "signature": "(root)",
+   "label": "shell",
+   "value_hash": null
+  },
   "status_lines": {
    "kind": "function",
    "signature": "(root)",
@@ -664,6 +680,18 @@
   "standalone_risk": {
    "kind": "function",
    "signature": "(root, cfg, data, runtime='unknown', by=None)",
+   "label": "shell",
+   "value_hash": null
+  },
+  "risk_entry": {
+   "kind": "function",
+   "signature": "(data, runtime='unknown', by=None)",
+   "label": "shell",
+   "value_hash": null
+  },
+  "standalone_risk_db": {
+   "kind": "function",
+   "signature": "(history, data, runtime='unknown', by=None)",
    "label": "shell",
    "value_hash": null
   },

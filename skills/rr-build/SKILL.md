@@ -118,7 +118,8 @@ command from the project instruction file or CI, say so, and ask the human to
 write it into `testing.md` — it is theirs.
 
 **Red: fix as one batch.** Read the log by path — `grep -n` for the failures,
-`tail`, or `log-reader` (FAST) for a long one; never the log into this session.
+`tail`, or `log-reader` (FAST) for a long one; never the log into this session. In a
+database storage mode there is no path: `$STATE storage export --task <task> --log <name> --grep <regex>`.
 Classify **every** failure first: new regression, existing failure, environment.
 Fix all new regressions together, then run once more, naming what the batch
 fixed:
@@ -165,7 +166,8 @@ question through the question tool and record the pick with
 `step-done` and `close` exit 4. The human answers in the conversation — record
 it with `$STATE answer Q1=B Q2=X:"free text"` or `--prose "1B 2A"` — or fills the
 `[Answer]:` line in `.ai/reports/<task-id>/task.md` §Questions; that file stays the
-record. Never edit that file, and never answer on the human's behalf.
+record (in a database storage mode there is no file: `questions --sync` is refused and the
+human answers in the dialog or with `answer`). Never edit that file, and never answer on the human's behalf.
 
 ## 6. Hand over by mode
 

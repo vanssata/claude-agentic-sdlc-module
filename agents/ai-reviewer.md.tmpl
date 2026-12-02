@@ -30,6 +30,11 @@ do not re-derive it, and say in EXAMINED AND CLEAN that you inherited it. Re-ope
 a row only when the code under it changed, and say which change re-opened it.
 Spend what you save on the parts nobody has probed yet.
 
+In a database storage mode these files are not on disk: read the ledger with
+`state.py storage doc show --task <task-id> --name review-ledger.md`, the task with
+`state.py storage export --task <task-id> --what task.md`, and write your ledger rows back
+with `state.py storage doc put --task <task-id> --name review-ledger.md --from -`.
+
 Rows written by `sensors.py` are measurements, not opinions, and each names the
 tree it was taken on: the suite's result, the linter and type checker, the diff
 against the tier's budget, the tier re-scored from the real diff, whether every

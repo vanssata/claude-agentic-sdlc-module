@@ -238,6 +238,9 @@ def sync_answers(root, state, path, lines, questions, args, rt=rr_runtime.Runtim
 def cmd_questions(args, root, rt=rr_runtime.Runtime()):
     state = None if args.topic else task.load(root, rt=rt)
     path = fs.questions_path(root, state, args.topic)
+    if args.sync and fs.doc_target(path) is not None:
+        fs.die("there is no task.md file to fill in a db storage mode: answer with `state.py answer`, "
+               "or in the dialog; --sync reads hand edits of a file", 2)
     granted, touched = None, []
     with locks.question_lock(path) if args.sync else contextlib.nullcontext():
         lines, questions = rr_questions.parse_questions(path)

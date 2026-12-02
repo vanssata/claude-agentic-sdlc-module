@@ -16,7 +16,7 @@ from guard.paths_movers import GLOBBY
 
 
 VERBS_RE = ("(^|[^A-Za-z0-9_.-])(cp|mv|install|rsync|rm|rmdir|unlink|tee|truncate|shred|touch|ln|chmod|chown|"
-            "dd|sed|perl|ruby)([^A-Za-z0-9_.-]|$)")
+            "dd|sed|perl|ruby|sqlite3)([^A-Za-z0-9_.-]|$)")
 
 READERS = ("(^|[|;&[:space:]])(cat|bat|less|more|head|tail|strings|xxd|od|hexdump|base64|nl|tac|rev)"
            "([[:space:]]+-[^[:space:]]+)*[[:space:]]+")
@@ -26,6 +26,11 @@ REMOVERS = SEGMENT + "(rm|rmdir|unlink)([[:space:]]+[^;&|[:space:]]+)*[[:space:]
 MODES = SEGMENT + "(chmod|chown)([[:space:]]+-[^[:space:]]+)*[[:space:]]+[^-][^[:space:]]*[[:space:]]+"
 DDWRITE = SEGMENT + "dd([[:space:]]+[^;&|[:space:]]+)*[[:space:]]+"
 INPLACE = SEGMENT + "(sed|perl|ruby)([[:space:]]+-[^[:space:]]*i[^[:space:]]*)([[:space:]]+[^;&|[:space:]]+)*[[:space:]]+"
+# The sqlite3 shell opens its first file argument for writing unless -readonly is among its options
+# (anywhere: it reads them all before it opens the file). It cannot be told a read from a write by its
+# SQL, so only -readonly is a read. Any arguments may come first (-cmd takes one); one star each.
+SQLITE = SEGMENT + "([^[:space:]]*/)?sqlite3([[:space:]]+[^;&|[:space:]]+)*[[:space:]]+"
+SQLITE_RO = SEGMENT + "([^[:space:]]*/)?sqlite3([[:space:]]+[^;&|[:space:]]+)*[[:space:]]+-readonly([[:space:]]|$)"
 LN_RE = "(^|[|;&[:space:]])ln([[:space:]]+-[^[:space:]]+)*[[:space:]]"
 LN_SRC_RE = ".*(^|[|;&[:space:]])ln([[:space:]]+-[^[:space:]]+)*[[:space:]]+([^[:space:];&|]+).*"
 # Words that make a long command worth a full check; past LONG_CMD the guard
@@ -158,6 +163,10 @@ def check_bash(self, unattended):           # pylint: disable=too-many-branches,
                          (REMOVERS, "removal of")):
             if not how and m.ere_match(rx + "[\"']?" + esc, segs):
                 how = what
+        if not how and m.ere_match(SQLITE + "[\"']?" + esc, segs) \
+                and any(m.ere_match(SQLITE + "[\"']?" + esc, sg) and not m.ere_match(SQLITE_RO, sg)
+                        for sg in segs.split("\n")):
+            how = "sqlite3 command, which may write (pass -readonly to read it), to"
         if how:
             if kind == "protected":
                 raise Deny("Refusing a shell %s a RiskRails control file: %s%s" % (how, token, WHY_PROTECTED))

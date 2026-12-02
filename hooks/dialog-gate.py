@@ -13,7 +13,9 @@
 
 Never a deny, and inert unless the effective switch is on (hooks/guard/dialog.py):
 with .ai/policies/dialog.json missing or off it reads nothing more and writes
-nothing. Fails open: any error exits 0 with no output. Run as
+nothing. In a project with .ai/local/riskrails.sqlite3 and no decision.json, the
+decisions, the ledger and the session are the database's: the consent is appended
+to the store the decision came from (guard/dialog.py ledger_in_db). Fails open: any error exits 0 with no output. Run as
 `python3 -I -S`: stdlib only.
 """
 import json
@@ -33,12 +35,10 @@ def ai_root(cwd):
     return None
 
 
-def prompt_count(root):
-    try:
-        with open(os.path.join(root, ".ai", "state", "session.json"), encoding="utf-8") as fh:
-            count = json.load(fh).get("prompt_count")
-    except (OSError, ValueError, AttributeError, RecursionError):
-        return None
+def prompt_count(dialog, root):
+    """session.json's count of human turns, from the store the session lives in (guard/dialog.py
+    session_doc); None when there is none."""
+    count = dialog.session_doc(root).get("prompt_count")
     return count if isinstance(count, int) and not isinstance(count, bool) else None
 
 
@@ -50,7 +50,7 @@ def on_stop(dialog, root, runtime, payload):
     if not decisions or policy is None:
         return None
     ids = [d["id"] for d in decisions]
-    turn, session = prompt_count(root), payload.get("session_id")
+    turn, session = prompt_count(dialog, root), payload.get("session_id")
     state = shlex.quote(dialog.STATE_PY)
     escape = ("python3 %s --root %s decision settle --id %s --pick <n>  (or: decision fallback --id %s "
               "--why \"<why>\")" % (state, shlex.quote(root), ids[0], ids[0]))

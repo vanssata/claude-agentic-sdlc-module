@@ -103,6 +103,29 @@ class TestConnect(StoreCase):
             self.assertEqual(cm.exception.code, 3)
         self.assertFalse(os.path.exists(os.path.join(self.root, ".ai")))
 
+    def test_the_files_are_private_to_the_owner(self):
+        con = self.con()
+        with store.write_txn(con):
+            store.hot_put(con, "session", b'{"last_prompt": "x"}')
+        con.close()
+        again = self.con()
+        with store.write_txn(again):
+            store.hot_put(again, "handoff", b"h")
+        local = os.path.join(self.root, ".ai", "local")
+        self.assertEqual(os.stat(local).st_mode & 0o777, 0o700)
+        names = [n for n in os.listdir(local) if n.startswith("riskrails.sqlite3")]
+        self.assertIn("riskrails.sqlite3", names)
+        self.assertIn("riskrails.sqlite3-wal", names)
+        for name in names:
+            self.assertEqual(os.stat(os.path.join(local, name)).st_mode & 0o777, 0o600, name)
+
+    def test_an_existing_local_directory_keeps_its_mode(self):
+        local = os.path.join(self.root, ".ai", "local")
+        os.makedirs(local)
+        os.chmod(local, 0o755)
+        self.con()
+        self.assertEqual(os.stat(local).st_mode & 0o777, 0o755)
+
     def test_a_hook_reader_cannot_write(self):
         store.hot_put(self.con(), "state", b"{}")
         reader = self.con("hook-read")

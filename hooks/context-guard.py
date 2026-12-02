@@ -393,8 +393,58 @@ def task_in_flight(root):
     try:
         with open(state, encoding="utf-8") as fh:
             return (json.load(fh) or {}).get("current_stage") != "done"
+    except FileNotFoundError:
+        pass                      # no file: the database's `state` slot, when there is one (R19)
     except (OSError, ValueError, RecursionError):
         return False
+    dlg = store_dialog(root)
+    row = dlg.hot(root, "state") if dlg is not None else None
+    try:
+        return row is not None and (json.loads(row[0].decode("utf-8", "replace")) or {}).get("current_stage") != "done"
+    except (ValueError, RecursionError):
+        return False
+
+
+def store_dialog(root):
+    """hooks/guard/dialog.py, which holds the DB branch of the hooks, when `root` has a database; else None."""
+    if not os.path.isfile(os.path.join(root, ".ai", "local", "riskrails.sqlite3")):
+        return None
+    try:
+        hook_dir = os.path.dirname(os.path.abspath(__file__))
+        if hook_dir not in sys.path:
+            sys.path.insert(0, hook_dir)
+        from guard import dialog  # pylint: disable=import-outside-toplevel
+        return dialog
+    except Exception:  # pylint: disable=broad-except
+        return None
+
+
+def session_dialog(root):
+    """guard/dialog.py when the session sidecar of `root` lives in the database (a task that began as a
+    file keeps its session in the files, R19), else None."""
+    dlg = store_dialog(root)
+    return dlg if dlg is not None and dlg.session_in_db(root) else None
+
+
+def decision_open(root):
+    """decision.json exists, or the database holds a `decision` slot: some decision is open."""
+    if os.path.isfile(os.path.join(root, ".ai", "state", "decision.json")):
+        return True
+    dlg = store_dialog(root)
+    return dlg is not None and dlg.hot(root, "decision") is not None
+
+
+def store_warning(root):
+    """F6: the one SessionStart line for a database the hooks cannot read, which makes every guard answer
+    'no state' (the human reads it in the transcript, the model in its context); "" when all is well.
+    It names no DSN and no path."""
+    dlg = store_dialog(root)
+    why = dlg.store_problem(root) if dlg is not None else None
+    if not why:
+        return ""
+    return ("riskrails: the guards cannot read this project's store, so they answer as if no task were in flight "
+            "(%s). Run 'state.py storage show --check' and fix it before relying on the scope, consent and "
+            "control-file guards." % why)
 
 
 def stamp():
@@ -404,7 +454,12 @@ def stamp():
 def write_session(root, updates):
     """.ai/state/session.json (I5): the sidecar this hook owns. state.json has
     two writers by contract and the hook is not one of them. Atomic, and silent
-    about its own failures — a session that cannot be recorded must still start."""
+    about its own failures — a session that cannot be recorded must still start.
+    In the database the session is one row, written within 500 ms or skipped."""
+    dlg = session_dialog(root)
+    if dlg is not None:
+        dlg.session_update(root, updates)
+        return
     path = os.path.join(root, ".ai", "state", "session.json")
     try:
         with open(path, encoding="utf-8") as fh:
@@ -427,8 +482,12 @@ def write_session(root, updates):
 def prompt_count(root):
     """session.json's count of human turns; 0 when there is none yet."""
     try:
-        with open(os.path.join(root, ".ai", "state", "session.json"), encoding="utf-8") as fh:
-            count = json.load(fh).get("prompt_count")
+        dlg = session_dialog(root)
+        if dlg is not None:
+            count = dlg.session_doc(root).get("prompt_count")
+        else:
+            with open(os.path.join(root, ".ai", "state", "session.json"), encoding="utf-8") as fh:
+                count = json.load(fh).get("prompt_count")
     except (OSError, ValueError, RecursionError, AttributeError):
         return 0
     return count if isinstance(count, int) and not isinstance(count, bool) else 0
@@ -466,6 +525,9 @@ def account_mtime():
 
 
 def recorded_mtime(root):
+    dlg = session_dialog(root)
+    if dlg is not None:
+        return dlg.session_doc(root).get("account_mtime")
     try:
         with open(os.path.join(root, ".ai", "state", "session.json"), encoding="utf-8") as fh:
             return json.load(fh).get("account_mtime")
@@ -617,7 +679,7 @@ def on_prompt(payload):
                   "last_prompt_at": stamp()}
         if not os.environ.get("AI_HANDOFF_NO_PROMPT"):
             update["last_prompt"] = (payload.get("prompt") or "")[:PROMPT_MAX_CHARS]
-    if root and (update is not None or os.path.isfile(os.path.join(root, ".ai", "state", "decision.json"))):
+    if root and (update is not None or decision_open(root)):
         # R36.13: the human turn dialog-gate.py's Stop counter resets on.
         update = dict(update or {}, prompt_count=prompt_count(root) + 1)
     if update is not None:
@@ -792,8 +854,9 @@ def on_session_start(payload):
     found = detect_drift(root, payload.get("cwd"), drift_session, mtime=mtime)
     message, notice = drift_notice(root, found, session) if found else ("", "")
     update, update_context = update_notice_for(payload)
-    message = "\n".join(part for part in (message, update) if part)
-    text = "\n\n".join(part for part in (notice, head, tail, update_context) if part)
+    unreadable = store_warning(root) if root else ""
+    message = "\n".join(part for part in (unreadable, message, update) if part)
+    text = "\n\n".join(part for part in (unreadable, notice, head, tail, update_context) if part)
     if not text:
         sys.exit(0)
     doc = {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": text}}

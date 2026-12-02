@@ -48,14 +48,55 @@ def read_json(path):
         return {}
 
 
+def db_read(root, read):
+    """read(rr_store, connection) on the project's database, for a project whose record lives there
+    (the file state.json is absent and the database exists); None when it cannot be read. rr_store sits
+    in ../ai-task and is imported by name once that directory leads sys.path."""
+    if os.path.exists(state_file(root)):
+        return None
+    if os.path.join(SKILLS, "ai-task") not in sys.path:
+        sys.path.insert(0, os.path.join(SKILLS, "ai-task"))
+    sys.dont_write_bytecode = True
+    try:
+        import rr_store  # pylint: disable=import-outside-toplevel  # a database project only
+    except ImportError:
+        return None
+    if not rr_store.has_db(root):
+        return None
+    try:
+        con = rr_store.connect(root, "hook-read")
+    except (ImportError, rr_store.StoreError):
+        return None
+    try:
+        return read(rr_store, con)
+    except Exception:  # pylint: disable=broad-exception-caught  # sqlite3 errors: no record to show
+        return None
+    finally:
+        con.close()
+
+
+def db_state(root):
+    """The hot state of a database project as a dict, else {}."""
+    body = db_read(root, lambda store, con: store.hot_get(con, "state"))
+    try:
+        data = json.loads(body.decode("utf-8")) if body else {}
+    except ValueError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
 def last_event(root, task_id):
     line = ""
     try:
-        with open(os.path.join(root, ".ai", "reports", task_id, "events.jsonl"),
-                  encoding="utf-8") as fh:
-            for raw in fh:
-                if raw.strip():
-                    line = raw
+        path = os.path.join(root, ".ai", "reports", task_id, "events.jsonl")
+        if os.path.exists(path) or os.path.exists(state_file(root)):
+            with open(path, encoding="utf-8") as fh:
+                for raw in fh:
+                    if raw.strip():
+                        line = raw
+        else:
+            stored = db_read(root, lambda store, con: store.journal_lines(con, task_id)) or []
+            line = next((b.decode("utf-8") for b in reversed(stored) if b.strip()), "")
         event = json.loads(line) if line else {}
     except (OSError, ValueError):
         return "none"
@@ -124,7 +165,7 @@ def counter(state, section, key, legacy):
 
 def report(root):
     lines = ["root: %s" % root]
-    state = read_json(state_file(root))
+    state = read_json(state_file(root)) or db_state(root)
     if not state.get("task_id"):
         return lines + ["task: none — no task in flight", schema_line(root)], None
     max_runs, max_rounds = budgets(root, state)
@@ -173,7 +214,7 @@ def main(argv=None):
         print("root: none — no .ai/ in %s or above it; run /rr-setup first" % os.path.abspath(args.root))
         return 1
     lines, task_id = None, None
-    state = read_json(state_file(root))
+    state = read_json(state_file(root)) or db_state(root)
     decisions = read_json(os.path.join(root, ".ai", "state", "decision.json")).get("open")
     if state.get("schema") == 7 or (not state.get("task_id") and decisions):
         # A schema-7 task, or an open decision with no task, is state.py's to describe
