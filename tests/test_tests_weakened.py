@@ -106,9 +106,9 @@ class TestCost(unittest.TestCase):
     def spawns(self):
         real, calls = subprocess.run, []
 
-        def counting(*args, **kwargs):
+        def counting(*args, check=False, **kwargs):
             calls.append(args)
-            return real(*args, **kwargs)
+            return real(*args, check=check, **kwargs)
 
         after = self.repo.tree()
         with mock.patch.object(sensors.subprocess, "run", counting):
