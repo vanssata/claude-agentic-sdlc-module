@@ -117,10 +117,10 @@ class TestRuntimeGate(unittest.TestCase):  # pylint: disable=too-many-public-met
                         "--out", cx + "/agents"], env=env, stdout=subprocess.DEVNULL, check=True)
         # No shipped role pins EXPERT on Codex since redesign 2.4; the reroute is
         # generic, so an EXPERT role and its STRONG twin are fixtures here.
-        write(cx + "/agents/ai-expert.toml", 'name = "ai-expert"\nmodel = "gpt-6-astra"\nmodel_reasoning_effort = "xhigh"\n')
+        write(cx + "/agents/ai-expert.toml", 'name = "ai-expert"\nmodel = "gpt-6.2-astra"\nmodel_reasoning_effort = "xhigh"\n')
         write(cx + "/agents/ai-expert-strong.toml",
-              'name = "ai-expert-strong"\nmodel = "gpt-5.6-sol"\nmodel_reasoning_effort = "high"\n')
-        write(cx + "/config.toml", 'model = "gpt-5.6-sol"\n\n[agents]\ndefault_subagent_model = "gpt-5.6-terra"\n')
+              'name = "ai-expert-strong"\nmodel = "gpt-6.2-sol"\nmodel_reasoning_effort = "high"\n')
+        write(cx + "/config.toml", 'model = "gpt-6.2-sol"\n\n[agents]\ndefault_subagent_model = "gpt-6.1-terra"\n')
         cls.now = int(time.time())
 
     @classmethod
@@ -176,7 +176,7 @@ class TestRuntimeGate(unittest.TestCase):  # pylint: disable=too-many-public-met
     def test_01_the_runtime_is_the_home_the_hook_runs_from(self):
         cl, cx, g, cxg = self.cl, self.cx, self.g, self.cxg
         self.assertTrue(has_line("^inactive: model: fable", self.out(g, "status")), "~/.claude/hooks -> Claude Code")
-        self.assertTrue(has_line("^inactive: EXPERT agents run on gpt-6-astra", self.out(cxg, "status")),
+        self.assertTrue(has_line("^inactive: EXPERT agents run on gpt-6.2-astra", self.out(cxg, "status")),
                         "~/.codex/hooks -> Codex")
         self.gate(g, "set", "600", "test")
         self.assertTrue(os.path.isfile(cl + "/state/runtime-gate.json"), "state in <home>/state/runtime-gate.json")
@@ -409,42 +409,42 @@ class TestRuntimeGate(unittest.TestCase):  # pylint: disable=too-many-public-met
                         and u.get("message") == "m" and decision(out) == "allow",
                         "ai-expert is rerouted by agent_type to ai-expert-strong, nothing injected" + ": %s" % out)
         ctx = hso(out).get("additionalContext", "")
-        self.assertTrue("ai-expert-strong" in ctx and "gpt-5.6-sol" in ctx,
+        self.assertTrue("ai-expert-strong" in ctx and "gpt-6.2-sol" in ctx,
                         "the context names the twin and the model it runs on")
         data = last_line(ev)["data"]
         self.assertTrue(count(ev, '"model_fallback"') - before == 1 and data.get("agent") == "ai-expert"
-                        and data.get("from") == "gpt-6-astra" and data.get("to") == "gpt-5.6-sol",
+                        and data.get("from") == "gpt-6.2-astra" and data.get("to") == "gpt-6.2-sol",
                         "one model_fallback line, to the model the twin pins" + ": %s" % data)
         self.assertEqual((read_json(cx + "/state/runtime-gate.json").get("expert_launches") or {}).get(task, 0), 0,
                          "the budget rates the rerouted launch: no EXPERT launch counted")
 
-        out = self.v2("PreToolUse", {"task_name": "t", "model": "gpt-6-astra", "model_reasoning_effort": "xhigh",
+        out = self.v2("PreToolUse", {"task_name": "t", "model": "gpt-6.2-astra", "model_reasoning_effort": "xhigh",
                                      "message": "m"}, "e2")
         u = upd(out) or {}
-        self.assertTrue(u.get("model") == "gpt-5.6-sol" and u.get("reasoning_effort") == "high"
+        self.assertTrue(u.get("model") == "gpt-6.2-sol" and u.get("reasoning_effort") == "high"
                         and "model_reasoning_effort" not in u,
                         "no role, explicit expert model: model and reasoning_effort rewritten, "
                         "model_reasoning_effort dropped" + ": %s" % out)
-        out = self.v2("PreToolUse", {"task_name": "t", "model": "gpt-6-astra", "message": "m"}, "e3",
+        out = self.v2("PreToolUse", {"task_name": "t", "model": "gpt-6.2-astra", "message": "m"}, "e3",
                       AI_RUNTIME_GATE_FALLBACK_EFFORT="bogus")
         u = upd(out) or {}
-        self.assertTrue(u.get("model") == "gpt-5.6-sol" and "reasoning_effort" not in u,
+        self.assertTrue(u.get("model") == "gpt-6.2-sol" and "reasoning_effort" not in u,
                         "an effort Codex would refuse is left out, not sent" + ": %s" % out)
         shutil.copy(cx + "/config.toml", tmp + "/config.bak")
-        write(cx + "/config.toml", 'model = "gpt-5.6-sol"\n\n[agents]\ndefault_subagent_model = "gpt-6-astra"\n')
+        write(cx + "/config.toml", 'model = "gpt-6.2-sol"\n\n[agents]\ndefault_subagent_model = "gpt-6.2-astra"\n')
         out = self.v2("PreToolUse", {"task_name": "t", "message": "m"}, "e4")
         u = upd(out) or {}
-        self.assertTrue(u.get("model") == "gpt-5.6-sol" and u.get("reasoning_effort") == "high",
+        self.assertTrue(u.get("model") == "gpt-6.2-sol" and u.get("reasoning_effort") == "high",
                         "no role, no model, EXPERT as default_subagent_model: the call gets model and "
                         "reasoning_effort" + ": %s" % out)
         shutil.move(tmp + "/config.bak", cx + "/config.toml")
 
-        write(cx + "/agents/my-expert.toml", 'name = "my-expert"\nmodel = "gpt-6-astra"\n')
+        write(cx + "/agents/my-expert.toml", 'name = "my-expert"\nmodel = "gpt-6.2-astra"\n')
         out = self.v2("PreToolUse", {"task_name": "t", "agent_type": "my-expert", "message": "m"}, "e5")
         self.assertTrue(upd(out) is None and decision(out) == "none"
                         and "not rerouted" in hso(out).get("additionalContext", ""),
                         "a pinned EXPERT role with no twin is explained, not rewritten" + ": %s" % out)
-        write(cx + "/agents/my-expert-strong.toml", 'name = "someone-else"\nmodel = "gpt-5.6-sol"\n')
+        write(cx + "/agents/my-expert-strong.toml", 'name = "someone-else"\nmodel = "gpt-6.2-sol"\n')
         out = self.v2("PreToolUse", {"task_name": "t", "agent_type": "my-expert", "message": "m"}, "e6")
         self.assertIsNone(upd(out), "a twin file whose name Codex would not register is not used")
         os.remove(cx + "/agents/my-expert.toml")
@@ -462,7 +462,7 @@ class TestRuntimeGate(unittest.TestCase):  # pylint: disable=too-many-public-met
         os.makedirs(proj + "/.git", exist_ok=True)
         os.makedirs(proj + "/.codex/agents")
         os.makedirs(proj + "/sub")
-        write(proj + "/.codex/agents/ai-expert.toml", 'name = "ai-expert"\nmodel = "gpt-5.6-sol"\n')
+        write(proj + "/.codex/agents/ai-expert.toml", 'name = "ai-expert"\nmodel = "gpt-6.2-sol"\n')
         self.rmrf(cx + "/state")
         out = self.out(cxg, stdin={"hook_event_name": "PreToolUse", "tool_name": "collaborationspawn_agent",
                                    "session_id": "ov", "cwd": proj + "/sub",
@@ -484,26 +484,26 @@ class TestRuntimeGate(unittest.TestCase):  # pylint: disable=too-many-public-met
         cx, cxg = self.cx, self.cxg
         ev = "%s/.ai/reports/%s/events.jsonl" % (self.proj, self.task)
         self.rmrf(cx + "/state")
-        out = self.st("worker", "gpt-5.6-sol", "w1")
+        out = self.st("worker", "gpt-6.2-sol", "w1")
         self.assertTrue(out == "" and not os.path.exists(cx + "/state/runtime-gate.json"),
                         "a STRONG start is silent and records nothing")
-        self.assertEqual(self.st("ai-expert", "gpt-6-astra", "w3"), "", "no outage: an EXPERT start is silent")
+        self.assertEqual(self.st("ai-expert", "gpt-6.2-astra", "w3"), "", "no outage: an EXPERT start is silent")
         self.gate(cxg, "set", "600", "rate_limit")
         before = count(ev, '"missed_reroute"')
-        out = self.st("ai-expert", "gpt-6-astra", "w4")
+        out = self.st("ai-expert", "gpt-6.2-astra", "w4")
         doc = json.loads(out)
         h = doc.get("hookSpecificOutput", {})
         self.assertTrue(sorted(doc) == ["hookSpecificOutput"] and sorted(h) == ["additionalContext", "hookEventName"]
-                        and h["hookEventName"] == "SubagentStart" and "gpt-6-astra" in h["additionalContext"]
+                        and h["hookEventName"] == "SubagentStart" and "gpt-6.2-astra" in h["additionalContext"]
                         and "not rerouted" in h["additionalContext"],
                         "backstop: an EXPERT start during an outage tells the child, in the only field "
                         "SubagentStart takes" + ": %s" % out)
         line = last_line(ev)
         self.assertTrue(count(ev, '"missed_reroute"') - before == 1 and line.get("actor") == "hook"
-                        and line["data"].get("model") == "gpt-6-astra" and line["data"].get("agent") == "ai-expert",
+                        and line["data"].get("model") == "gpt-6.2-astra" and line["data"].get("agent") == "ai-expert",
                         "and journals one missed_reroute line" + ": %s" % line)
         b = count(ev, '"missed_reroute"')
-        out = self.st("ai-expert", "gpt-6-astra", "w5", AI_RUNTIME_GATE_MODE="context")
+        out = self.st("ai-expert", "gpt-6.2-astra", "w5", AI_RUNTIME_GATE_MODE="context")
         self.assertTrue(out == "" and count(ev, '"missed_reroute"') == b,
                         "context mode chose not to reroute: nothing is reported as missed")
         self.gate(cxg, "clear")
@@ -600,7 +600,7 @@ class TestRuntimeGate(unittest.TestCase):  # pylint: disable=too-many-public-met
                             AI_RUNTIME_GATE_STATE=self.tmp + "/lock-state.json")
         self.assertEqual(rc, 0, "TTL=30m does not crash the gate" + ": %s" % out)
         self.gate(g, "set", "600", "test")
-        out = self.out(g, stdin=self.claude_call(), AI_RUNTIME_GATE_FALLBACK="gpt-5.6-sol")
+        out = self.out(g, stdin=self.claude_call(), AI_RUNTIME_GATE_FALLBACK="gpt-6.2-sol")
         self.assertEqual((upd(out) or {}).get("model"), "opus", "a Codex model in the shared FALLBACK is ignored by Claude")
         out = self.out(g, stdin=self.claude_call(), AI_RUNTIME_GATE_CLAUDE_FALLBACK="sonnet",
                        AI_RUNTIME_GATE_FALLBACK="haiku")

@@ -22,10 +22,10 @@ each tier resolves to.
 | hooks | `settings.json` `hooks` block | `hooks.json`, trusted in `/hooks` |
 | edits arrive as | `Edit` / `Write`, one file | `apply_patch`, possibly many files |
 | the human's dialog | `AskUserQuestion` | `request_user_input` |
-| FAST | `haiku` | Terra (`gpt-5.6-terra`); Luna on BalancedMax |
+| FAST | `haiku` | Terra (`gpt-6.1-terra`); Luna on BalancedMax |
 | BALANCED | `sonnet` | Terra |
-| STRONG | `opus` | Sol (`gpt-5.6-sol`) |
-| EXPERT | Fable 5.1 [1m] on `architect`; Opus without Fable | Astra (`gpt-6-astra`) |
+| STRONG | `opus` | Sol (`gpt-6.2-sol`) |
+| EXPERT | Fable 5.1 [1m] on `architect`; Opus without Fable | Astra (`gpt-6.2-astra`) |
 | session | Opus 5.5 [1m] at `medium` on Max; `opusplan` on Pro | Sol at `high` on Pro, `medium` on Plus |
 
 A repository can carry both instruction files over one `.ai/` tree. The task

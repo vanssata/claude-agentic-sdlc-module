@@ -71,10 +71,10 @@ class TestRuntimeGateCodex(unittest.TestCase):  # pylint: disable=too-many-publi
                         "--out", home + "/agents"], env=env, stdout=subprocess.DEVNULL, check=True)
         # No shipped role pins EXPERT since redesign 2.4; the reroute is generic, so an
         # EXPERT role and its STRONG twin are fixtures here.
-        write(home + "/agents/ai-expert.toml", 'name = "ai-expert"\nmodel = "gpt-6-astra"\nmodel_reasoning_effort = "xhigh"\n')
+        write(home + "/agents/ai-expert.toml", 'name = "ai-expert"\nmodel = "gpt-6.2-astra"\nmodel_reasoning_effort = "xhigh"\n')
         write(home + "/agents/ai-expert-strong.toml",
-              'name = "ai-expert-strong"\nmodel = "gpt-5.6-sol"\nmodel_reasoning_effort = "high"\n')
-        write(home + "/config.toml", 'model = "gpt-5.6-sol"\n\n[agents]\ndefault_subagent_model = "gpt-5.6-terra"\n')
+              'name = "ai-expert-strong"\nmodel = "gpt-6.2-sol"\nmodel_reasoning_effort = "high"\n')
+        write(home + "/config.toml", 'model = "gpt-6.2-sol"\n\n[agents]\ndefault_subagent_model = "gpt-6.1-terra"\n')
         cls.state = os.path.join(tmp, "state.json")
 
     @classmethod
@@ -124,7 +124,7 @@ class TestRuntimeGateCodex(unittest.TestCase):  # pylint: disable=too-many-publi
     def test_02_an_availability_failure_activates_the_gate(self):
         self.reset()
         self.feed("32-subagent-stop-rate-limit.json")
-        self.assertTrue(has_line("^active: gpt-6-astra -> gpt-5.6-sol", self.status()),
+        self.assertTrue(has_line("^active: gpt-6.2-astra -> gpt-6.2-sol", self.status()),
                         "a rate limit on the expert model activates the gate")
         self.assertIn("rate_limit", self.status(), "status names the reason")
         self.assertIn("SubagentStop", self.status(), "status names the source")
@@ -139,7 +139,7 @@ class TestRuntimeGateCodex(unittest.TestCase):  # pylint: disable=too-many-publi
         self.assertFalse({"model", "model_reasoning_effort", "reasoning_effort"} & set(updated(out)),
                          "the twin's pinned model and effort decide, nothing else is injected")
         self.assertIsNotNone(updated(out).get("prompt"), "the rest of the spawn arguments are preserved")
-        self.assertIn("is gpt-5.6-sol's, not gpt-6-astra's", hso(out).get("additionalContext") or "",
+        self.assertIn("is gpt-6.2-sol's, not gpt-6.2-astra's", hso(out).get("additionalContext") or "",
                       "the agent is told whose answer it is about to give")
 
     def test_04_a_balanced_launch_is_never_rewritten(self):
@@ -191,9 +191,9 @@ class TestRuntimeGateCodex(unittest.TestCase):  # pylint: disable=too-many-publi
     def test_10_a_roles_pinned_model_wins_over_an_explicit_model_on_the_spawn_as_in_codex(self):
         self.reset()
         self.gate("set", "3600", "manual")
-        out = self.call({"agent_type": "ai-discovery", "model": "gpt-6-astra", "prompt": "x"})
+        out = self.call({"agent_type": "ai-discovery", "model": "gpt-6.2-astra", "prompt": "x"})
         self.assertEqual(out, "", "an explicit expert model on a pinned cheap role is left alone (it runs on Terra)")
-        out = self.call({"agent_type": "ai-expert", "model": "gpt-5.6-terra", "model_reasoning_effort": "xhigh",
+        out = self.call({"agent_type": "ai-expert", "model": "gpt-6.1-terra", "model_reasoning_effort": "xhigh",
                          "prompt": "x"})
         self.assertEqual(updated(out).get("agent_type"), "ai-expert-strong",
                          "an explicit cheap model does not take ai-expert past the gate")
@@ -201,11 +201,11 @@ class TestRuntimeGateCodex(unittest.TestCase):  # pylint: disable=too-many-publi
                          "a caller's model_reasoning_effort (never a spawn argument) is dropped")
 
     def test_11_a_spawn_with_no_role_and_an_explicit_expert_model_gets_model_and_reasoning_effort(self):
-        out = self.call({"model": "gpt-6-astra", "model_reasoning_effort": "xhigh", "prompt": "x"})
+        out = self.call({"model": "gpt-6.2-astra", "model_reasoning_effort": "xhigh", "prompt": "x"})
         u = updated(out)
-        self.assertTrue(u.get("model") == "gpt-5.6-sol" and u.get("reasoning_effort") == "high"
+        self.assertTrue(u.get("model") == "gpt-6.2-sol" and u.get("reasoning_effort") == "high"
                         and "model_reasoning_effort" not in u,
-                        "model -> gpt-5.6-sol, reasoning_effort -> high, no model_reasoning_effort")
+                        "model -> gpt-6.2-sol, reasoning_effort -> high, no model_reasoning_effort")
 
     def test_12_context_only_mode_explains_without_rewriting(self):
         out = self.feed("30-agent-expert-launch.json", env={"AI_RUNTIME_GATE_MODE": "context"})

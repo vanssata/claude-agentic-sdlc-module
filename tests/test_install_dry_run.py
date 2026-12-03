@@ -245,7 +245,7 @@ class InstallDryRun(ScratchCase):  # pylint: disable=too-many-public-methods  # 
         self.ok("balanced-max offers no Fable", "fable[1m]" not in outb, outb)
         self.ok("balanced-max renders no xhigh", not line_eq(outb, "effort: xhigh"), outb)
         self.ok("--plan balanced-max selects the Codex balanced-max profile", "== codex: plan=balanced-max" in outb, outb)
-        self.ok("Codex readers run on Luna", "| FAST | `gpt-5.6-luna`" in outb, outb)
+        self.ok("Codex readers run on Luna", "| FAST | `gpt-6-luna`" in outb, outb)
         _rc, o = self.dry("--target", "claude", "--plan", "balanced-max", "--fable", "yes")
         self.ok("--fable yes is refused on balanced-max", "fable=no" in o, o)
 

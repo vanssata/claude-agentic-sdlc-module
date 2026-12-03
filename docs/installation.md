@@ -257,7 +257,7 @@ not be the most expensive model by default.
 | statusline (both) | Claude Code, `--statusline riskrails` (the default): the plugin's two lines, rewritten on every install and update — the model, effort and context use in cyan (`Opus 5.5 [1m] high · 123k/1000k (12%)`), then `user@host:cwd \| branch \| 5h:12% (↻14:00) 7d:41% (↻Fri 03:04) \| $1.23`, each part after the prompt skipped when the payload lacks it. A statusline command of your own is replaced; the install prints it and `riskrails/statusline.json` keeps it. `--statusline own` keeps your command and prints only the context line before it, and brings a replaced command back. The choice is recorded in `riskrails/statusline.json`, so an update without `--statusline` (the notice's `npx -y riskrails@latest --yes`) keeps it. `--statusline-context no` leaves out the first line and is not recorded. In Codex `model-with-reasoning` and `context-used` appended to a `[tui] status_line` you set; there `--statusline-context no` adds nothing | the runtime's own |
 | `model` (Claude) | `opusplan` on Pro and Team Pro; `claude-opus-5-5[1m]` on Max, Ultra and Team Max; `claude-opus-5-5` (200k) on BalancedMax | Sonnet on Pro |
 | `effortLevel` (Claude) | `medium`; agents raise it per task | — |
-| `model` (Codex) | `gpt-5.6-sol` at `high` on Pro, `medium` on Plus; FAST agents `gpt-5.6-terra` (Luna on BalancedMax) | — |
+| `model` (Codex) | `gpt-6.2-sol` at `high` on Pro, `medium` on Plus; FAST agents `gpt-6.1-terra` (Luna on BalancedMax) | — |
 | `max_concurrent_threads_per_session` (Codex) | 6 on Pro and BalancedMax, 3 on Plus | runtime default |
 | `expert.max_per_task` | 1 on Pro, Max and BalancedMax, asked every time; 2 on Ultra and on Codex Pro 100, 200, 500 and Business, without asking | — |
 

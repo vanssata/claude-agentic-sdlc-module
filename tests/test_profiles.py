@@ -70,7 +70,17 @@ class Profiles(ScratchCase):
             self.assertTrue(cond, detail or label)
 
     def names(self):
-        return [os.path.basename(f)[:-len(".json")] for f in sorted(glob.glob(os.path.join(PROFILES, "*.json")))]
+        return [os.path.basename(f)[:-len(".json")] for f in sorted(glob.glob(os.path.join(PROFILES, "*.json")))
+                if os.path.basename(f) != "codex-models.json"]      # the confirmed ids, not a profile
+
+    def test_00_a_codex_profile_names_only_confirmed_models(self):
+        """PLW-R14: every model id of a Codex profile is on profiles/codex-models.json."""
+        listed = set(read_json(os.path.join(PROFILES, "codex-models.json"))["models"])
+        for name in (n for n in self.names() if n.startswith("codex-")):
+            doc = read_json(os.path.join(PROFILES, name + ".json"))
+            used = {doc["session"]["model"], doc["agents"]["default_subagent_model"]}
+            used |= {t["model"] for t in doc["tiers"].values()} | set(doc["labels"])
+            self.check("%s: confirmed models" % name, used <= listed, "%s names %s" % (name, sorted(used - listed)))
 
     def test_01_R1_every_profile_has_riskrails_with_tiers_budgets_preferred_runtime(self):
         for name in self.names():

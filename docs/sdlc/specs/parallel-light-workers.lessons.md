@@ -28,3 +28,9 @@ Task: `T-2026-12-03-1744-plw-wp3-wp6` · mode: full, batch · started: 2026-12-0
 | fixes 1 | start.py, task.py, choices.py, questions_cmd.py | 2 fixers / BALANCED | no | a timed guard test: `median 25.8 ms … budget 25 ms` under load 16 | one more run | B1, H1-H3 and M3 fixed; 9 MEDIUM and LOW recorded as risks | – | a plan for side-by-side steps names what `after` means outside batch |
 
 **Totals, ranked by cost (subagent tokens):** choices 265k · review 195k · setup 162k · cap 103k · fixers 175k · texts 226k · plan-doc 77k. Plus the second review, 160k. Suite runs 4 of 12, review passes 2 of 5 (blockers_open, pass).
+
+Task: `T-2026-12-03-1938-plw-wp8` · mode: guarded · started: 2026-12-03
+
+| step | files | agent / model | first try green | problems (error text, at most two lines) | what fixed it | review findings | tokens | what the base behaviour should change |
+|---|---|---|---|---|---|---|---|---|
+| wp8 | codex profiles, codex-models.json | session | yes | none | none | – | – | none |

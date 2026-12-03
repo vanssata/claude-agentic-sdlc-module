@@ -165,8 +165,8 @@ def configure(runtime):
     WEEKLY_PCT = number_setting("WEEKLY_PCT", 90, float)
     MODE = setting("MODE", "rewrite")
     if runtime == "codex":
-        EXPERT = setting("EXPERT", profile_tier(HOME, "EXPERT", "model", "gpt-6-astra"), fits=codex_model)
-        FALLBACK = setting("FALLBACK", profile_tier(HOME, "STRONG", "model", "gpt-5.6-sol"), fits=codex_model)
+        EXPERT = setting("EXPERT", profile_tier(HOME, "EXPERT", "model", "gpt-6.2-astra"), fits=codex_model)
+        FALLBACK = setting("FALLBACK", profile_tier(HOME, "STRONG", "model", "gpt-6.2-sol"), fits=codex_model)
         FALLBACK_EFFORT = setting("FALLBACK_EFFORT", profile_tier(HOME, "STRONG", "effort", "high"))
     else:
         EXPERT = setting("EXPERT", "fable", fits=claude_model)

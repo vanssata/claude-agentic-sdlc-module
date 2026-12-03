@@ -42,6 +42,7 @@ installed: riskrails/profiles/codex-balanced-max.json
 installed: riskrails/profiles/codex-business.json
 installed: riskrails/profiles/codex-free.json
 installed: riskrails/profiles/codex-go.json
+installed: riskrails/profiles/codex-models.json
 installed: riskrails/profiles/codex-plus.json
 installed: riskrails/profiles/codex-pro-100.json
 installed: riskrails/profiles/codex-pro-200.json
@@ -496,6 +497,7 @@ installed: riskrails/profiles/codex-balanced-max.json
 installed: riskrails/profiles/codex-business.json
 installed: riskrails/profiles/codex-free.json
 installed: riskrails/profiles/codex-go.json
+installed: riskrails/profiles/codex-models.json
 installed: riskrails/profiles/codex-plus.json
 installed: riskrails/profiles/codex-pro-100.json
 installed: riskrails/profiles/codex-pro-200.json
@@ -595,6 +597,7 @@ installed: riskrails/profiles/codex-balanced-max.json
 installed: riskrails/profiles/codex-business.json
 installed: riskrails/profiles/codex-free.json
 installed: riskrails/profiles/codex-go.json
+installed: riskrails/profiles/codex-models.json
 installed: riskrails/profiles/codex-plus.json
 installed: riskrails/profiles/codex-pro-100.json
 installed: riskrails/profiles/codex-pro-200.json
@@ -619,11 +622,11 @@ installed: skills/rr-status
 installed: skills/usage-report
 merged: hooks.json
 codex config: left [tui] status_line alone (not set: Codex's default items; add model-with-reasoning and context-used to show them)
-codex config: added model = "gpt-5.6-sol"
+codex config: added model = "gpt-6.2-sol"
 codex config: added model_reasoning_effort = "high"
 codex config: added [agents]
 codex config: added enabled = true
-codex config: added default_subagent_model = "gpt-5.6-terra"
+codex config: added default_subagent_model = "gpt-6.1-terra"
 codex config: added default_subagent_reasoning_effort = "medium"
 codex config: added max_concurrent_threads_per_session = 6
 AGENTS.md: appended
@@ -633,13 +636,13 @@ AGENTS.md: managed block 2 234 B (budget 2 560), file 2 235 B — the rest is yo
 Done (Codex).
   target          <HOME>/.codex
   plan            pro-200  (Pro 200)
-  session model   gpt-5.6-sol at effort high
-  subagent default gpt-5.6-terra at medium, at most 6 threads at once
-  FAST tier       gpt-5.6-terra at low (Explore, log-reader)
-  BALANCED tier   gpt-5.6-terra at medium (ai-discovery at low)
-  STRONG tier     gpt-5.6-sol at high (ai-reviewer, architect)
-  EXPERT tier     gpt-6-astra at xhigh (no agent pins it)
-  runtime gate    sends EXPERT work to gpt-5.6-sol while gpt-6-astra is rate-limited or
+  session model   gpt-6.2-sol at effort high
+  subagent default gpt-6.1-terra at medium, at most 6 threads at once
+  FAST tier       gpt-6.1-terra at low (Explore, log-reader)
+  BALANCED tier   gpt-6.1-terra at medium (ai-discovery at low)
+  STRONG tier     gpt-6.2-sol at high (ai-reviewer, architect)
+  EXPERT tier     gpt-6.2-astra at xhigh (no agent pins it)
+  runtime gate    sends EXPERT work to gpt-6.2-sol while gpt-6.2-astra is rate-limited or
                   unavailable, explains an EXPERT launch past the plan's budget, reads the quota
                   from the session rollouts; 'runtime-gate.py status' / 'quota' show it
   agents          Explore ai-discovery ai-reviewer architect log-reader
