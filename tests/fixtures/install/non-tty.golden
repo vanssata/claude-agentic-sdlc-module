@@ -35,7 +35,7 @@ installed: hooks/guard/scope.py
 installed: hooks/ai-path-guard-defaults.json
 installed: hooks/ai-git-guard-defaults.json
 installed: hooks/ai-git-guard.json (edit this one; it is never overwritten)
-installed: riskrails/ai (25 files)
+installed: riskrails/ai (26 files)
 installed: riskrails/ai-path
 installed: riskrails/profiles/balanced-max.json
 installed: riskrails/profiles/codex-balanced-max.json
@@ -439,7 +439,7 @@ Facts are collected cheaply; thinking is paid for. Session model Opus 5 in plan 
    skills:  ai-audit,ai-init,ai-task,project-init,project-update,rr-build,rr-build-all,rr-plan,rr-review,rr-setup,rr-ship,rr-spec,rr-status,usage-report
    retire:  skills/{status,ai-status,sdlc-intent,sdlc-plan,sdlc-spec}, into backups/<date>/ if present
    retire:  hooks/ai-git-guard.sh, hooks/ai-path-guard.sh, hooks/ai-scope-guard.sh and their settings.json entries (ai-guard.py runs all three), into backups/<date>/ if present
-   shared:  riskrails/ai (25 files), riskrails/ai-path
+   shared:  riskrails/ai (26 files), riskrails/ai-path
    config:  ai-git-guard.json (only if absent)
    routing: riskrails/routing.md
    profile: riskrails/profile.json
@@ -481,7 +481,7 @@ installed: hooks/guard/scope.py
 installed: hooks/ai-path-guard-defaults.json
 installed: hooks/ai-git-guard-defaults.json
 installed: hooks/ai-git-guard.json (edit this one; it is never overwritten)
-installed: riskrails/ai (25 files)
+installed: riskrails/ai (26 files)
 installed: riskrails/ai-path
 installed: riskrails/profiles/balanced-max.json
 installed: riskrails/profiles/codex-balanced-max.json
@@ -575,7 +575,7 @@ installed: hooks/lib/ai-hook-common.sh
 installed: hooks/ai-path-guard-defaults.json
 installed: hooks/ai-git-guard-defaults.json
 installed: hooks/ai-git-guard.json (edit this one; it is never overwritten)
-installed: riskrails/ai (25 files)
+installed: riskrails/ai (26 files)
 installed: riskrails/ai-path
 installed: riskrails/profiles/balanced-max.json
 installed: riskrails/profiles/codex-balanced-max.json

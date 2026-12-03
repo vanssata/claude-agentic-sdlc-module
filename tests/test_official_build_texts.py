@@ -36,7 +36,7 @@ class TestOfficialBuildTexts(unittest.TestCase):
             self.assertIn("disputed in-scope BLOCKER always reaches the human", t, rel)
 
     def test_r4_agent_count_and_third(self):
-        t = read("skills/rr-build-all/SKILL.md")
+        t = read("ai/workers.md")
         self.assertIn("show the number of agents the batch will start", t)
         self.assertIn("more than a third of a wave's steps come back failed", t)
         self.assertIn("stop fanning out", t)

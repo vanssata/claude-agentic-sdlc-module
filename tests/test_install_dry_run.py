@@ -169,7 +169,7 @@ class InstallDryRun(ScratchCase):  # pylint: disable=too-many-public-methods  # 
             subs = {"$target": target}
             _rc, out = self.dry("--target", target, "--plan", "max", "--codex-plan", "plus",
                                HOME=self.path("h-" + target), CODEX_DIR=self.path("none-x"))
-            n = len([ln for ln in out.split("\n") if ln == "   shared:  riskrails/ai (25 files), riskrails/ai-path"])
+            n = len([ln for ln in out.split("\n") if ln == "   shared:  riskrails/ai (26 files), riskrails/ai-path"])
             self.ok("$target: the would-install list names the shared tree once", n == 1, "shared line count %d\n%s" % (n, out), subs)
             skills = "\n".join(re.findall(r"^   skills:  (.*)$", out, re.M))
             missing = [s for s in "rr-setup rr-spec rr-plan rr-build rr-review rr-ship rr-status".split()

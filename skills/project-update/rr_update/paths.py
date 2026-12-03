@@ -75,7 +75,7 @@ SHARED_SET = frozenset((
     ".ai/templates/task-context.md", ".ai/templates/impact-report.md", ".ai/templates/review-report.md",
     ".ai/templates/release-report.md", ".ai/templates/architecture-decision.md",
     ".ai/templates/implementation-plan.md",
-    ".ai/using-riskrails.md", ".ai/workflows.md",
+    ".ai/using-riskrails.md", ".ai/workflows.md", ".ai/workers.md",
 ))
 RULES_DIR = ".ai/rules"
 # Directories a stale rule block is never hunted in: a dependency's instruction
