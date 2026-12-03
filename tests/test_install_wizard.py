@@ -49,7 +49,7 @@ class TestSteps(unittest.TestCase):
 
     def test_stepper_fields_and_descriptions(self):
         """step/of/trail name the stepper line; every option has a one-line description."""
-        steps = call("steps", {"claude": True, "codex": True, "plan": "max20", "codexPlan": "plus"})
+        steps = call("steps", {"claude": True, "codex": True, "plan": "ultra", "codexPlan": "plus"})
         self.assertEqual([s["step"] for s in steps], list(range(1, len(steps) + 1)))
         for step in steps:
             self.assertEqual(step["of"], len(steps))
@@ -59,9 +59,19 @@ class TestSteps(unittest.TestCase):
         by_id = {s["id"]: s for s in steps}
         self.assertTrue(by_id["runtimes"]["multi"])
         self.assertEqual([i["checked"] for i in by_id["runtimes"]["items"]], [True, True])
-        self.assertEqual(by_id["plan"]["items"][by_id["plan"]["initial"]]["value"], "max20")
+        self.assertEqual(by_id["plan"]["items"][by_id["plan"]["initial"]]["value"], "ultra")
         self.assertEqual(by_id["codex plan"]["items"][by_id["codex plan"]["initial"]]["value"], "plus")
         self.assertEqual([i["value"] for i in by_id["review"]["items"]], ["install", "back", "cancel"])
+
+    def test_plan_menus_carry_the_renamed_plans(self):
+        """WP2: Ultra replaces Max 20x, and the Codex menu lists every plan (D15: no bare pro)."""
+        steps = {s["id"]: s for s in call("steps", {"claude": True, "codex": True, "plan": "ultra", "codexPlan": "pro-200"})}
+        self.assertEqual([i["value"] for i in steps["plan"]["items"]],
+                         ["pro", "team-pro", "team-max", "max", "ultra", "balanced-max"])
+        self.assertEqual([i["value"] for i in steps["codex plan"]["items"]],
+                         ["free", "go", "plus", "pro-100", "pro-200", "pro-500", "business", "balanced-max"])
+        self.assertEqual(steps["codex plan"]["items"][steps["codex plan"]["initial"]]["value"], "pro-200")
+        self.assertIn("fable", steps)
 
     def test_checked_follows_detection(self):
         """Only the detected runtime starts checked."""
@@ -87,12 +97,12 @@ class TestFlags(unittest.TestCase):
 
     def test_target_drops_the_other_runtimes_flags(self):
         """A Claude-only line has no --codex-plan; a Codex-only line no --plan, --fable or --statusline."""
-        choices = {"plan": "pro", "fable": "no", "statusline": "riskrails", "codexPlan": "pro", "version": "4.3.0"}
+        choices = {"plan": "pro", "fable": "no", "statusline": "riskrails", "codexPlan": "pro-200", "version": "4.3.0"}
         claude = call("flags", dict(choices, target="claude"))["text"]
         codex = call("flags", dict(choices, target="codex"))["text"]
         self.assertEqual(claude, "npx riskrails@4.3.0 --target claude --plan pro --fable no --statusline riskrails "
                                  "--context default --yes")
-        self.assertEqual(codex, "npx riskrails@4.3.0 --target codex --codex-plan pro --context default --yes")
+        self.assertEqual(codex, "npx riskrails@4.3.0 --target codex --codex-plan pro-200 --context default --yes")
 
 
 class TestTexts(unittest.TestCase):

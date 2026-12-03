@@ -88,8 +88,8 @@ are removed; use the `/rr-*` commands. Details are in
 ```bash
 npx riskrails@4.5.0                       # detects Claude Code, Codex, or both; proposes the detected plan
 npx riskrails@4.5.0 --target codex        # auto | claude | codex | both
-npx riskrails@4.5.0 --plan max --fable no # pro | team-pro | team-max | max | max20 | balanced-max
-npx riskrails@4.5.0 --codex-plan plus     # plus | pro | balanced-max
+npx riskrails@4.5.0 --plan max --fable no # pro | team-pro | team-max | max | ultra | balanced-max
+npx riskrails@4.5.0 --codex-plan plus     # free | go | plus | pro-100 | pro-200 | pro-500 | business | balanced-max
 npx riskrails@4.5.0 --context economy     # the plan's compaction window; the context guard also blocks
 npx riskrails@4.5.0 --statusline own      # keep your own statusline command (from 3.2.1; default: the plugin's two-line statusline)
 npx riskrails@4.5.0 --dry-run             # print what would be written, write nothing

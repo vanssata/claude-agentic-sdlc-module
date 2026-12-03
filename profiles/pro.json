@@ -12,6 +12,9 @@
     "inherits": null,
     "plan": "pro",
     "label": "Pro",
+    "workers": {
+      "level": "low"
+    },
     "runtime": "claude",
     "economy": {
       "autoCompactWindow": 300000

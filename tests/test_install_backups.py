@@ -75,7 +75,7 @@ class BackupStamp(ScratchCase):
         write(os.path.join(codex, "AGENTS.md"), "codex notes\n")
         run(claude, CLOCK, "--target", "claude", "--plan", "pro")
         env = env_with(HOME=claude, RISKRAILS_NOW=CLOCK)
-        code, out = install("--yes", "--target", "both", "--plan", "pro", "--codex-plan", "pro",
+        code, out = install("--yes", "--target", "both", "--plan", "pro", "--codex-plan", "pro-200",
                             "--home", claude, "--codex-home", codex, env=env)
         self.assertEqual(code, 0, out)
         self.assertEqual(self.backups(claude), ["2026-03-04", "2026-03-04T050607"])

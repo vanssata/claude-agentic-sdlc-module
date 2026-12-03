@@ -128,7 +128,7 @@ class TestWizard(Wizard):
         term.send(ENTER)
         code, screen = term.finish()
         self.assertEqual(code, 0, screen)
-        self.assertEqual(install(*self.ARGS, "--plan", "pro", "--codex-plan", "pro", "--context", "default", "--yes",
+        self.assertEqual(install(*self.ARGS, "--plan", "pro", "--codex-plan", "pro-200", "--context", "default", "--yes",
                                  env=self.env(yes, RISKRAILS_MENU="off"))[0], 0)
         self.assertGreater(len(self.tree(wiz)), 50)
         self.assertEqual(self.tree(wiz), self.tree(yes))
@@ -137,7 +137,7 @@ class TestWizard(Wizard):
         commands = [ln.strip("│ ") for ln in screen.splitlines() if "same as: " in ln]
         self.assertEqual(len(commands), 2, screen)   # the review's, then the final box's
         self.assertEqual(commands[0], commands[1])
-        self.assertIn("--target both --plan pro --statusline riskrails --codex-plan pro --context default --yes", commands[0])
+        self.assertIn("--target both --plan pro --statusline riskrails --codex-plan pro-200 --context default --yes", commands[0])
 
     def test_review_shows_the_dry_run_and_cancel_writes_nothing(self):
         """R16: the header, the dry run's text and `same as:`; Cancel exits 130 and the home has no file.
@@ -192,6 +192,33 @@ class TestWizard(Wizard):
         self.assertNotIn("› plan ›", screen.split("step 2 of 4")[-1].splitlines()[0])
         self.assertEqual(self.tree(home), {})
 
+    def test_an_unknown_codex_plan_flag_is_refused_before_the_wizard(self):
+        """WP2 review M2: `--codex-plan pro` highlighted the first row (Free); it exits 2 with the reason instead."""
+        for plan, why in (("pro", "was split into pro-100, pro-200 and pro-500"), ("nope", "--codex-plan must be free, go, plus")):
+            with self.subTest(plan):
+                home = self.home("flag-" + plan)
+                code, screen = self.start(home, ["--target", "codex", "--codex-plan", plan]).finish()
+                self.assertEqual(code, 2, screen)
+                self.assertIn(why, screen)
+                self.assertNotIn("step 1 of", screen)
+                self.assertEqual(self.tree(home), {})
+
+    def test_a_recorded_bare_pro_is_explained_on_the_codex_plan_step(self):
+        """WP2 review M2: the wizard says why the plan it recorded as `pro` has to be picked again."""
+        home = self.home("recorded-pro")
+        os.makedirs(os.path.join(home, ".codex", "riskrails"))
+        with open(os.path.join(home, ".codex", "riskrails", "profile.json"), "w", encoding="utf-8") as fh:
+            fh.write('{"plan": "pro"}')
+        term = self.start(home, ["--target", "codex"])
+        for step in (1, 2):
+            term.expect("step %d of 4" % step)
+            term.send(ENTER)
+        term.expect("step 3 of 4")
+        term.send(ESC)
+        code, screen = term.finish()
+        self.assertEqual(code, 130, screen)
+        self.assertIn("the recorded plan 'pro' was split into pro-100, pro-200 and pro-500: pick yours", screen)
+
 
 class TestNoWizard(Wizard):
     """The typed prompts stay where they were, and --uninstall never shows a wizard."""
@@ -201,7 +228,7 @@ class TestNoWizard(Wizard):
         for name, extra in (("off", {"RISKRAILS_MENU": "off"}), ("dumb", {"TERM": "dumb"})):
             with self.subTest(name):
                 term = self.start(self.home(name), ["--target", "claude"], **extra)
-                term.expect("Enter plan [pro/team-pro/team-max/max/max20]: ")
+                term.expect("Enter plan [pro/team-pro/team-max/max/ultra]: ")
                 term.send("pro" + ENTER)
                 code, screen = term.finish()
                 self.assertEqual(code, 0, screen)

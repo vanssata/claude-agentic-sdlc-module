@@ -179,7 +179,7 @@ class Uninstall(ScratchCase):
         write(os.path.join(home, "hooks.json"), json.dumps(HOOKS))
         write(os.path.join(home, "AGENTS.md"), AGENTS_MD)
         write(os.path.join(home, "agents", "mine.toml"), "name = 'mine'\n")
-        code, out = run(home, "--yes", "--target", "codex", "--codex-plan", "pro")
+        code, out = run(home, "--yes", "--target", "codex", "--codex-plan", "pro-200")
         self.assertEqual(code, 0, out)
         installed = files(home)
         code, out = run(home, "--uninstall", "--target", "codex", "--yes")

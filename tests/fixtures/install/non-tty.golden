@@ -39,11 +39,16 @@ installed: riskrails/ai (26 files)
 installed: riskrails/ai-path
 installed: riskrails/profiles/balanced-max.json
 installed: riskrails/profiles/codex-balanced-max.json
+installed: riskrails/profiles/codex-business.json
+installed: riskrails/profiles/codex-free.json
+installed: riskrails/profiles/codex-go.json
 installed: riskrails/profiles/codex-plus.json
-installed: riskrails/profiles/codex-pro.json
+installed: riskrails/profiles/codex-pro-100.json
+installed: riskrails/profiles/codex-pro-200.json
+installed: riskrails/profiles/codex-pro-500.json
 installed: riskrails/profiles/max.json
-installed: riskrails/profiles/max20.json
 installed: riskrails/profiles/pro.json
+installed: riskrails/profiles/ultra.json
 installed: riskrails/scripts/resolve-profile.py
 installed: skills/ai-audit
 installed: skills/ai-init
@@ -358,6 +363,9 @@ Facts are collected cheaply; thinking is paid for. Session model Opus 5 in plan 
   "inherits": null,
   "plan": "pro",
   "label": "Pro",
+  "workers": {
+    "level": "low"
+  },
   "runtime": "claude",
   "economy": {
     "autoCompactWindow": 300000
@@ -485,11 +493,16 @@ installed: riskrails/ai (26 files)
 installed: riskrails/ai-path
 installed: riskrails/profiles/balanced-max.json
 installed: riskrails/profiles/codex-balanced-max.json
+installed: riskrails/profiles/codex-business.json
+installed: riskrails/profiles/codex-free.json
+installed: riskrails/profiles/codex-go.json
 installed: riskrails/profiles/codex-plus.json
-installed: riskrails/profiles/codex-pro.json
+installed: riskrails/profiles/codex-pro-100.json
+installed: riskrails/profiles/codex-pro-200.json
+installed: riskrails/profiles/codex-pro-500.json
 installed: riskrails/profiles/max.json
-installed: riskrails/profiles/max20.json
 installed: riskrails/profiles/pro.json
+installed: riskrails/profiles/ultra.json
 installed: riskrails/scripts/resolve-profile.py
 installed: skills/ai-audit
 installed: skills/ai-init
@@ -541,7 +554,7 @@ Restart Claude Code, then:
 ##### exit 1
 ##### stdout
 ##### stderr
-Could not detect plan; pass --plan pro|team-pro|team-max|max|max20
+Could not detect plan; pass --plan pro|team-pro|team-max|max|ultra
 ##### codex --yes
 ##### exit 0
 ##### stdout
@@ -579,11 +592,16 @@ installed: riskrails/ai (26 files)
 installed: riskrails/ai-path
 installed: riskrails/profiles/balanced-max.json
 installed: riskrails/profiles/codex-balanced-max.json
+installed: riskrails/profiles/codex-business.json
+installed: riskrails/profiles/codex-free.json
+installed: riskrails/profiles/codex-go.json
 installed: riskrails/profiles/codex-plus.json
-installed: riskrails/profiles/codex-pro.json
+installed: riskrails/profiles/codex-pro-100.json
+installed: riskrails/profiles/codex-pro-200.json
+installed: riskrails/profiles/codex-pro-500.json
 installed: riskrails/profiles/max.json
-installed: riskrails/profiles/max20.json
 installed: riskrails/profiles/pro.json
+installed: riskrails/profiles/ultra.json
 installed: riskrails/scripts/resolve-profile.py
 installed: skills/ai-audit
 installed: skills/ai-init
@@ -610,11 +628,11 @@ codex config: added default_subagent_reasoning_effort = "medium"
 codex config: added max_concurrent_threads_per_session = 6
 AGENTS.md: appended
 installed: riskrails/routing.md
-AGENTS.md: managed block 2 158 B (budget 2 560), file 2 159 B — the rest is yours
+AGENTS.md: managed block 2 162 B (budget 2 560), file 2 163 B — the rest is yours
 
 Done (Codex).
   target          <HOME>/.codex
-  plan            pro  (Pro)
+  plan            pro-200  (Pro 200)
   session model   gpt-5.6-sol at effort high
   subagent default gpt-5.6-terra at medium, at most 6 threads at once
   FAST tier       gpt-5.6-terra at low (Explore, log-reader)
@@ -636,4 +654,4 @@ Restart Codex, then:
 
 Your previous default model was replaced. backups/<DATE>/config.toml holds the old one.
 ##### stderr
-could not detect the ChatGPT plan; using the pro profile — pass --codex-plan plus on Plus
+could not detect the ChatGPT plan; using the pro-200 profile (the tables of the former pro) — pass --codex-plan to pick another: free, go, plus, pro-100, pro-200, pro-500, business, balanced-max

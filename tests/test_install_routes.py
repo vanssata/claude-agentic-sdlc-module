@@ -184,7 +184,7 @@ class InstallRoutes(ScratchCase):
 
     def test_equal_effective_inventories(self):
         for runtime, args in (("claude", ("--plan", "max", "--fable", "yes")), ("claude", ("--plan", "pro")),
-                              ("codex", ("--codex-plan", "pro"))):
+                              ("codex", ("--codex-plan", "pro-200"))):
             with self.subTest(runtime=runtime, args=args):
                 a, b, plugin_dir, out = self.routes(runtime, *args)
                 self.assertIn("loads the skills and runs the hooks; npx installs the skills without SKILL.md", out)
@@ -349,7 +349,7 @@ class InstallRoutes(ScratchCase):
         """R36.17: both routes copy profiles/ and resolve-profile.py into <home>/riskrails/, and the
         installed state.py's `profile set` resolves through them; profile.json carries dialog and set_by."""
         for runtime, args, tool in (("claude", ("--plan", "max", "--fable", "yes"), "AskUserQuestion"),
-                                    ("codex", ("--codex-plan", "pro"), None)):
+                                    ("codex", ("--codex-plan", "pro-200"), None)):
             with self.subTest(runtime=runtime):
                 home = self.path("resolver-" + runtime)
                 os.makedirs(home)
@@ -369,11 +369,11 @@ class InstallRoutes(ScratchCase):
                     env = env_with(HOME=home, CLAUDE_CONFIG_DIR=rt, AI_UNATTENDED="1", CLAUDECODE=None,
                                    CLAUDE_PLUGIN_ROOT=None)
                     proc = subprocess.run(["python3", "-I", os.path.join(rt, "skills", "ai-task", "state.py"),
-                                           "profile", "set", "max20", "--runtime", "claude"],
+                                           "profile", "set", "ultra", "--runtime", "claude"],
                                           env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True,
                                           check=False)
                     self.assertEqual(proc.returncode, 0, proc.stderr)
-                    self.assertEqual(read_json(os.path.join(own, "profile.json"))["plan"], "max20")
+                    self.assertEqual(read_json(os.path.join(own, "profile.json"))["plan"], "ultra")
                     again = self.npx(home, runtime, *args)
                     self.assertEqual(read_json(os.path.join(own, "profile.json"))["plan"], "max", again)
 

@@ -66,7 +66,11 @@ def cmd_profile_detect(args, root, rt=rr_runtime.Runtime()):
     live = found["live"]
     print("plan: installed %s · account %s%s → %s" % (
         have, live["plan"] or "unknown", " (%s)" % live["from"] if live["from"] else "", found["status"]))
-    if found["command"]:
+    if found.get("choices"):
+        print("the account does not say which Pro it is; pick one:")
+        for choice in found["choices"]:
+            print("fix (%s): %s" % (choice["plan"], choice["command"]))
+    elif found["command"]:
         print("fix: %s" % found["command"])
     if found["ack"]:
         print("keep: %s" % found["ack"])
@@ -108,6 +112,7 @@ def cmd_profile_set(args, rt=rr_runtime.Runtime()):
         fs.die("profile set takes a plan and --runtime only")
     runtime = args.detect_runtime or rr_runtime.own_runtime(runtime=rt.name)
     plans = profile.PLAN_PROFILES.get(runtime) or {}
+    args.plan = profile.canonical_plan(runtime, args.plan)       # max20 is ultra
     if args.plan not in plans:
         fs.die("profile set needs a %s plan: %s (got %r)" % (runtime, ", ".join(plans), args.plan or ""))
     via, why = dialog.human_route(fs.find_root_quiet(args.root), allow_dialog=True, rt=rt)
@@ -117,7 +122,7 @@ def cmd_profile_set(args, rt=rr_runtime.Runtime()):
     if not prof:
         fs.die("no plan profile for %s (%s/riskrails/profile.json); npx riskrails writes it"
             % (runtime, rr_runtime.runtime_home(runtime)))
-    have = prof.get("plan")
+    have = profile.canonical_plan(runtime, prof.get("plan"))
     if have == args.plan:
         print("profile.json: already %s (%s); nothing written" % (have, runtime))
         return
@@ -126,10 +131,10 @@ def cmd_profile_set(args, rt=rr_runtime.Runtime()):
         profile.installer_command(runtime, args.plan, prof.get("plugin_version"), profile.context_mode(prof)))
     if have not in plans or not any({have, args.plan} <= pair for pair in profile.SAME_TIER[runtime]):
         fs.die(refusal, 6)
-    resolver, src = profile.load_resolver(runtime)
+    resolver, src = profile.load_resolver(runtime, (plans[have][0], plans[args.plan][0]))
     if resolver is None:
-        fs.die("no resolve-profile.py under %s/riskrails/scripts or the plugin; npx riskrails installs it"
-            % rr_runtime.runtime_home(runtime))
+        fs.die("no resolve-profile.py with the %s profile under %s/riskrails or the plugin; npx riskrails installs it"
+            % (args.plan, rr_runtime.runtime_home(runtime)))
     fable = bool(prof.get("fable"))
     # Only an economy record passes context: a resolver installed before --context
     # has no such parameter, and only a later one writes an economy record.

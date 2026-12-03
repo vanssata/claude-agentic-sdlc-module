@@ -101,6 +101,8 @@ class ProfileDetect(unittest.TestCase):  # pylint: disable=too-many-public-metho
                         self.assertEqual(out["live"][key], want[key], key)
                 if "render" in want:
                     self.assertEqual(out["render"], want["render"])
+                if "choices" in want:
+                    self.assertEqual([c["plan"] for c in out["choices"]], want["choices"])
                 if "command_has" in want:
                     self.assertIn(want["command_has"], out["command"] or "")
                 if want["status"] != "drift":
@@ -152,7 +154,7 @@ class ProfileDetect(unittest.TestCase):  # pylint: disable=too-many-public-metho
         def live(tokens):
             out = self.detect("codex", {"auth": {"auth_mode": "chatgpt", "tokens": tokens}}, "--json").stdout
             return json.loads(out)["live"]
-        self.assertEqual((live({"id_token": token(claim(["pro"]))})["plan"]), "pro", "['pro'] is 'pro' to String()")
+        self.assertEqual((live({"id_token": token(claim(["pro"]))})["plan"]), "pro-200", "['pro'] is 'pro' to String()")
         got = live({"id_token": token(claim([])), "access_token": jwt("pro")})
         self.assertEqual((got["plan"], got["raw"]), (None, ""), "[] is truthy in JS: the search stops at it")
         got = live({"id_token": token(claim({}))})
@@ -180,7 +182,7 @@ class ProfileDetect(unittest.TestCase):  # pylint: disable=too-many-public-metho
                                              "organizationRateLimitTier": "default_claude_max_20x"}},
                 "installed": {"plan": "max", "plugin_version": "3.1.0"}}
         out = self.detect("claude", case).stdout
-        self.assertIn("plan: installed max · account max20 (organizationRateLimitTier default_claude_max_20x) → drift",
+        self.assertIn("plan: installed max · account ultra (organizationRateLimitTier default_claude_max_20x) → drift",
                       out)
         self.assertIn("fix: ", out)
         self.assertIn("keep: python3 ", out)
@@ -223,7 +225,7 @@ class ProfileDetect(unittest.TestCase):  # pylint: disable=too-many-public-metho
         self.assertEqual((keep["kind"], keep["effect"]), ("choice", "ack"))
         self.assertTrue(keep["label"].startswith("Keep max"), keep["label"])
         self.assertEqual((switch["kind"], switch["label"]), ("command", out["command"]))
-        self.assertIn("profile set max20 --runtime claude", switch["label"])
+        self.assertIn("profile set ultra --runtime claude", switch["label"])
         again = json.loads(self.detect_open(home, "--json").stdout)
         self.assertEqual((again["decision"], len(self.open_decisions(home))), ("D1", 1), "one open decision per drift")
         self.assertIn("decision: D1", self.detect_open(home).stdout)
@@ -407,10 +409,10 @@ class ProfileSet(unittest.TestCase):
         home = self.home(installed_max(), AI_UNATTENDED="1")
         done = home.run("profile", "set", "max20", "--runtime", "claude", stdin=subprocess.DEVNULL)
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn("profile.json: max → max20 (claude)", done.stdout)
+        self.assertIn("profile.json: max → ultra (claude)", done.stdout)
         self.assertIn("keep the label 'Max'", done.stdout)
         prof = self.profile(home)
-        want = resolved("max20", "max20", "Max 20x", "yes")
+        want = resolved("ultra", "ultra", "Ultra", "yes")
         self.assertEqual((prof["plan"], prof["label"], prof["budgets"], prof["tiers"], prof["fable"]),
                          (want["plan"], want["label"], want["budgets"], want["tiers"], True))
         self.assertEqual((prof["runtime"], prof["plugin_version"], prof["dialog"]),
@@ -445,7 +447,7 @@ class ProfileSet(unittest.TestCase):
         done = home.run("profile", "set", "max20", "--runtime", "claude", stdin=subprocess.DEVNULL)
         self.assertEqual(done.returncode, 0, done.stderr)
         prof = self.profile(home)
-        self.assertEqual((prof["plan"], prof["context"]), ("max20", {"mode": "economy", "window": 800000}))
+        self.assertEqual((prof["plan"], prof["context"]), ("ultra", {"mode": "economy", "window": 800000}))
 
     def test_set_cross_tier_refuses_keeps_economy(self):
         """Review T-2026-10-28-006 L4: the installer command keeps --context economy."""
@@ -480,9 +482,14 @@ class ProfileSet(unittest.TestCase):
         prof.update(plugin_version="3.1.0")
         home = Home("codex", {"installed": prof, "env": {"AI_UNATTENDED": "1"}})
         self.addCleanup(home.close)
-        done = home.run("profile", "set", "pro", "--runtime", "codex", stdin=subprocess.DEVNULL)
+        done = home.run("profile", "set", "pro-200", "--runtime", "codex", stdin=subprocess.DEVNULL)
         self.assertEqual(done.returncode, 6, done.stderr)
-        self.assertIn("npx riskrails@3.1.0 --target codex --codex-plan pro --yes", done.stderr)
+        with open(os.path.join(ROOT, ".codex-plugin", "plugin.json"), encoding="utf-8") as fh:
+            version = json.load(fh)["version"]          # a 3.1.0 installer does not know pro-200 (WP2 review, B1)
+        self.assertIn("npx riskrails@%s --target codex --codex-plan pro-200 --yes" % version, done.stderr)
+        done = home.run("profile", "set", "pro", "--runtime", "codex", stdin=subprocess.DEVNULL)
+        self.assertEqual(done.returncode, 1, "Codex pro has no alias: the human names pro-100, pro-200 or pro-500")
+        self.assertIn("pro-100, pro-200, pro-500", done.stderr)
 
     def test_set_via_dialog(self):
         """R36.10: inside the agent, profile set runs on the human's pick — this
@@ -510,7 +517,7 @@ class ProfileSet(unittest.TestCase):
         done = home.run(*argv, stdin=subprocess.DEVNULL)
         self.assertEqual(done.returncode, 0, done.stderr)
         prof = self.profile(home)
-        self.assertEqual((prof["plan"], prof["set_by"]["via"]), ("max20", "dialog"))
+        self.assertEqual((prof["plan"], prof["set_by"]["via"]), ("ultra", "dialog"))
         again = home.run(*argv, stdin=subprocess.DEVNULL)
         self.assertEqual(again.returncode, 5, "a pick is used once")
 
@@ -535,9 +542,9 @@ class ProfileSet(unittest.TestCase):
         done = home.run("profile", "set", "max20", "--runtime", "claude", stdin=subprocess.DEVNULL)
         self.assertEqual(done.returncode, 1, done.stderr)
         self.assertIn("npx riskrails writes it", done.stderr)
-        done = home.run("profile", "set", "ultra", "--runtime", "claude", stdin=subprocess.DEVNULL)
+        done = home.run("profile", "set", "platinum", "--runtime", "claude", stdin=subprocess.DEVNULL)
         self.assertEqual(done.returncode, 1, done.stderr)
-        self.assertIn("ultra", done.stderr)
+        self.assertIn("platinum", done.stderr)
         done = home.run("profile", "set", stdin=subprocess.DEVNULL)
         self.assertEqual(done.returncode, 1, done.stderr)
 
@@ -548,10 +555,10 @@ class ProfileSet(unittest.TestCase):
         shutil.copytree(os.path.join(ROOT, "profiles"), os.path.join(dst, "profiles"))
         os.makedirs(os.path.join(dst, "scripts"))
         shutil.copy(RESOLVER, os.path.join(dst, "scripts"))
-        with open(os.path.join(dst, "profiles", "max20.json"), encoding="utf-8") as fh:
+        with open(os.path.join(dst, "profiles", "ultra.json"), encoding="utf-8") as fh:
             data = json.load(fh)
         data["riskrails"]["budgets"]["expert"]["max_per_task"] = 7
-        write(os.path.join(dst, "profiles", "max20.json"), data)
+        write(os.path.join(dst, "profiles", "ultra.json"), data)
         done = home.run("profile", "set", "max20", "--runtime", "claude", stdin=subprocess.DEVNULL)
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(self.profile(home)["budgets"]["expert"]["max_per_task"], 7)
@@ -563,10 +570,10 @@ class ProfileSet(unittest.TestCase):
         shutil.copytree(os.path.join(ROOT, "profiles"), os.path.join(dst, "profiles"))
         os.makedirs(os.path.join(dst, "scripts"))
         shutil.copy(RESOLVER, os.path.join(dst, "scripts"))
-        with open(os.path.join(dst, "profiles", "max20.json"), encoding="utf-8") as fh:
+        with open(os.path.join(dst, "profiles", "ultra.json"), encoding="utf-8") as fh:
             data = json.load(fh)
         data["riskrails"]["tiers"] = {"FAST": {"model": "claude-sonnet-5-5"}}
-        write(os.path.join(dst, "profiles", "max20.json"), data)
+        write(os.path.join(dst, "profiles", "ultra.json"), data)
         before = self.profile(home)
         done = home.run("profile", "set", "max20", "--runtime", "claude", stdin=subprocess.DEVNULL)
         self.assertEqual(done.returncode, 6, done.stderr)
@@ -595,7 +602,7 @@ class ProfileAck(unittest.TestCase):
         fingerprint = self.detect(home)["live"]["fingerprint"]
         done = home.run("profile", "ack", "--runtime", "claude", stdin=subprocess.DEVNULL)
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn("drift-ack.json: keep max for this claude account (max20)", done.stdout)
+        self.assertIn("drift-ack.json: keep max for this claude account (ultra)", done.stdout)
         self.assertIn("delete %s" % home.ack, done.stdout)
         with open(home.ack, encoding="utf-8") as fh:
             ack = json.load(fh)

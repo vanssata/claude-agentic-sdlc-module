@@ -134,16 +134,16 @@ class TestCodexAgentRender(unittest.TestCase):
             self.assertEqual(done.returncode, 0, "the plus profile should render\n" + done.stdout)
         with self.subTest("no plus agent runs at xhigh"):
             self.assertFalse([p for p, data in tree(outp).items() if b"xhigh" in data], "no plus agent may run at xhigh")
-        pro = json.loads(read(os.path.join(PROFILES, "codex-pro.json"))).get("roles")
-        for p in ("codex-plus", "codex-pro", "codex-balanced-max"):
-            with self.subTest("$p has the same roster as codex-pro", profile=p):
+        pro = json.loads(read(os.path.join(PROFILES, "codex-pro-200.json"))).get("roles")
+        for p in ("codex-plus", "codex-pro-100", "codex-pro-200", "codex-pro-500", "codex-go", "codex-free", "codex-business", "codex-balanced-max"):
+            with self.subTest("$p has the same roster as codex-pro-200", profile=p):
                 self.assertEqual(json.loads(read(os.path.join(PROFILES, p + ".json"))).get("roles"), pro,
-                                 "%s roster differs from codex-pro" % p)
+                                 "%s roster differs from codex-pro-200" % p)
 
     def test_a_variant_of_role_still_renders(self):
         """a variant reuses its parent's body, on its own tier"""
         # The mechanism stays, no profile ships one.
-        profile = json.loads(read(os.path.join(PROFILES, "codex-pro.json")))
+        profile = json.loads(read(os.path.join(PROFILES, "codex-pro-200.json")))
         profile["roles"]["ai-reviewer-strong"] = {"variant_of": "ai-reviewer", "tier": "EXPERT",
                                                   "sandbox_mode": "read-only", "description_prefix": "Twin.",
                                                   "escalation_note": "You are the twin."}

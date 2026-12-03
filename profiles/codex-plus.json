@@ -68,6 +68,9 @@
     "inherits": null,
     "plan": "plus",
     "label": "Plus",
+    "workers": {
+      "level": "low"
+    },
     "runtime": "codex",
     "budgets": {
       "expert": {
