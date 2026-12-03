@@ -271,6 +271,24 @@ CHANGELOG = """# Changelog
 """
 
 
+class TestSerialListsAgree(unittest.TestCase):
+    """CI runs alone the same wall-clock tests as verify_command does."""
+
+    def serial(self, text, start):
+        """The --serial ids of the one full-suite line that begins with start."""
+        lines = [line for line in text.splitlines()
+                 if line.strip().startswith(start) and "run_suite.py --serial" in line]
+        self.assertEqual(len(lines), 1, lines)
+        return re.findall(r"--serial (\S+)", lines[0])
+
+    def test_both_workflows_name_the_serial_tests_of_verify_command(self):
+        expected = self.serial(read(ROOT, ".ai/policies/verification.md"), "verify_command:")
+        for name, job in (("npm-publish.yml", "verify"), ("tests.yml", "full")):
+            with self.subTest(workflow=name):
+                body = read(ROOT, ".github/workflows/" + name).partition("\n  %s:\n" % job)[2]
+                self.assertEqual(self.serial(body, "run:"), expected)
+
+
 class TestChangelogSection(unittest.TestCase):
     """tools/changelog-section.py prints the section of a CHANGELOG for a given version."""
 

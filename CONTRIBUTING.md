@@ -42,7 +42,7 @@ pull request runs a smoke subset (`tests.yml`), the full suite runs nightly and
 on demand:
 
 ```bash
-python3 -I tests/run_suite.py --serial test_guard_characterization.TestTimed --serial test_dialog_gate.TestGateFastPath --serial test_statusline_task.TestStatuslineTask.test_cost_with_100_decisions
+python3 -I tests/run_suite.py --serial test_guard_characterization.TestTimed --serial test_dialog_gate.TestGateFastPath --serial test_statusline_task.TestStatuslineTask.test_cost_with_100_decisions --serial test_rr_store.TestTimed --serial test_ai_path_guard.TestAiPathGuard.test_11_a_padded_line_cannot_outrun_the_hook_timeout --serial test_ai_path_guard.TestAiPathGuard.test_22c_the_store_patterns_are_timed
 python3 -I -m unittest discover -s tests -p 'test_*.py'
 AI_E2E=1 python3 -I -m unittest discover -s tests -p test_end_to_end.py
 pylint $(git ls-files '*.py')
@@ -67,7 +67,7 @@ machine) two things differ from the development machine:
   the way CI does:
 
   ```bash
-  AI_TIMED_FACTOR=3 python3 -I tests/run_suite.py --serial test_guard_characterization.TestTimed --serial test_dialog_gate.TestGateFastPath --serial test_statusline_task.TestStatuslineTask.test_cost_with_100_decisions
+  AI_TIMED_FACTOR=3 python3 -I tests/run_suite.py --serial test_guard_characterization.TestTimed --serial test_dialog_gate.TestGateFastPath --serial test_statusline_task.TestStatuslineTask.test_cost_with_100_decisions --serial test_rr_store.TestTimed --serial test_ai_path_guard.TestAiPathGuard.test_11_a_padded_line_cannot_outrun_the_hook_timeout --serial test_ai_path_guard.TestAiPathGuard.test_22c_the_store_patterns_are_timed
   ```
 
 - A cloud session clones shallow, and `test_project_update.py` runs
