@@ -134,7 +134,7 @@ def cmd_batch(args, root, rt=rr_runtime.Runtime()):
     handoff.write_handoff(root, state, "batch", rt=rt)
     task.save(root, state)
     report.write_task_md(root, state)
-    print("batch %s by %s · review %d/%d · suite %d/%d" % (
+    print("batch %s by %s · review %d/%d%s · suite %d/%d" % (
         args.action, args.by, state["review"]["passes"], rr_policy.budget(policy, state, "review_rounds_max")[0],
-        state["verify"]["suite_runs"], rr_policy.budget(policy, state, "max_suite_runs")[0]))
+        rr_policy.lifted_note(state), state["verify"]["suite_runs"], rr_policy.budget(policy, state, "max_suite_runs")[0]))
     print("next: %s" % state["next_action"])

@@ -182,11 +182,11 @@ def status_lines(root, state):
                                                         ver.get("e2e")),
             "facts: (a) %s — %s" % ("green" if facts["a"][0] else "RED", facts["a"][1]),
             "       (b) %s — %s" % ("green" if facts["b"][0] else "RED", facts["b"][1]),
-            "review: %s (%d of %s) · tier %s%s" % (review["status"], review["passes"],
-                                                   rr_policy.budget(policy, state, "review_rounds_max")[0],
-                                                   review.get("tier") or "-",
-                                                   " · open %s" % ", ".join(review["findings"])
-                                                   if review["findings"] else ""),
+            "review: %s (%d of %s%s) · tier %s%s" % (review["status"], review["passes"],
+                                                     rr_policy.budget(policy, state, "review_rounds_max")[0],
+                                                     rr_policy.lifted_note(state), review.get("tier") or "-",
+                                                     " · open %s" % ", ".join(review["findings"])
+                                                     if review["findings"] else ""),
             "gate: %s" % ("approved by %s%s" % (gate["approved_by"], " · confirm \"%s\"" % gate["confirm"]
                                                 if gate.get("confirm") else "")
                           if gate.get("approved_by") else "requested %s, waiting for the human" % gate.get("gate_id")
@@ -196,9 +196,9 @@ def status_lines(root, state):
         ]
         if rr_policy.batch_on(state):
             # Before the truncation point, so the 20-line cap never cuts it.
-            lines.insert(3, "batch: on by %s · review %d/%d · suite %d/%d · ready %s" % (
+            lines.insert(3, "batch: on by %s · review %d/%d%s · suite %d/%d · ready %s" % (
                 fs.one_line(state["batch"].get("by"), 40), review["passes"],
-                rr_policy.budget(policy, state, "review_rounds_max")[0], ver["suite_runs"],
+                rr_policy.budget(policy, state, "review_rounds_max")[0], rr_policy.lifted_note(state), ver["suite_runs"],
                 rr_policy.budget(policy, state, "max_suite_runs")[0],
                 ", ".join(s["id"] for s in task.ready_steps(state)) or "none"))
     lines += ["questions: %d pending%s" % (len(pending), " — %s" % ", ".join(map(str, pending[:4])) if pending else ""),
@@ -282,6 +282,8 @@ def task_md_lines(root, state):
         out.append("")
     if not state["review"]["log"]:
         out += ["none yet", ""]
+    if state["review"].get("unlimited"):
+        out += ["review%s" % rr_policy.lifted_note(state), ""]
     if state["review"].get("closed"):
         out += ["closed by a green run: %s" % ", ".join(state["review"]["closed"]), ""]
     out += ["## Changes", ""]

@@ -110,7 +110,8 @@ into an automatic fix, and a disputed in-scope BLOCKER always reaches the human.
 
 Exit 6 `REVIEW_BUDGET` after `batch.review_rounds_max` passes (shipped 3 — three failed
 reviews) — the next verdict is the human's: the pick in the dialog, or the command it prints,
-in their own terminal. Show the open findings and **stop**. A `verify` past its budget inside
+in their own terminal. Show the open findings and **stop**. Only if they lift the review limit
+there (`review --unlimited`, this task only) does §5 go on, each pass a full one. A `verify` past its budget inside
 this loop is `SUITE_BUDGET`, handled the same way.
 
 ## 6. Ship

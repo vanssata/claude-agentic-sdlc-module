@@ -1,7 +1,7 @@
 """policy: the weight table's reads, the modes and the budgets they set, the documents rule and the weighing, the suite facts, and the next action each state asks for.
 
 core: MODES, MODE_TIER, VERDICT_STATUS, mode_for, higher_mode, mode_setting, BATCH_DEFAULTS, BATCH_TIERS, batch_on, next_action_for, full_suite, suite_green, NEVER_DOCUMENTS, is_document, DOCUMENTS_ZEROED, weigh, review_next_action
-shell: weight_policy, batch_policy, budget, added_lines, rescore_weight, rescore_v7, documents_cover
+shell: weight_policy, batch_policy, budget, lifted_note, added_lines, rescore_weight, rescore_v7, documents_cover
 """
 import copy
 import os
@@ -121,6 +121,12 @@ def budget(policy, state, key):
     if key == "max_suite_runs":
         return int((policy.get("tests") or {}).get(key, 2)), "tests.max_suite_runs"
     return int(policy.get(key, 2)), key
+
+
+def lifted_note(state):
+    """What the displays add once the human lifted the task's review limit, else ""."""
+    lifted = (state.get("review") or {}).get("unlimited")
+    return " · limit lifted by %s at pass %s" % (fs.one_line(lifted.get("by"), 40), lifted.get("at_pass")) if lifted else ""
 
 
 def added_lines(root, base_tree, rel):

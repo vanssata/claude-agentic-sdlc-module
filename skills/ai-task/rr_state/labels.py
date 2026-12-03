@@ -23,6 +23,7 @@ DESCRIPTIONS = {   # what each offered command does, in words a person without a
     ("profile", "set"): "Change the plan profile, which sets the models the work runs on.",
     ("verify",): "Run the test suite once more, past the number of runs this task allows.",
     ("review",): "Record the next review verdict as yours, past the review passes this task allows.",
+    ("review", "--unlimited"): "Lift the review limit for this task only; reviewers go on giving the verdicts.",
     ("start",): "Start the task in the mode the command names instead of the one its weight gives.",
     ("memory", "enable"): "Turn on the project's compact record of tasks.",
     ("batch", "on"): "Turn the batch loop on for this task: more test runs and review passes before you are asked.",

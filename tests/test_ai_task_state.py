@@ -2763,7 +2763,7 @@ class TestDialogRoute(DialogBase):  # pylint: disable=too-many-public-methods  #
             self.p.ok("review", "--verdict", "blockers_open", "--tier", "BALANCED", "--report", "-", stdin=CLEAN)
         done = self.p.run("review", "--verdict", "pass", "--tier", "BALANCED", "--report", "-", stdin=CLEAN)
         self.assertEqual(done.returncode, 6)
-        [question] = self.payload(done)["questions"]
+        question, _limit = self.payload(done)["questions"]         # the limit's own cases: test_review_unlimited.py
         self.assertEqual(len(question["options"]), 4)
         label = self.label("D1", 2)
         self.assertEqual(self.argv(label), ["review", "--verdict", "pass", "--tier", "BALANCED", "--by", self.name()])

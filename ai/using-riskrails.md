@@ -63,8 +63,8 @@ mode closes without a review.
    `state.py start --amend --files "+a" --why "…"`. A refusal is not a hint to
    reword.
 2. **Never the human's decision.** No agent approves, lowers a mode, runs past
-   a budget (`SUITE_BUDGET`, `REVIEW_BUDGET`), answers a question for the human,
-   or passes `--confirm-delete`. Print the command; the human runs it.
+   a budget (`SUITE_BUDGET`, `REVIEW_BUDGET`), lifts the review limit, answers a
+   question for the human, or passes `--confirm-delete`. Print the command; the human runs it.
 3. **Never commit, push, merge or deploy.** The task ends at `close`; the
    commit is the human's.
 

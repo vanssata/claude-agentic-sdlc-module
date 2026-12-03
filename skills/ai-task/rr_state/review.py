@@ -1,7 +1,7 @@
 """review: the `review` command -- one reviewer pass recorded, the verdict checked against the findings block, the findings closed by a green suite.
 
 core: REVIEW_TIERS, FINDING_RE, OUT_OF_SCOPE_RE, open_findings, VERDICT_LINE_RE
-shell: read_report, verdict_matches_findings, cmd_review, review_closes
+shell: read_report, verdict_matches_findings, offer_past_budget, lift_budget, cmd_review, review_closes
 """
 # pylint: disable=protected-access  # cmd_review calls fs._split_files, which partition.json assigns to fs
 import os
@@ -69,11 +69,78 @@ def verdict_matches_findings(verdict, text):
             % ", ".join(highs))
 
 
+def offer_past_budget(root, state, args, budget, rt=rr_runtime.Runtime()):
+    """The two questions past the review budget, in one dialog call: the next verdict, and the limit itself.
+    The ids of the decisions opened, or None with the dialog off or none opened."""
+    if not dialog.dialog_on(root, runtime=rt.name):
+        return None
+    rounds, budget_name = budget
+    facts, name = dialog.task_facts(root, state), rr_labels.human_name(root)
+    passes = "%d review passes so far; this task allows %d%s." % (
+        state["review"]["passes"], rounds, " (%s)" % budget_name if rr_policy.batch_on(state) else "")
+    report = ["--report", os.path.abspath(args.report)] if args.report and os.path.isfile(args.report) else []
+    verdicts = [["review", "--verdict", verdict, "--tier", args.tier] + report + ["--by", name]
+                for verdict in ("pass", "pass_with_findings", "blockers_open")]
+    opened = []
+    for header, ask, keep, commands in (
+            ("Review", "The next verdict is yours.", "Keep it open — no verdict now", verdicts),
+            ("Review limit", "Lift the review limit for this task, so reviewers go on giving the verdicts?",
+             "Keep the limit — the next verdict stays mine", [["review", "--unlimited", "--by", name]])):
+        decision, why = dialog.open_decision(
+            root, state, "human_set", header, "%s\n%s %s" % (facts, passes, ask),
+            [{"kind": "choice", "effect": "keep", "label": keep}] +
+            [{"kind": "command", "label": rr_labels.state_label(root, argv)} for argv in commands], "review", rt=rt)
+        if decision is None:
+            print("state.py: no dialog — %s" % why, file=sys.stderr)
+        else:
+            opened.append(decision)
+    if opened:
+        dialog.print_dialog(opened, rt=rt)
+    if len(opened) > 1:                   # the guard takes the answers in this order and voids them out of it
+        print("Then handle the answers in this order: %s. Run a picked command verbatim; close a \"Keep …\" with "
+              "'state.py decision settle --id <id>' before the next." % ", ".join(d["id"] for d in opened))
+    return " ".join(d["id"] for d in opened) or None
+
+
+def lift_budget(root, state, args, budget, rt=rr_runtime.Runtime()):
+    """`review --unlimited --by`: the human lifts this task's review limit (D8). It records no verdict, and an
+    unattended run cannot do it (D12), unlike the other human_route() commands."""
+    review, (rounds, budget_name) = state["review"], budget
+    if args.verdict or args.tier or args.report or args.closes or args.focus:
+        fs.die("review --unlimited records no verdict: it takes --by \"<name>\" and nothing else")
+    if not args.by:
+        fs.die("review --unlimited needs --by \"<name>\"")
+    if review.get("unlimited"):
+        fs.die("nothing to lift%s" % rr_policy.lifted_note(state))
+    if review["passes"] < rounds:
+        fs.die("the review budget is not spent: %d of %d passes (%s); there is no limit to lift yet"
+               % (review["passes"], rounds, budget_name))
+    via, why = (None, "an unattended run cannot lift it") if fs.ai_unattended() else \
+        dialog.human_route(root, allow_dialog=True, rt=rt)
+    if via is None:
+        fs.die("APPROVAL_REFUSED — lifting the review limit is the human's, from their own terminal or as the command "
+               "they picked in the dialog.\nRefused because %s." % why, 5)
+    pick = dialog.pick_data(dialog.DIALOG_PICK[0])
+    review["unlimited"] = {"by": args.by, "via": via, "at": fs.now(), "at_pass": review["passes"],
+                           "budget_name": budget_name, "pick": pick.get("consent")}
+    journal.emit(root, state, "review_budget_lifted", "by %s via %s at pass %d" % (args.by, via, review["passes"]),
+                 dict({"by": args.by, "via": via, "at_pass": review["passes"], "budget_name": budget_name,
+                       "rounds": rounds}, **pick),
+                 actor="human" if via == "terminal" else "agent", rt=rt)
+    handoff.write_handoff(root, state, "review", rt=rt)
+    task.save(root, state)
+    rr_report.write_task_md(root, state)
+    print("review limit lifted for this task by %s at pass %d" % (args.by, review["passes"]))
+
+
 def cmd_review(args, root, rt=rr_runtime.Runtime()):
-    """One pass recorded; the pass past review_rounds_max is the human's (exit 6)."""
+    """One pass recorded; the pass past review_rounds_max is the human's (exit 6), unless they lifted the limit."""
     state = task.load_v7(root, rt=rt)
     policy = rr_policy.weight_policy(root)
     review = state["review"]
+    if args.unlimited:
+        lift_budget(root, state, args, rr_policy.budget(policy, state, "review_rounds_max"), rt=rt)
+        return
     if args.closes:
         review_closes(root, state, fs._split_files(args.closes), rt=rt)
         return
@@ -81,23 +148,13 @@ def cmd_review(args, root, rt=rr_runtime.Runtime()):
         fs.die("review needs --verdict pass|pass_with_findings|blockers_open and --tier BALANCED|STRONG")
     rounds, budget_name = rr_policy.budget(policy, state, "review_rounds_max")
     by_human = None
-    if review["passes"] >= rounds:
+    if review["passes"] >= rounds and (args.by or not review.get("unlimited")):   # a verdict --by stays the human's
         if not args.by:
-            report = ["--report", os.path.abspath(args.report)] if args.report and os.path.isfile(args.report) else []
-            decision = dialog.offer_decision(
-                root, state, "human_set", "Review",
-                "%s\n%d review passes so far; this task allows %d%s. The next verdict is yours."
-                % (dialog.task_facts(root, state), review["passes"], rounds,
-                   " (%s)" % budget_name if rr_policy.batch_on(state) else ""),
-                [{"kind": "choice", "effect": "keep", "label": "Keep it open — no verdict now"}] +
-                [{"kind": "command",
-                  "label": rr_labels.state_label(root, ["review", "--verdict", verdict, "--tier", args.tier] +
-                                                 report + ["--by", rr_labels.human_name(root)])}
-                 for verdict in ("pass", "pass_with_findings", "blockers_open")], "review", rt=rt)
+            asked_in = offer_past_budget(root, state, args, (rounds, budget_name), rt=rt)
             cmd = "python3 %s --root %s review --verdict <verdict> --tier %s --by \"<name>\"" % (
                 shlex.quote(fs.ENTRY), shlex.quote(root), args.tier)
             asked = dialog.human_refusal("the next review verdict", cmd, "the review budget is spent: %d passes, %d allowed"
-                                         % (review["passes"], rounds), decision and decision["id"])
+                                         % (review["passes"], rounds), asked_in)
             fs.die(("REVIEW_BUDGET — %d review passes; weight.json allows %d (%s).\n%s"
                     % (review["passes"], rounds, budget_name, asked)) if asked else
                    "REVIEW_BUDGET — %d review passes; weight.json allows %d (%s). The next verdict is the human's, "
@@ -136,9 +193,10 @@ def cmd_review(args, root, rt=rr_runtime.Runtime()):
     handoff.write_handoff(root, state, "review", rt=rt)
     task.save(root, state)
     rr_report.write_task_md(root, state)
-    print("review: %s (%s, pass %d of %d)%s" % (status, args.tier, review["passes"], rounds,
-                                               " — open: %s" % ", ".join(review["findings"])
-                                               if review["findings"] else ""))
+    print("review: %s (%s, pass %d of %d%s)%s" % (status, args.tier, review["passes"], rounds,
+                                                 rr_policy.lifted_note(state),
+                                                 " — open: %s" % ", ".join(review["findings"])
+                                                 if review["findings"] else ""))
 
 
 def review_closes(root, state, labels, rt=rr_runtime.Runtime()):

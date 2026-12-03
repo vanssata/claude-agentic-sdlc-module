@@ -30,7 +30,11 @@ STATE="python3 $AI_HOME/skills/ai-task/state.py"
 (`review_rounds_max`): one full review and one scoped re-review. The pass past
 it exits 6 `REVIEW_BUDGET` — the next verdict is the human's, from their own
 terminal, with the command it prints, or the pick in the dialog (`DIALOG_PENDING`,
-then the picked command verbatim, once). Never a third pass. A batch task
+then the answers in question order: a picked command verbatim, once; a "Keep …"
+with `$STATE decision settle --id <id>` before the next command). The dialog's second question lifts the limit
+for this task only (`review --unlimited`): the human's pick, or their terminal,
+never yours and never unattended. After it a pass is an ordinary one, with its
+FINDINGS block; without it, never a third pass. A batch task
 (`/rr-build-all`) has its own budget, `batch.review_rounds_max` full passes
 (shipped three): after a `blockers_open` fix batch the next pass is a full one,
 and the pass past the budget is the human's the same way.

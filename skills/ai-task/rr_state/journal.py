@@ -31,6 +31,8 @@ EVENT_TYPES = [
     "risk_recorded",
     # the batch loop (/rr-build-all): the switch, at start or during the task.
     "batch_set",
+    # the human lifted the review limit of one task (`review --unlimited`).
+    "review_budget_lifted",
 ]
 # The types `event` will not write: each is the record of an authorization or a
 # lifecycle decision, and is emitted by the transition that made it. `event` is
@@ -39,7 +41,8 @@ FORGEABLE_EVENTS = {"gate_requested", "gate_approved", "gate_rejected",
                     "task_started", "task_closed", "weight_set", "weight_raised", "mode_set",
                     "verify_run", "review_verdict", "decision_opened", "consent_recorded",
                     "consent_used", "consent_voided", "decision_declined", "decision_settled",
-                    "decision_fallback", "plan_drift", "risk_recorded", "batch_set"}
+                    "decision_fallback", "plan_drift", "risk_recorded", "batch_set",
+                    "review_budget_lifted"}
 
 JOURNAL_MAX_BYTES = 4096
 DETAIL_MAX = 500

@@ -234,25 +234,27 @@ class TestDialogFirst(unittest.TestCase):
 class TestPlainWords(tas.DialogBase):
     """R9: the question each opener shows is in plain words; each command option carries its stored description."""
 
-    def check(self, run, sentence):
-        done = run(self.p)
-        [question] = self.payload(done)["questions"]
-        for token in AGENT_TOKENS:
-            self.assertNotIn(token, question["question"])
-        self.assertIn(sentence, question["question"])
-        [decision] = self.p.decisions()
-        commands = [o for o in decision["options"] if o["kind"] == "command"]
-        self.assertTrue(commands)
-        for option in commands:
-            self.assertEqual(option["description"], rr_labels.describe(shlex.split(option["label"])))
-        shown = [o["description"] for o in question["options"]]
-        self.assertEqual(shown[1:], [o["description"] for o in commands])
+    def check(self, run, *sentences):
+        """One sentence per question the opener asks, in order."""
+        questions, decisions = self.payload(run(self.p))["questions"], self.p.decisions()
+        self.assertEqual((len(questions), len(decisions)), (len(sentences), len(sentences)))
+        for question, decision, sentence in zip(questions, decisions, sentences):
+            for token in AGENT_TOKENS:
+                self.assertNotIn(token, question["question"])
+            self.assertIn(sentence, question["question"])
+            commands = [o for o in decision["options"] if o["kind"] == "command"]
+            self.assertTrue(commands)
+            for option in commands:
+                self.assertEqual(option["description"], rr_labels.describe(shlex.split(option["label"])))
+            shown = [o["description"] for o in question["options"]]
+            self.assertEqual(shown[1:], [o["description"] for o in commands])
 
     def test_the_suite_budget_question(self):
         self.check(site_verify, "The test suite has run 2 times; this task allows 2. Run it once more?")
 
     def test_the_review_budget_question(self):
-        self.check(site_review, "2 review passes so far; this task allows 2. The next verdict is yours.")
+        self.check(site_review, "2 review passes so far; this task allows 2. The next verdict is yours.",
+                   "2 review passes so far; this task allows 2. Lift the review limit for this task")
 
     def test_the_batch_question(self):
         self.check(site_batch, "Turn the batch loop on for this task? It lowers the rigor for the rest of the task")

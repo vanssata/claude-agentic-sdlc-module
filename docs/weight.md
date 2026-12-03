@@ -147,6 +147,7 @@ table gains one section the loop reads instead of the two budgets above:
   re-review of one row's change. A batch task's fix batch spans many files and several
   subagents, so every pass is a full one, and the developer's rule — "after three failed
   reviews, a human" — is the fourth pass refused: `REVIEW_BUDGET`, exactly as today.
+  There the human may also lift the limit for the task (`review --unlimited`).
 - **`max_suite_runs` 8.** One run after the last step, one after its fix batch, and up to two
   per review round for three rounds. Past it, `SUITE_BUDGET` is the human's run.
 - **`parallel` 3, `tier` BALANCED.** Three or more agents at once never run above BALANCED

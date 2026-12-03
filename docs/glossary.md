@@ -43,7 +43,8 @@ can pick in the dialog.
 **Budget.** What a task may spend before a human decides. Suite runs: how many
 times `verify` may run the whole suite (`SUITE_BUDGET`). Review passes: how
 many reviews may fail before the next verdict is yours (`REVIEW_BUDGET`). Past
-either, a decision asks whether to go on.
+either, a decision asks whether to go on; for reviews it also offers to lift the
+limit for this one task.
 
 **Verify.** `state.py verify`: runs the project's verification command and
 records the result. Close needs a green one on the tree as it is.

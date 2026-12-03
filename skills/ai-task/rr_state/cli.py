@@ -217,6 +217,7 @@ def main():
     p = sub.add_parser("review"); p.add_argument("--verdict", choices=sorted(policy.VERDICT_STATUS))
     p.add_argument("--tier", choices=review.REVIEW_TIERS); p.add_argument("--focus", choices=["security"])
     p.add_argument("--report", default=""); p.add_argument("--closes", default="")
+    p.add_argument("--unlimited", action="store_true")
     p.add_argument("--by", default=""); p.set_defaults(func=review.cmd_review)
 
     p = sub.add_parser("status"); p.add_argument("--json", action="store_true")

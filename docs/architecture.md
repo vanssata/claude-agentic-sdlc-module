@@ -236,7 +236,8 @@ changes. `AI_UNATTENDED=1` passes every human check and stamps the record
 **Budgets** are refusals with a printed command, and running past one is the
 human's: two whole-suite runs per task (`SUITE_BUDGET` on the third), two
 review passes (`REVIEW_BUDGET`), three review rounds and eight suite runs in a
-batch task, one EXPERT launch per task on most plans.
+batch task, one EXPERT launch per task on most plans. Past `REVIEW_BUDGET` the
+human may also lift the review limit for that task; an unattended run cannot.
 
 ## The hooks
 

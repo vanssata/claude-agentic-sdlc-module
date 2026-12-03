@@ -250,7 +250,7 @@ options:
 $ state.py review --help
 exit 0
 --- stdout
-usage: state.py review [-h] [--verdict {blockers_open,pass,pass_with_findings}] [--tier {BALANCED,STRONG}] [--focus {security}] [--report REPORT] [--closes CLOSES] [--by BY]
+usage: state.py review [-h] [--verdict {blockers_open,pass,pass_with_findings}] [--tier {BALANCED,STRONG}] [--focus {security}] [--report REPORT] [--closes CLOSES] [--unlimited] [--by BY]
 
 options:
   -h, --help            show this help message and exit
@@ -259,6 +259,7 @@ options:
   --focus {security}
   --report REPORT
   --closes CLOSES
+  --unlimited
   --by BY
 --- stderr
 

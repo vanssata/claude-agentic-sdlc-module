@@ -25,6 +25,7 @@ Usage:
                   [--e2e not-applicable WHY] [--after-fix WHAT] [--by WHO]
   state.py review --verdict pass|pass_with_findings|blockers_open --tier BALANCED|STRONG
                   --report -|FILE [--focus security] [--by WHO]  |  review --closes "H1,M2"
+  state.py review --unlimited --by WHO   past the budget: no review limit for this task — the human's
   state.py close  [--abandon]            two facts, the mode table, the gate, the archive
   state.py step-done <id>                a multi-step guarded or full task
   state.py steps  [--ready] [--json]     the steps, their status and after; --ready prints the next wave
