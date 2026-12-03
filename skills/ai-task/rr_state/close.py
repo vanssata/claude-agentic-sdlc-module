@@ -1,9 +1,10 @@
 """close: the `close` command -- what the mode table still owes, the gate, and the archive of a closed task.
 
-core: close_owed
-shell: cmd_close_v7, archive_v7, is_shared, sync_after_close, memory_after_close, memory_in_close_txn
+core: close_owed, COVERAGE_LINE_RE, NOT_PROVEN_MAX, coverage_findings, not_proven_lines
+shell: print_close_facts, cmd_close_v7, archive_v7, is_shared, sync_after_close, memory_after_close, memory_in_close_txn
 """
 import os
+import re
 
 from rr_state import dialog, fs, gate, handoff, journal, report, task
 from rr_state import policy as rr_policy   # close_owed and cmd_close_v7 bind a local `policy`
@@ -50,6 +51,43 @@ def close_owed(state, facts, tree, policy):
     return owed
 
 
+COVERAGE_LINE_RE = re.compile(r"\[(?:BLOCKER|HIGH|MEDIUM|LOW|INFO)\][ \t]+[A-Z][0-9]+\b[^\n]*\(test-coverage\)[^\n]*")
+NOT_PROVEN_MAX = 5         # untested-path findings listed; the rest are counted
+
+
+def coverage_findings(state):
+    """The one-line `(test-coverage)` findings of the latest recorded review; [] when there is none."""
+    try:
+        text = (state["review"]["log"][-1]).get("text") or ""
+        return [" ".join(m.group(0).split())[:160] for m in COVERAGE_LINE_RE.finditer(text)]
+    except (KeyError, IndexError, TypeError, AttributeError):
+        return []
+
+
+def not_proven_lines(state, weakened):
+    """What a green result does not prove, as printable lines; empty when there is nothing to say."""
+    lines = []
+    if (state.get("verify") or {}).get("e2e") == "not_applicable":     # not_required (light) is no claim to qualify
+        lines.append("not proven: e2e was not run (%s)" % fs.one_line((state.get("verify") or {}).get("e2e_why")
+                                                                     or "declared not applicable", 120))
+    if weakened:
+        lines.append("not proven: %d test file(s) weakened — the green suite runs what is left" % len(weakened))
+    found = coverage_findings(state)
+    if found:
+        lines.append("not proven: untested paths the reviewer named — %s%s"
+                     % ("; ".join(found[:NOT_PROVEN_MAX]),
+                        " (+%d more)" % (len(found) - NOT_PROVEN_MAX) if len(found) > NOT_PROVEN_MAX else ""))
+    return lines
+
+
+def print_close_facts(state, weakened):
+    """Print the tests_weakened fact and the not-proven lines; nothing when there is nothing to say."""
+    if weakened:
+        print("tests_weakened: %s" % "; ".join("%s (%s)" % (w["path"], w["reason"]) for w in weakened))
+    for line in not_proven_lines(state, weakened):
+        print(line)
+
+
 def cmd_close_v7(args, root, rt=rr_runtime.Runtime()):
     """Two facts, the mode table, the gate, the archive; exits 2 naming what is owed."""
     state = task.load_v7(root, rt=rt)
@@ -77,6 +115,9 @@ def cmd_close_v7(args, root, rt=rr_runtime.Runtime()):
     state["facts"] = {"a": list(facts["a"]), "b": list(facts["b"]), "tree": tree, "at": fs.now()}
     if facts["documents"]:
         state["facts"]["documents"] = facts["documents"]
+    weakened = fs.safe_sensor(sensors.tests_weakened, root, state["diff"].get("base_tree"), tree) or []
+    if weakened:
+        state["facts"]["tests_weakened"] = weakened
     owed = close_owed(state, facts, tree, policy)
     if owed:
         state["next_action"] = owed[0][1]
@@ -105,6 +146,7 @@ def cmd_close_v7(args, root, rt=rr_runtime.Runtime()):
         report.write_task_md(root, state)
         print("%s %s ready for approval: %s" % (state["task_id"], state["mode"], state.get("goal")))
         print("facts: (a) %s · (b) %s" % (facts["a"][1], facts["b"][1]))
+        print_close_facts(state, weakened)
         decision = dialog.offer_approval(root, state, facts, rt=rt) if state["mode"] == "full" else None
         if decision:
             state["next_action"] = "the human picks in the dialog (%s), then 'state.py close' again" % decision["id"]
@@ -119,6 +161,7 @@ def cmd_close_v7(args, root, rt=rr_runtime.Runtime()):
         approval = state["human_approval"]
         state["gate"].update(approved_by=approval.get("granted_by"), approved_at=approval.get("granted_at"),
                              via=approval.get("via"), approved_tree=state["gate"].get("tree"))
+    print_close_facts(state, weakened)
     if not archive_v7(root, state, tree, "closed", facts, rt=rt):
         memory_after_close(root, state["task_id"])
 

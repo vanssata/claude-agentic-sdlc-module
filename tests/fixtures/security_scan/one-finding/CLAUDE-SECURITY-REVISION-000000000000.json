@@ -1,0 +1,25 @@
+{
+  "mode": "scan.changes",
+  "plugin_version": "0.13.1",
+  "revision": {
+    "versioned": true,
+    "commit": "0000000000000000000000000000000000000000",
+    "branch": "feature",
+    "dirty": false,
+    "base": "main"
+  },
+  "effort": "medium",
+  "run_shape": {
+    "requested_effort": "medium",
+    "diff_files": 12,
+    "diff_lines": 800,
+    "researchers_dispatched": 1,
+    "research_coverage": {
+      "files_read": 12,
+      "files_total": 12
+    }
+  },
+  "findings": {
+    "total": 1
+  }
+}

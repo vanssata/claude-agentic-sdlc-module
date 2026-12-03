@@ -38,6 +38,9 @@ import unittest
 import unittest.mock
 
 TESTS = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, TESTS)
+import timing  # noqa: E402  pylint: disable=wrong-import-position
+
 PLUGIN = os.path.dirname(TESTS)
 HOOK = os.path.join(PLUGIN, "hooks", "ai-guard.py")
 FROZEN = os.path.join(TESTS, "fixtures", "guard-port")
@@ -679,15 +682,9 @@ class TestGuardCharacterization(unittest.TestCase):
         self.assertEqual((r.returncode, r.stdout, r.stderr), (0, b"", b""))
 
 
-def factor():
-    try:
-        return float(os.environ.get("AI_TIMED_FACTOR") or 1)
-    except ValueError:
-        return 1.0
-
-
 class TestTimed(unittest.TestCase):
-    """R14: one ai-guard.py call per tool, median of 5, within budget x AI_TIMED_FACTOR."""
+    """R14: one ai-guard.py call per tool, median of 5, within budget x load slowdown x AI_TIMED_FACTOR.
+    The reference process runs interleaved with the guard (tests/timing.py), so both see the same load."""
 
     @staticmethod
     def cases_of(tree):
@@ -739,16 +736,19 @@ class TestTimed(unittest.TestCase):
     def test_budgets(self):
         for label, budget, payload in self.cases + self.db_cases:
             with self.subTest(case=label):
-                samples = []
-                for _ in range(5):
-                    t0 = time.perf_counter()
-                    rc, out = run_guard(["python3", "-I", "-S", HOOK], payload, self.env, TESTS)
-                    samples.append((time.perf_counter() - t0) * 1000)
+                results = []
+                ref, samples = timing.interleaved(
+                    lambda p=payload: results.append(run_guard(["python3", "-I", "-S", HOOK], p, self.env, TESTS)), 5)
+                for rc, out in results:
                     self.assertEqual((rc, out), (0, b""), "%s must be allowed" % label)
-                med = statistics.median(samples)
-                limit = budget * factor()
-                self.assertLessEqual(med, limit, "%s: median %.1f ms of %s, budget %.0f ms"
-                                     % (label, med, ["%.1f" % s for s in samples], limit))
+                med = statistics.median(timing.scaled(ref, samples))
+                limit = budget * timing.factor()
+                self.assertLessEqual(med, limit, "%s: median %.1f ms of %s, budget %.0f ms "
+                                     "(each run over the slowdown of the reference runs beside it; "
+                                     "raw %s, reference %s, quiet %.1f ms)"
+                                     % (label, med, ["%.1f" % s for s in timing.scaled(ref, samples)], limit,
+                                        ["%.1f" % s for s in samples], ["%.1f" % s for s in ref],
+                                        timing.REFERENCE_QUIET_MS))
 
 
 class DbProject:

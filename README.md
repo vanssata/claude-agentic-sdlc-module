@@ -279,6 +279,7 @@ the developer's real `~/.claude` or `~/.codex`.
 | [docs/hook-performance.md](docs/hook-performance.md) | the hot path's budget and how a change is proved behaviour-preserving |
 | [docs/local-memory.md](docs/local-memory.md) | the compact record: task ids, packages, recall, the pre-push check, migration |
 | [docs/known-risks.md](docs/known-risks.md) | what the guards do not protect against, and what to do about it |
+| [docs/companions.md](docs/companions.md) | plugins that work beside riskrails, those that conflict, and what `/rr-setup` prints |
 | [docs/faq.md](docs/faq.md) | why something was blocked, and how to change it |
 | [docs/glossary.md](docs/glossary.md) | the words the dialog, the statusline and `/rr-status` use, and what still needs a terminal |
 | [docs/dialog-probe.md](docs/dialog-probe.md) | the checklist for Remote Control, the desktop app and the web — not yet filled |

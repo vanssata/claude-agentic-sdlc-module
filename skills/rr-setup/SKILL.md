@@ -101,7 +101,8 @@ formatting fix. Problems you find are written down, never fixed. Never read
 2. **Stack.** `$SETUP survey` first: the project's own toolbox
    (`.claude/{skills,commands,rules,agents,hooks}`, `.codex/*`, `bin/*.sh`,
    Makefile targets) with each item's purpose, the guards a project hook
-   already covers, a proposed `verify_command`, and the superpowers line. It
+   already covers, a proposed `verify_command`, and the companion-plugin list for both runtimes
+   (conflicts first; [docs/companions.md](../../docs/companions.md)). It
    runs nothing and writes nothing. Then a handful of `ls` and `grep -n` calls,
    not a delegation:
    `composer.json`, `package.json`, `Makefile`, `pyproject.toml`, `go.mod`,

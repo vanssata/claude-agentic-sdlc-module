@@ -47,6 +47,35 @@ def moved_detail(root, before, after, limit=5):
     return lines
 
 
+def zero_run(root, state, scope, args, result, log):
+    """R1: a green suite run that executed no test, or only skipped ones, is not green.
+    Measured only when verification.md sets `ran_pattern`; guarded and full record it red
+    and return the reason, light prints a warning and stays green. "" when not measured."""
+    if scope != "suite" or result.get("exit") != 0 or args.expect == "fail":
+        return ""
+    pattern = (fs.safe_sensor(sensors.read_commands, root) or {}).get("ran_pattern", "")
+    if not pattern:
+        return ""
+    if "output" in result:                # a database task has no log file: the captured output is the log
+        text = result["output"][-4 * sensors.RAN_TAIL_BYTES:].decode("utf-8", "replace")
+    else:
+        try:
+            with open(log, encoding="utf-8", errors="replace") as fh:
+                fh.seek(0, 2)
+                fh.seek(max(0, fh.tell() - 4 * sensors.RAN_TAIL_BYTES))
+                text = fh.read()
+        except OSError:
+            return ""
+    kind = (fs.safe_sensor(sensors.tests_ran, text, pattern) or ("not_measured", None))[0]
+    why = {"zero": "zero tests ran", "all_skipped": "all tests skipped"}.get(kind, "")
+    if why and state["mode"] == "light":
+        print("warning: %s (exit 0) — light mode keeps the run green" % why)
+        return ""
+    if why:
+        print("red: %s — exit 0 but ran_pattern shows no executed test" % why)
+    return why
+
+
 def run_v7(root, state, scope, args, tcfg, rt=rr_runtime.Runtime()):
     """One scope's command, to the end, logged under .ai/state/logs/; returns the run."""
     command = fs.safe_sensor(sensors.command_for, root, scope) or ""
@@ -69,6 +98,9 @@ def run_v7(root, state, scope, args, tcfg, rt=rr_runtime.Runtime()):
     if in_db and "output" in result:      # no write transaction was open while the command ran
         fs.dbx(root, "log_put", state["task_id"], name, result["output"], result["truncated"])
     after = fs.current_tree(root)
+    empty = zero_run(root, state, scope, args, result, log)
+    if empty:
+        result = dict(result, exit=1)
     # A tree that moved during the run was not the tree the run tested: the run
     # is kept in the record, but stands for no tree at all.
     run = {"n": n, "scope": scope, "exit": result["exit"], "tree": after if after == before else None,
@@ -76,6 +108,8 @@ def run_v7(root, state, scope, args, tcfg, rt=rr_runtime.Runtime()):
            "log": os.path.relpath(log, root), "ts": fs.now(), "expected_fail": args.expect == "fail",
            "runtime": rt.name, "command": command, "duration_s": result["duration_s"],
            "after_fix": args.after_fix or None, "files": files}
+    if empty:
+        run["reason"] = empty
     runs.append(run)
     if scope == "suite":
         state["verify"]["suite_runs"] += 1

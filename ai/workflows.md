@@ -26,6 +26,10 @@ nothing else.
   `state.py verify --scope step --files <the test> --expect fail` before the
   fix (C2). A test that passes without the fix does not bite — rewrite it. A
   bugfix without that run is a fix nobody can prove.
+- Debugging: reproduce with a command that can show red; rank 3 to 5 falsifiable
+  hypotheses, each with the observation that would refute it; tag temporary debug
+  logs and remove them before step-done; after three failed fixes question the
+  design, never patch a fourth time (`/rr-build`, Debugging).
 - Find out *why* the bug exists first. Behaviour somebody depends on is a
   requirements conflict, not a bug: it goes back to the human.
 - A bug in a payment, tax or identity path is still full mode.

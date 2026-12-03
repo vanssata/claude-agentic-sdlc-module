@@ -177,6 +177,14 @@ human answers in the dialog or with `answer`). Never edit that file, and never a
 | guarded | `/rr-review` (one pass, BALANCED), then `/rr-ship` |
 | full | `/rr-review` (one pass, STRONG), then `/rr-ship`, which asks the human |
 
+## Debugging
+
+- Reproduce before fixing: first a command that can show red; no such command, no fix yet.
+- Then 3 to 5 ranked hypotheses, each falsifiable, each with the observation that would refute it.
+  Test the likeliest first.
+- Debug logs carry one tag (`DEBUG-<task>`) and are removed before step-done.
+- After three failed fixes, stop and question the design or the assumption; do not patch a fourth time.
+
 ## Keeping context small
 
 - `grep -n`, then read the ranges that matched. A large file or a log goes to a

@@ -1,0 +1,53 @@
+{
+  "$schema": "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "Claude Security Plugin for Claude Code",
+          "organization": "Anthropic",
+          "version": "0.13.1",
+          "rules": []
+        }
+      },
+      "invocations": [
+        {
+          "executionSuccessful": true
+        }
+      ],
+      "results": [],
+      "properties": {
+        "claudeSecurityPlugin": {
+          "mode": "scan.changes",
+          "revision": {
+            "versioned": true,
+            "commit": "0000000000000000000000000000000000000000",
+            "branch": "feature",
+            "dirty": false,
+            "base": "main"
+          },
+          "effort": "low",
+          "run_shape": {
+            "requested_effort": "low",
+            "diff_files": 61,
+            "diff_lines": 10508,
+            "researchers_dispatched": 1,
+            "research_coverage": null
+          },
+          "findings": {
+            "total": 0,
+            "critical": 0,
+            "high": 0,
+            "medium": 0,
+            "low": 0
+          },
+          "verification": {
+            "status": "verified",
+            "candidates": 0
+          }
+        }
+      }
+    }
+  ]
+}
