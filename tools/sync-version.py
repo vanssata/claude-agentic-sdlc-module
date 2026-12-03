@@ -9,8 +9,8 @@
 The four files: package.json, .claude-plugin/plugin.json, .claude-plugin/marketplace.json
 (two "version" keys), .codex-plugin/plugin.json. Setting replaces only the value of
 each "version" key, so every other byte survives. A version with no prerelease part
-also rewrites each doc's own version (read from its badge, else its release-tag link)
-in `npx riskrails@V`, `badge/version-V-` and `releases/tag/vV` in README.md,
+also rewrites each doc's own version (read from its badge, else its release-tag link,
+else the version of the doc before it, README.md first) in `npx riskrails@V`, `badge/version-V-` and `releases/tag/vV` in README.md,
 docs/installation.md and docs/getting-started.md (older versions in history lines
 stay; --check compares them with package.json, skips a missing doc, and skips the
 docs entirely for a prerelease). A version is X.Y.Z, optionally -prerelease. Exit 0 ok, 1 a mismatch, 2 a refused version or a usage error.
@@ -89,15 +89,17 @@ def check(root, tag):
 def setv(root, version):
     """Rewrite every "version" value, and the three doc forms for a release version; returns 0."""
     if "-" not in version:
+        current = None  # a doc with neither form (installation, getting-started) is on README's version
         for name in DOCS:
             if not os.path.isfile(os.path.join(root, name)):
                 continue
             text = read(root, name)
             # the docs' own current version: the badge or release-tag form, never a history line
             cur = re.search(r"badge/version-(\d+\.\d+\.\d+)-", text) or re.search(r"releases/tag/v(\d+\.\d+\.\d+)(?![0-9A-Za-z])", text)
-            if not cur:
+            current = cur.group(1) if cur else current
+            if not current:
                 continue
-            for form in doc_forms(cur.group(1)):
+            for form in doc_forms(current):
                 text = form.sub(lambda m: m.group(1) + version, text)
             with open(os.path.join(root, name), "w", encoding="utf-8", newline="") as fh:
                 fh.write(text)

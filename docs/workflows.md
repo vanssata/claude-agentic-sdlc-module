@@ -110,7 +110,8 @@ steps that share no file run together; the session still runs `state.py`, the
 suite and the close. How many run at once comes from the level (`low` 2,
 `medium` 4, `xhigh` 6, `max` the runtime's limit): the project's, else the plan
 profile's. The budgets for suite runs and reviews stay the standard ones; only
-`/rr-build-all` takes the batch budgets.
+`/rr-build-all` takes the batch budgets. Codex Free has no workers: the session
+implements and the question is not asked.
 
 Two more choices work the same way: research readers before a stage, and the
 simplify pass `/rr-ship` offers before close. After a simplify pass the whole
