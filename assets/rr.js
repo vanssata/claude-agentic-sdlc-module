@@ -12,6 +12,11 @@
       var open = nav.classList.toggle("open");
       btn.setAttribute("aria-expanded", open ? "true" : "false");
     });
+    nav.addEventListener("click", function (e) {
+      if (!e.target.closest("a")) return;
+      nav.classList.remove("open");
+      btn.setAttribute("aria-expanded", "false");
+    });
   }
 
   /* scroll progress as a lit track under the top bar */
