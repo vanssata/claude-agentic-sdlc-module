@@ -14,6 +14,12 @@ try:
 except ImportError:                       # not POSIX: the journal falls back to O_APPEND alone
     fcntl = None
 
+# rr_store.py sits beside state.py; the entry puts that directory on sys.path.
+try:
+    import rr_store
+except ImportError:                       # an old install that shipped state.py alone
+    rr_store = None
+
 
 # One counter per process, held in a list changed in place: `global` is refused under
 # rr_state/ (R4), and a per-object counter would deadlock on the second descriptor
@@ -29,7 +35,17 @@ def question_lock(path):
 
     Re-entrant within the process: flock is per open file description, so a
     nested acquisition on a second fd would wait for the first for ever. That is
-    what lets the gate decide and apply inside one critical section."""
+    what lets the gate decide and apply inside one critical section.
+
+    In the database the same section is one re-entrant write transaction: BEGIN IMMEDIATE takes
+    the writer's place before the questions are read, and nothing is held across a subprocess."""
+    if rr_store is not None and os.path.basename(path) == "task.md":
+        with rr_store.exit_on_failure():
+            target = rr_store.task_doc_db(path)
+        if target is not None:
+            with rr_store.exit_on_failure(), rr_store.write_txn(target[0]):
+                yield
+            return
     directory = os.path.dirname(path)
     os.makedirs(directory, exist_ok=True)
     if fcntl is None or LOCK_DEPTH[0]:
@@ -61,7 +77,25 @@ LOCK_STALE = 2.0
 @contextlib.contextmanager
 def ledger_lock(root):
     """consent.lock by O_EXCL, portable where flock is not; a lock older than
-    LOCK_STALE belongs to a writer that died and is taken over (R36.6)."""
+    LOCK_STALE belongs to a writer that died and is taken over (R36.6).
+
+    In the database it is one write transaction, opened with synchronous=FULL so the consent line
+    inside it is as durable as its own commit would be (rr_store.consent_append, on its own)."""
+    if rr_store is not None:
+        with rr_store.exit_on_failure():
+            con = rr_store.task_db(root)
+        if con is not None:
+            outer = con.depth == 0
+            with rr_store.exit_on_failure():
+                if outer:
+                    con.execute("PRAGMA synchronous=FULL")
+                try:
+                    with rr_store.write_txn(con):
+                        yield
+                finally:
+                    if outer:
+                        con.execute("PRAGMA synchronous=NORMAL")
+            return
     path = os.path.join(root, ".ai", "state", "consent.lock")
     os.makedirs(os.path.dirname(path), exist_ok=True)
     deadline = time.time() + 3 * LOCK_STALE

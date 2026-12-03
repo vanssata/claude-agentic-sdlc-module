@@ -170,6 +170,40 @@ def redact(root, rid, field, why, by=None):
     raise mio.MemoryError_("no entry %s in .ai/memory/" % rid, 1)
 
 
+def redact_db(con, rid, field, why, by=None):
+    """redact() in a database mode, in one write transaction: the entry is rewritten with the field
+    "[redacted]" under a new rid, a redaction entry and a redactions row (unsynced, so the push sends it as a
+    tombstone) name the old rid, and the old entry goes with its FTS row and files, as apply_redactions
+    removes a remote tombstone's target. Returns the new rid."""
+    import memory_store  # pylint: disable=import-outside-toplevel
+    rr_store = memory_store.rr_store
+    with rr_store.write_txn(con):
+        row = con.execute("SELECT json, author, period, superseded FROM entries WHERE rid = ?", (rid,)).fetchone()
+        if not row:
+            raise mio.MemoryError_("no entry %s in the database" % rid, 1)
+        entry = mf.strip_private(json.loads(row[0]))
+        if field in mf.ENVELOPE or field not in entry:
+            raise mio.MemoryError_("%s has no redactable field %r" % (rid, field), 2)
+        new = mf.with_rid(dict(entry, **{field: "[redacted]"}))
+        note = mf.with_rid({"v": mf.FORMAT, "task": entry.get("task"), "inst": entry.get("inst") or 1,
+                            "seq": entry.get("seq") or 0, "kind": "redaction", "ts": mio.now(), "actor": "human",
+                            "by": by, "runtime": "unknown", "src": ["state.py memory redact"],
+                            "target": rid, "field": field, "why": why, "replacement": new["rid"]})
+        if memory_store.fts_table(con):
+            con.execute("INSERT INTO entries_fts(entries_fts, rowid, text) SELECT 'delete', rowid, text"
+                        " FROM entries WHERE rid = ?", (rid,))
+        con.execute("DELETE FROM entry_files WHERE rid = ?", (rid,))
+        con.execute("DELETE FROM entries WHERE rid = ?", (rid,))
+        if entry.get("kind") == "task":      # the seal moves to the rewritten line, not a second seal
+            con.execute("DELETE FROM seals WHERE seal_rid = ?", (rid,))
+        memory_store.db_append(con, [new, note], "local", row[1], row[2])
+        if row[3]:                           # the old line was superseded: so is its replacement
+            con.execute("UPDATE entries SET superseded = 1 WHERE rid = ?", (new["rid"],))
+        con.execute("INSERT INTO redactions(old_rid, new_rid, field, why, by, at) VALUES (?,?,?,?,?,?)",
+                    (rid, new["rid"], field, why or "", by or "", note["ts"]))
+    return new["rid"]
+
+
 # ------------------------------------------------------------------ pack (§D4, R7)
 def pack(root, period):
     cfg = mcfg.load_config(root)

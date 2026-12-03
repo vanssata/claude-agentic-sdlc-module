@@ -62,7 +62,8 @@ SCOPE_CHANGE_REQUIRED — say which file and why, then widen the task in place:
 $STATE start --amend --files "+<path>" --why "<why the task needs it>"
 ```
 
-The amendment is journaled; the task is not re-planned. A file that belongs to
+The amendment is journaled; the task is not re-planned. One step not yet done widens with
+`start --amend --step <id> [--files "+a"] [--tests "+t"] [--after "+s9"] --why "…"`. A file that belongs to
 a different change is not amended in — it is recorded with `$STATE memory risk
 add --title … --where "file:line" --label RISK --what …` (in files mode that
 writes `.ai/project/known-risks.md`) and left for its own task.
@@ -117,7 +118,8 @@ command from the project instruction file or CI, say so, and ask the human to
 write it into `testing.md` — it is theirs.
 
 **Red: fix as one batch.** Read the log by path — `grep -n` for the failures,
-`tail`, or `log-reader` (FAST) for a long one; never the log into this session.
+`tail`, or `log-reader` (FAST) for a long one; never the log into this session. In a
+database storage mode there is no path: `$STATE storage export --task <task> --log <name> --grep <regex>`.
 Classify **every** failure first: new regression, existing failure, environment.
 Fix all new regressions together, then run once more, naming what the batch
 fixed:
@@ -164,7 +166,8 @@ question through the question tool and record the pick with
 `step-done` and `close` exit 4. The human answers in the conversation — record
 it with `$STATE answer Q1=B Q2=X:"free text"` or `--prose "1B 2A"` — or fills the
 `[Answer]:` line in `.ai/reports/<task-id>/task.md` §Questions; that file stays the
-record. Never edit that file, and never answer on the human's behalf.
+record (in a database storage mode there is no file: `questions --sync` is refused and the
+human answers in the dialog or with `answer`). Never edit that file, and never answer on the human's behalf.
 
 ## 6. Hand over by mode
 
@@ -173,6 +176,14 @@ record. Never edit that file, and never answer on the human's behalf.
 | light | `/rr-ship` — `close` decides from the two facts whether a review is owed |
 | guarded | `/rr-review` (one pass, BALANCED), then `/rr-ship` |
 | full | `/rr-review` (one pass, STRONG), then `/rr-ship`, which asks the human |
+
+## Debugging
+
+- Reproduce before fixing: first a command that can show red; no such command, no fix yet.
+- Then 3 to 5 ranked hypotheses, each falsifiable, each with the observation that would refute it.
+  Test the likeliest first.
+- Debug logs carry one tag (`DEBUG-<task>`) and are removed before step-done.
+- After three failed fixes, stop and question the design or the assumption; do not patch a fourth time.
 
 ## Keeping context small
 

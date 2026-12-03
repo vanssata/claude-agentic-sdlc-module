@@ -120,6 +120,24 @@ class TestNewSkills(unittest.TestCase):
         self.assertIn("{show,open,settle,fallback}", usage["decision"].stdout)
         self.assertIn("{audit}", usage["consent"].stdout)
 
+    def test_rr_setup_storage_round(self):
+        """WP8 (docs/sdlc/specs/storage-modes.md, Design 6): step 0d of /rr-setup opens round S before 0b, runs a picked
+        storage command first and verbatim, opens round S2 only after `storage=share`, prints the commands without a
+        dialog, never asks for or reads the connection string; every flag and marker it names is one setup.py has."""
+        flat = " ".join(read("rr-setup").split())
+        start = flat.find("**0d — storage**")
+        self.assertTrue(0 <= start < flat.find("1. **Scaffold.**", start), "/rr-setup has no step 0d")
+        text = flat[start:flat.find("1. **Scaffold.**", start)]
+        for phrase in ("$SETUP options --open --storage", "$SETUP options --open --share", "SETUP_PICK storage=share",
+                       "verbatim and alone", "storage migrate --to <mode> --apply", "OPTIONS_FALLBACK",
+                       "storage is switched from the human's own terminal", "RISKRAILS_DB_URL", ".ai/local/storage.json",
+                       "never ask for the connection string", "memory option is `unavailable`"):
+            self.assertIn(phrase, text)
+        with open(os.path.join(SKILLS, "rr-setup", "setup.py"), encoding="utf-8") as fh:
+            source = fh.read()
+        for marker in ('"--storage"', '"--share"', "storage is switched from the human's own terminal"):
+            self.assertIn(marker, source, "setup.py no longer has %s" % marker)
+
     def test_rr_setup_options_flow(self):
         """R19 (docs/sdlc/specs/interactive-setup-options.md): step 0 of /rr-setup asks the options still open in
         one dialog before any work — 0a opens .ai/ with no instruction file, 0b opens the dialog, 0c runs a picked

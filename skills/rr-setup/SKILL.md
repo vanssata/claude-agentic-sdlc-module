@@ -67,6 +67,19 @@ formatting fix. Problems you find are written down, never fixed. Never read
    An empty value (`verify=` is "Not now"; any key after a decline) or `other` → the step
    as it was without the dialog: step 1 passes `auto`, step 3 surveys `light`, step 5 asks
    in chat.
+
+   **0d — storage** (its own round, because one dialog holds four decisions; skipped under
+   `--survey`). Where the project's task record is kept, and what of it git sees, is asked
+   before 0b. Round S: `$SETUP options --open --storage` prints the same first lines as 0b;
+   send it likewise. Its options are keep, a local mode (each a `storage migrate --to <mode>
+   --apply` command) and `Shared with the team ▸`. A picked storage command is run at once,
+   verbatim and alone, like a memory command, and prints its own result. After
+   `SETUP_PICK storage=share` run `$SETUP options --open --share` (round S2: the sharing modes
+   and `Back`) and send that. `keep` or an empty value → nothing. Without a dialog
+   (`OPTIONS_FALLBACK`) show the `storage is switched from the human's own terminal` lines as
+   printed and never run them; for `db-shared` the human sets `RISKRAILS_DB_URL` or
+   `.ai/local/storage.json` in their own shell — never ask for the connection string, never
+   read it. In a database mode the memory option is `unavailable`.
 1. **Scaffold.** Both scripts are idempotent, never overwrite, and print what
    they created; note it, 0a's too. They take `--runtime auto|claude|codex|both`
    (`auto` follows `CLAUDE.md`/`.claude/` and `AGENTS.md`/`.codex/`); pass the
@@ -88,7 +101,8 @@ formatting fix. Problems you find are written down, never fixed. Never read
 2. **Stack.** `$SETUP survey` first: the project's own toolbox
    (`.claude/{skills,commands,rules,agents,hooks}`, `.codex/*`, `bin/*.sh`,
    Makefile targets) with each item's purpose, the guards a project hook
-   already covers, a proposed `verify_command`, and the superpowers line. It
+   already covers, a proposed `verify_command`, and the companion-plugin list for both runtimes
+   (conflicts first; [docs/companions.md](../../docs/companions.md)). It
    runs nothing and writes nothing. Then a handful of `ls` and `grep -n` calls,
    not a delegation:
    `composer.json`, `package.json`, `Makefile`, `pyproject.toml`, `go.mod`,

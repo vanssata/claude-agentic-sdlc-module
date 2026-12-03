@@ -149,15 +149,7 @@ def write_handoff(root, state, reason, rt=rr_runtime.Runtime()):
     path = fs.handoff_path(root)
     try:
         lines = handoff_lines(root, state, reason, rt=rt)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        tmp = "%s.%d.tmp" % (path, os.getpid())
-        with open(tmp, "w", encoding="utf-8") as fh:
-            fh.write("\n".join(lines) + "\n")
-        # It carries the user's verbatim instruction, so it is theirs to read.
-        # events.jsonl is committed with the task and stays 0644; this one is
-        # git-ignored and describes a session.
-        os.chmod(tmp, 0o600)
-        os.replace(tmp, path)
+        fs.store_handoff(root, "\n".join(lines) + "\n")
     except Exception:  # pylint: disable=broad-exception-caught  # derived artefact: never fatal
         return None
     # Updated, not replaced: pending_to/pending_since (schema 5) live here too.

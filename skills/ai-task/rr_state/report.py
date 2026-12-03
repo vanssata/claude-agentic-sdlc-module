@@ -4,7 +4,6 @@ core: md_cell, waiting_line
 shell: two_facts, pending_questions, waiting_decisions, waiting, status_lines, schema_line, task_md_lines, write_task_md
 """
 import contextlib
-import json
 import os
 import re
 import sys
@@ -93,8 +92,7 @@ def waiting_decisions(root):
     writes: not settled, and not every command pick of the latest dialog call used.
     An unreadable decision.json waits for nobody here; the decision commands say why."""
     try:
-        with open(fs.decision_path(root), encoding="utf-8") as fh:
-            opened = json.load(fh)["open"]
+        opened = rr_ledger.load_decision_doc(root)["open"]
     except (OSError, ValueError, KeyError, TypeError, RecursionError):
         return []
     ledger = rr_ledger.read_ledger(root)
@@ -253,7 +251,11 @@ def task_md_lines(root, state):
         out.append("- %s · %s · %s · %s%s" % (step["id"], ", ".join(step["files"]),
                                               ", ".join(step["tests"]) or "no tests", step["status"],
                                               " · after %s" % ", ".join(step["after"]) if step.get("after") else ""))
-    out += ["amended %s: +%s — %s" % (a["ts"], ", ".join(a["added"]), fs.one_line(a["why"]))
+    out += ["amended %s step %s: %s — %s" % (a["ts"], a["step"], " · ".join(
+                "+%s %s" % (key, ", ".join(a[key])) for key in ("files", "tests", "after") if a.get(key)),
+                fs.one_line(a["why"]))
+            if a.get("step") else
+            "amended %s: +%s — %s" % (a["ts"], ", ".join(a["added"]), fs.one_line(a["why"]))
             for a in state.get("amendments") or []]
     out += ["", questions.QUESTIONS_SECTION, "", "none"]
     out += ["", "## Verify", "", "| n | scope | exit | tree | log | expected_fail |", "|---|---|---|---|---|---|"]
@@ -317,16 +319,15 @@ def write_task_md(root, state):
     path = fs.task_md_path(root, state)
     tmp = "%s.%d.tmp" % (path, os.getpid())
     try:
-        os.makedirs(os.path.dirname(path), exist_ok=True)
+        if fs.doc_target(path) is None:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
         with locks.question_lock(path):
             before, _, after = questions.split_task_md(task_md_lines(root, state))
             section = questions.question_lines(path)
             if not any(questions.HEADING_RE.match(line) for line in section):
                 section = ["", "none"]
             text = "\n".join(before + section + ([""] if section[-1] else []) + after) + "\n"
-            with open(tmp, "w", encoding="utf-8") as fh:
-                fh.write(text)
-            os.replace(tmp, path)
+            questions.store_text(path, text)
     except Exception as exc:  # pylint: disable=broad-exception-caught  # derived artefact: never fatal
         with contextlib.suppress(OSError):
             os.unlink(tmp)

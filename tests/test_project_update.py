@@ -533,6 +533,85 @@ class TestProjectUpdate(unittest.TestCase):  # pylint: disable=too-many-public-m
             self.assertNotIn(line, lines, out)
         self.assertNotIn("are local now", out)
 
+    STORAGE_JSON = ".ai/policies/storage.json"
+    STORAGE_DOC = {"schema": 1, "mode": "files-shared-full", "set_at": "2026-12-02T10:00:00Z", "set_by": "t",
+                   "via": "unattended"}
+    BLOCK_END = "# end riskrails storage"
+
+    def storage_project(self, name, mode="files-shared-full"):
+        d = self.current_project(name)
+        put_json(os.path.join(d, self.STORAGE_JSON), dict(self.STORAGE_DOC, mode=mode))
+        return d
+
+    def test_update_never_creates_storage_json(self):
+        """R2: a project without .ai/policies/storage.json gets neither the file nor a storage block"""
+        d = self.current_project("storage-absent")
+        self.gitignore_without(d, self.RECORD)
+        self.upd(d, "--apply", merge=True)
+        self.assertFalse(os.path.lexists(os.path.join(d, self.STORAGE_JSON)))
+        self.assertNotIn("riskrails storage", text_of(os.path.join(d, ".gitignore")))
+
+    def test_update_keeps_storage_json_and_applies_its_block_once(self):
+        """R2/R15: storage.json is the project's (byte for byte), its mode's block is appended below the
+        snippet lines, and the next run has nothing to write"""
+        d = self.storage_project("storage-block")
+        before = raw(os.path.join(d, self.STORAGE_JSON))
+        _, out = self.upd(d, merge=True)
+        self.assertTrue(has(r"storage block files-shared-full", out), out)
+        self.upd(d, "--apply", merge=True)
+        self.assertEqual(raw(os.path.join(d, self.STORAGE_JSON)), before)
+        lines = text_of(os.path.join(d, ".gitignore")).splitlines()
+        block = lines[lines.index("# riskrails storage files-shared-full (managed: 'state.py storage set' "
+                                  "rewrites this block)"):]
+        self.assertEqual(block[1:], [".ai/state/logs/", "!.ai/memory/", "!.ai/reports/", self.BLOCK_END])
+        self.assertLess(lines.index(".ai/memory/"), lines.index("!.ai/memory/"), "the negation comes after the ignore")
+        again = raw(os.path.join(d, ".gitignore"))
+        _, out = self.upd(d, "--apply", merge=True)
+        self.assertEqual(raw(os.path.join(d, ".gitignore")), again, out)
+        self.assertTrue(has("^0 automatic", out), "the run after --apply is up to date\n" + out)
+
+    def test_update_moves_the_block_below_lines_it_appends(self):
+        """R15: the block sits after every riskrails line: a snippet line the run adds goes above it"""
+        d = self.storage_project("storage-moves")
+        self.upd(d, "--apply", merge=True)
+        path = os.path.join(d, ".gitignore")
+        kept = [x for x in text_of(path).splitlines() if x != ".ai/state/*.tmp"]
+        put(path, "\n".join(kept) + "\n")
+        self.upd(d, "--apply", merge=True)
+        lines = text_of(path).splitlines()
+        self.assertEqual(lines[-1], self.BLOCK_END)
+        self.assertLess(lines.index(".ai/state/*.tmp"), next(i for i, x in enumerate(lines) if x.startswith("# riskrails storage")))
+        self.assertEqual(sum(1 for x in lines if x == self.BLOCK_END), 1)
+
+    def test_update_refuses_a_hand_edited_block_and_a_symlinked_gitignore(self):
+        """a hand-edited block is not rewritten and the hint names the expected one; a symlinked .gitignore is not written through"""
+        d = self.storage_project("storage-edited")
+        self.upd(d, "--apply", merge=True)
+        path = os.path.join(d, ".gitignore")
+        put(path, text_of(path).replace("!.ai/reports/\n", "!.ai/reports/x\n"))
+        edited = raw(path)
+        _, out = self.upd(d, "--apply", merge=True)
+        self.assertEqual(raw(path), edited, out)
+        self.assertIn("edited by hand", " ".join(out.split()), out)
+        self.assertIn("!.ai/reports/", out)
+        d = self.storage_project("storage-symlink")
+        os.rename(os.path.join(d, ".gitignore"), os.path.join(d, "real-ignore"))
+        os.symlink("real-ignore", os.path.join(d, ".gitignore"))
+        before = raw(os.path.join(d, "real-ignore"))
+        _, out = self.upd(d, "--apply", merge=True)
+        self.assertEqual(raw(os.path.join(d, "real-ignore")), before, out)
+        self.assertTrue(os.path.islink(os.path.join(d, ".gitignore")))
+        self.assertIn("is a symlink", out)
+
+    def test_update_keeps_a_crlf_gitignore_whole(self):
+        d = self.storage_project("storage-crlf")
+        path = os.path.join(d, ".gitignore")
+        put(path, text_of(path).replace("\n", "\r\n"), mode="w")
+        self.upd(d, "--apply", merge=True)
+        data = raw(path)
+        self.assertEqual(data.count(b"\n"), data.count(b"\r\n"))
+        self.assertIn(b"# end riskrails storage\r\n", data)
+
     def test_tracked_but_ignored_state_file_is_reported(self):
         """a .ai/state file git holds although an ignore rule ignores it is a hint with the untrack command,
         not a pending update; untracked, or outside a git work tree, nothing is said; --apply writes nothing for it"""

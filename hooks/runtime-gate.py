@@ -888,9 +888,33 @@ def project_task(cwd):
             except (OSError, ValueError, AttributeError, RecursionError):
                 return None, None
             return (here, task) if task else (None, None)
+        held = store_json(here, "state")        # no file: the task may be in the database (R19)
+        if held is not None:
+            task = held.get("task_id")
+            return (here, task) if task else (None, None)
         parent = os.path.dirname(here)
         here = None if parent == here else parent
     return None, None
+
+
+def store_dialog(root):
+    """hooks/guard/dialog.py, which holds the hooks' DB branch, when `root` has a database; else None."""
+    if not os.path.isfile(os.path.join(root, ".ai", "local", "riskrails.sqlite3")):
+        return None
+    try:
+        hook_dir = os.path.dirname(os.path.abspath(__file__))
+        if hook_dir not in sys.path:
+            sys.path.insert(0, hook_dir)
+        from guard import dialog  # pylint: disable=import-outside-toplevel
+        return dialog
+    except Exception:  # pylint: disable=broad-except
+        return None
+
+
+def store_json(root, slot):
+    """The JSON object of a hot slot of root's database, or None: no database, no slot, unreadable."""
+    dlg = store_dialog(root)
+    return dlg.hot_json(root, slot) if dlg is not None else None
 
 
 def state_script():
@@ -1169,29 +1193,31 @@ def read_json_file(path):
         return None
 
 
-def still_waiting(decisions, path):
-    """The decisions guard/dialog.py `pending` keeps, from the consent ledger at path: not
-    settled, and not every command pick of the latest dialog call used. A missing or
-    torn ledger leaves them all."""
+def still_waiting(decisions, path, lines=None):
+    """The decisions guard/dialog.py `pending` keeps, from the consent ledger at path (or from `lines`,
+    the database's consent lines): not settled, and not every command pick of the latest dialog call
+    used. A missing or torn ledger leaves them all."""
     used, settled, rounds = set(), set(), {}
     try:
-        with open(path, encoding="utf-8") as fh:
-            for raw in fh:
-                try:
-                    entry = json.loads(raw)
-                except (ValueError, RecursionError):
-                    continue
-                kind = entry.get("type") if isinstance(entry, dict) and entry.get("v") == 1 else None
-                if kind == "use":
-                    used.add(entry.get("id"))
-                elif kind == "settle":
-                    settled.add(entry.get("decision"))
-                elif kind == "pick" and isinstance(entry.get("order"), int) and not isinstance(entry["order"], bool):
-                    call, chain = rounds.get(entry.get("decision"), (None, []))
-                    if chain and call == entry.get("tool_use_id"):
-                        chain.append(entry)
-                    else:
-                        rounds[entry.get("decision")] = (entry.get("tool_use_id"), [entry])
+        if lines is None:
+            with open(path, encoding="utf-8") as fh:
+                lines = list(fh)
+        for raw in lines:
+            try:
+                entry = json.loads(raw)
+            except (ValueError, RecursionError):
+                continue
+            kind = entry.get("type") if isinstance(entry, dict) and entry.get("v") == 1 else None
+            if kind == "use":
+                used.add(entry.get("id"))
+            elif kind == "settle":
+                settled.add(entry.get("decision"))
+            elif kind == "pick" and isinstance(entry.get("order"), int) and not isinstance(entry["order"], bool):
+                call, chain = rounds.get(entry.get("decision"), (None, []))
+                if chain and call == entry.get("tool_use_id"):
+                    chain.append(entry)
+                else:
+                    rounds[entry.get("decision")] = (entry.get("tool_use_id"), [entry])
     except OSError:
         return decisions
     out = []
@@ -1233,11 +1259,18 @@ def task_segment(cwd):
         here = parent
     folder = os.path.join(here, ".ai", "state")
     state = read_json_file(os.path.join(folder, "state.json"))
+    if state is None:
+        state = store_json(here, "state")       # the files first; then the database (R19)
     state = state if isinstance(state, dict) and state.get("task_id") else None
     decisions = read_json_file(os.path.join(folder, "decision.json"))
+    in_db = decisions is None and store_dialog(here) is not None
+    if in_db:
+        decisions = store_json(here, "decision")
     opened = decisions.get("open") if isinstance(decisions, dict) else None
     opened = [d for d in opened if isinstance(d, dict)] if isinstance(opened, list) else []
-    waiting = waiting_ids(still_waiting(opened, os.path.join(folder, "consent.jsonl")) if opened else [], state)
+    consent = os.path.join(folder, "consent.jsonl")
+    lines = store_dialog(here).db_consent_lines(here) if in_db and opened and not os.path.exists(consent) else None
+    waiting = waiting_ids(still_waiting(opened, consent, lines) if opened else [], state)
     if not state:
         return "riskrails · waiting on you: " + waiting if waiting else ""
     return " · ".join(str(state.get(k)) for k in ("task_id", "mode", "stage")) \

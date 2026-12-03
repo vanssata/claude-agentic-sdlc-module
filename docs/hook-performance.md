@@ -27,8 +27,23 @@ the check modules lazily and only for the tools that need them (`git` on
 `Bash`; `paths` on reads, writes and `Bash`; `scope` on writes; `decision` on
 everything while a decision file exists). The budget is a test, not a
 document: `TestTimed` in `tests/test_guard_characterization.py` runs each case
-five times and requires the median under its budget, scaled by
-`AI_TIMED_FACTOR` on a slow machine.
+five times and requires the median under its budget.
+
+The budgets are for a quiet machine. Load is taken out by a reference process
+timed in the same loop (`tests/timing.py`): `python3 -I -S -c "import json,
+re, subprocess"`, the stdlib the guard loads before it decides, runs on both
+sides of every guard run. Its time over `REFERENCE_QUIET_MS` (17.6 ms, measured
+at load average 0.6 on 20 cores) is the slowdown, clamped to 1–4: a fast
+machine never tightens a budget, and load never hides a regression of 4× or
+more. `TestTimed` divides each run by the slowdown of the reference runs beside
+it; the dialog gate's fast path and the `timed()` cases in
+`tests/test_ai_path_guard.py` multiply the budget by it. `AI_TIMED_FACTOR`
+multiplies on top, for a human who wants more slack.
+
+The limit: the checks hold up to a load average of about 15 on 20 cores. Above
+that the guard slows more than the reference does (it reads more files and
+makes more system calls), and an occasional timed failure is load, not a
+regression: rerun on a quieter machine before reading it as one.
 
 | Case | Budget |
 |---|---|
@@ -45,6 +60,21 @@ other suites. The dialog gate's fast path has its own timed test,
 `tests/test_dialog_gate.py::TestGateFastPath`: with no decision file the
 `decision` check is one `stat`, so the `*` matcher costs nothing measurable
 when nothing is pending.
+
+### In a database storage mode
+
+The same five cases run a second time against a project whose task state is a
+row of `.ai/local/riskrails.sqlite3` and whose `state.json` does not exist
+(`TestTimed.test_budgets`, the `db mode:` cases), and each stays inside the row
+above: the human accepted that today's budgets hold and that no DB-mode row is
+added (storage-modes decision G1). The extra work is one `stat` of the database,
+`import sqlite3` and `importlib.util` (about 1.2 ms), loading `rr_store.py` by
+path (0.5 ms) and one read-only query on a connection the whole guard process
+shares (0.3 ms), and only when the file is absent and the database exists. Measured
+on the development machine, median of 21 runs, files then DB mode: 1 KB `Bash`
+25.0 then 26.0 ms of 40; `Edit` 20.2 then 21.4 of 25; `Write` 20.2 then 22.0
+of 25; `Read` 20.3 then 21.8 of 25; the 20 KB `sh -c` 29.7 then 31.0 of 100. A
+project with no database pays one failed `stat`.
 
 ## What the hot path does
 
@@ -69,7 +99,7 @@ reads `.ai/state/state.json` only during an implementation step.
 
 ```bash
 python3 -I -m unittest discover -s tests -p test_guard_characterization.py -k TestTimed
-AI_TIMED_FACTOR=2 python3 -I tests/run_suite.py tests/test_guard_characterization.py   # a slow machine
+AI_TIMED_FACTOR=2 python3 -I tests/run_suite.py tests/test_guard_characterization.py   # extra slack on top of the load scaling
 time printf '%s' "$PAYLOAD" | python3 -I -S hooks/ai-guard.py                          # one call by hand
 ```
 

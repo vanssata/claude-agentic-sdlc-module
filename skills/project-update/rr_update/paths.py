@@ -52,7 +52,7 @@ CREATE_ONLY_DIRS = (".ai/project/",)
 NOT_COPIED = (VERSION_FILE, WEIGHT_JSON, WEIGHT_MD, ".ai/policies/dialog.json")
 KEPT = (".ai/project/", ".ai/reports/", ".ai/memory/", ".ai/state/", "docs/sdlc/", ".ai/local/memory/",
         WEIGHT_PROJECT, VERIFICATION_MD, ".ai/policies/dialog.json", ".ai/policies/memory.json",
-        ".claude/settings.json", ".codex/config.toml", ".gitignore")
+        ".ai/policies/storage.json", ".claude/settings.json", ".codex/config.toml", ".gitignore")
 
 
 def is_kept(path):
@@ -75,7 +75,7 @@ SHARED_SET = frozenset((
     ".ai/templates/task-context.md", ".ai/templates/impact-report.md", ".ai/templates/review-report.md",
     ".ai/templates/release-report.md", ".ai/templates/architecture-decision.md",
     ".ai/templates/implementation-plan.md",
-    ".ai/using-riskrails.md", ".ai/workflows.md",
+    ".ai/using-riskrails.md", ".ai/workflows.md", ".ai/workers.md",
 ))
 RULES_DIR = ".ai/rules"
 # Directories a stale rule block is never hunted in: a dependency's instruction

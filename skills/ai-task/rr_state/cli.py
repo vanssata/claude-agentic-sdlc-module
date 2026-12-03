@@ -1,12 +1,12 @@
 """cli: the argument parser and the dispatch -- the one place that resolves the runtime and builds the Runtime every command receives.
 
-shell: BLOCKING_COMMANDS, MUTATING_COMMANDS, DIALOG_SYNC_COMMANDS, memory_parsers, main
+shell: BLOCKING_COMMANDS, MUTATING_COMMANDS, DIALOG_SYNC_COMMANDS, memory_parsers, storage_parsers, main
 """
 import argparse
 import os
 
 from rr_state import close, dialog, dialog_cmd, fs, gate, gate_cmd, memory_cmd, policy, questions_cmd
-from rr_state import report_cmd, review, start, steps, task, verify
+from rr_state import report_cmd, review, start, steps, storage_cmd, task, verify
 from rr_state import runtime as rr_runtime
 
 # A pending question stops a stage from moving; it never stops a command that
@@ -70,6 +70,47 @@ def memory_parsers(sub):
     m.add_argument("--why", required=True)
 
 
+def storage_parsers(sub):
+    p = sub.add_parser("storage", help="where the task record is kept (docs/storage.md)")
+    p.set_defaults(func=storage_cmd.cmd_storage)
+    ssub = p.add_subparsers(dest="storage_action", required=True)
+    s = ssub.add_parser("show", help="the mode, the store, the database, the backups, the remote")
+    s.add_argument("--json", action="store_true")
+    s.add_argument("--check", action="store_true", help="PRAGMA quick_check on the database; a problem exits 3")
+    s = ssub.add_parser("export", help="read the record out of the active store, byte for byte")
+    what = s.add_mutually_exclusive_group(required=True)
+    what.add_argument("--task", help="one task's record")
+    what.add_argument("--handoff", action="store_true"); what.add_argument("--consent", action="store_true")
+    what.add_argument("--all", action="store_true")
+    s.add_argument("--what", help="with --task: task.md, journal, state, docs or all (default all)")
+    s.add_argument("--log", help="with --task: one log of the task, instead of --what")
+    s.add_argument("--grep", help="with --log: keep the lines that match this regular expression")
+    s.add_argument("--tail", type=int, help="with --log: keep the last N lines")
+    s.add_argument("--out", default="-", help="a directory, or - for stdout (default); inside the project only "
+                                              "for a git-ignored path")
+    s = ssub.add_parser("doc", help="a file an agent authors under .ai/reports/<id>/: put it in, or show it")
+    dsub = s.add_subparsers(dest="doc_action", required=True)
+    d = dsub.add_parser("put", help="store a document of the task (task.md is refused)")
+    d.add_argument("--task", required=True); d.add_argument("--name", required=True)
+    d.add_argument("--from", dest="source", required=True, help="a file, or - for stdin")
+    d = dsub.add_parser("show", help="print a document of the task")
+    d.add_argument("--task", required=True); d.add_argument("--name", required=True)
+    s = ssub.add_parser("set", help="the human's: change the mode when no data moves, else exit 9 naming migrate")
+    s.add_argument("mode", help="files-local, files-shared-light, files-shared-full, db-local or db-shared")
+    s = ssub.add_parser("migrate", help="move the record between stores: a dry run, or --apply (the human's)")
+    s.add_argument("--to", help="the target mode")
+    s.add_argument("--apply", action="store_true", help="run it: backup, copy, verify, flip, move")
+    s.add_argument("--resume", action="store_true", help="finish an unfinished migration")
+    s.add_argument("--abort", action="store_true", help="drop an unfinished migration that has not flipped yet")
+    s = ssub.add_parser("sync", help="db-shared: push the record to the Postgres remote and pull the other clones'")
+    only = s.add_mutually_exclusive_group()
+    only.add_argument("--push-only", dest="push_only", action="store_true", help="push, do not pull")
+    only.add_argument("--pull-only", dest="pull_only", action="store_true", help="pull, do not push")
+    only.add_argument("--status", action="store_true", help="what is pending and the last batch; no network")
+    s.add_argument("--timeout", type=float, help="seconds for the connection and each statement (default 5, or "
+                                                  "sync.timeout_s of .ai/local/storage.json)")
+
+
 def main():
     # description: the first line of state.py's docstring, which argparse printed as __doc__ before the split
     parser = argparse.ArgumentParser(
@@ -92,10 +133,11 @@ def main():
     p.set_defaults(func=questions_cmd.cmd_ask)
 
     p = sub.add_parser("answer"); p.add_argument("assignment", nargs="*")
-    p.add_argument("--prose"); p.add_argument("--by", default=who)
+    p.add_argument("--prose"); p.add_argument("--by", default=None)
     # `file` is not offered: it is what --sync writes, and it is the one route
-    # that is recorded as a human's.
-    p.add_argument("--via", choices=["picker", "prose"], default="prose")
+    # that is recorded as a human's. `self` is the model's own pick on a topic
+    # question; cmd_answer names it by the runtime when --by is not given.
+    p.add_argument("--via", choices=["picker", "prose", "self"], default="prose")
     p.add_argument("--topic"); p.set_defaults(func=questions_cmd.cmd_answer)
 
     p = sub.add_parser("questions"); p.add_argument("--pending", action="store_true")
@@ -152,6 +194,8 @@ def main():
     p.add_argument("--slug", help="3-24 characters of [a-z0-9] words joined by '-': the id becomes "
                                   "T-YYYY-MM-DD-HHMM-<slug> (UTC). Default: derived from --goal")
     p.add_argument("--amend", action="store_true")
+    p.add_argument("--step", help="with --amend: the one step to widen (--files, --tests, --after)")
+    p.add_argument("--after", default="", help="with --amend --step: the steps it now waits for (\"+s9\")")
     p.add_argument("--batch", action="store_true", help="the batch loop of /rr-build-all (needs --by)")
     p.add_argument("--no-batch", dest="no_batch", action="store_true", help="opt out of weight.json batch.default")
     p.set_defaults(func=start.cmd_start)
@@ -187,11 +231,14 @@ def main():
     p.add_argument("--json", action="store_true"); p.set_defaults(func=dialog_cmd.cmd_consent)
 
     memory_parsers(sub)
+    storage_parsers(sub)
 
     args = parser.parse_args()
     if getattr(args, "topic", None):
         # Topic mode never touches .ai/: it must work where there is none (I11).
-        args.func(args, fs.find_docs_root(args.root), rt=rr_runtime.Runtime())
+        # The runtime is named, never claimed: `answer --via self` writes it.
+        docs_root = fs.find_docs_root(args.root)
+        args.func(args, docs_root, rt=rr_runtime.Runtime(name=rr_runtime.detect_runtime(None, docs_root)))
         return
     if args.command == "profile":
         # Read-only and task-free: it answers where there is no .ai/ at all.

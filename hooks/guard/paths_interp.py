@@ -7,7 +7,7 @@ Moved from paths.py in WP5 (small-oop-modules), unchanged.
 """
 import re
 from guard.common import Deny
-from guard.paths_base import WHY_APPROVE, WHY_SENSITIVE
+from guard.paths_base import WHY_APPROVE, WHY_PROTECTED, WHY_SENSITIVE
 from guard.paths_shell import shell_segments
 
 
@@ -102,7 +102,12 @@ def text_tool_segment(seg, git_runs=False):
 
 
 EVAL_WORD_RE = "(^|[|;&[:space:]])eval([[:space:]]|$)"
-SECRET_TEXT_RE = "\\.env|secrets?/|credentials?|id_rsa|\\.pem|\\.aws"
+SECRET_TEXT_RE = "\\.env|secrets?/|credentials?|id_rsa|\\.pem|\\.aws|\\.ai/local/storage\\.json"
+# The RiskRails store: an interpreter one-liner or an eval that names the file and writes it, by an
+# SQL verb (compared on the lower-cased text) or by any of the write words below, is refused.
+STORE_TEXT_RE = "\\.ai/local/riskrails\\.sqlite3"
+STORE_SQL_RE = ("(^|[^a-z0-9_])(insert|update|delete|drop|alter|replace|create|vacuum|attach|detach|pragma|reindex|"
+                "begin|commit|executescript|executemany)([^a-z0-9_]|$)")
 WRITE_CALL_RE = (
     "(^|[^A-Za-z0-9_])(write|writelines|write_text|write_bytes|write_file|writeFile|writeFileSync|appendFile|"
     "appendFileSync|createWriteStream|binwrite|syswrite|fwrite|fputs|fprintf|vfprintf|writeSync|writevSync|file_put_contents|dump|unlink|unlinkSync|"
@@ -140,6 +145,16 @@ def inplace_edit(self, cmd):
     return m.ere_match(INPLACE_RE, "\n".join(keep))
 
 
+def _writes_files(m, cmd):
+    """The write words of an interpreter one-liner: a write call, a write mode, a path replace or copy."""
+    scan = _STD_WRITE.sub(" ", cmd.replace("stdout.write", " ").replace("stderr.write", " "))
+    pscan = cmd.replace("copy.copy(", " ")
+    return bool(m.ere_match(WRITE_CALL_RE, scan) or m.ere_match(WRITE_WORD_RE, cmd)
+                or (m.ere_match("Path", cmd)
+                    and (m.ere_match(WRITE_PATHREPL_RE, cmd) or m.ere_match(WRITE_PATHCOPY_RE, pscan)))
+                or (m.ere_match("open|new|FileIO", cmd) and m.ere_match(WRITE_MODE_RE, cmd)))
+
+
 def interpreter_text(self, cmd):
     """The text of an interpreter one-liner or an eval, scanned whole (H3)."""
     m = self.m
@@ -151,12 +166,12 @@ def interpreter_text(self, cmd):
         if is_eval or self.inplace_edit(cmd):
             raise Deny("Refusing an interpreter one-liner that writes the task's own control files." + WHY_APPROVE)
         if is_interp:
-            scan = _STD_WRITE.sub(" ", cmd.replace("stdout.write", " ").replace("stderr.write", " "))
-            pscan = cmd.replace("copy.copy(", " ")
-            if (m.ere_match(WRITE_CALL_RE, scan) or m.ere_match(WRITE_WORD_RE, cmd)
-                    or (m.ere_match("Path", cmd)
-                        and (m.ere_match(WRITE_PATHREPL_RE, cmd) or m.ere_match(WRITE_PATHCOPY_RE, pscan)))
-                    or (m.ere_match("open|new|FileIO", cmd) and m.ere_match(WRITE_MODE_RE, cmd))
-                    or m.ere_match(WRITE_REDIR_RE, cmd)):
+            if _writes_files(m, cmd) or m.ere_match(WRITE_REDIR_RE, cmd):
                 raise Deny("Refusing an interpreter one-liner that writes the task's own control files."
                            + WHY_APPROVE)
+    if (is_eval or is_interp) and m.ere_match(STORE_TEXT_RE, cmd):
+        if (is_eval or self.inplace_edit(cmd) or _writes_files(m, cmd)
+                or m.ere_match(STORE_SQL_RE, cmd.lower())):
+            raise Deny("Refusing an interpreter one-liner that writes the RiskRails store "
+                       "(.ai/local/riskrails.sqlite3). It is written by state.py only; to read it, "
+                       "'sqlite3 -readonly' or 'state.py storage export'." + WHY_PROTECTED)

@@ -38,6 +38,8 @@ else runs in between.
 | once, after the **last** step | the full fast suite — unit and integration, no e2e | `verify_command` |
 | once, at the **end of the task**, after the full suite is green | the end-to-end suite | `e2e_command` |
 
+- A pty or interactive test waits for the output it expects, with a timeout, and
+  never sleeps.
 - A step never runs the full suite, and **never** runs e2e. If the plan named
   no test for a step, nothing runs for it.
 - A step's tests are scoped by path or filter, not by `--stop-on-failure`: the
@@ -103,6 +105,14 @@ test is shown failing before its fix; the default is `1`. Runners that exit
 differently say so here — `bite_codes: 1,2` for pytest (2 is a collection
 error, such as a missing import), `1,2` for phpunit, `101` for cargo. Any other
 code is the runner's own usage error and does not count as a bite.
+
+`ran_pattern` (optional, in `policies/verification.md`) is a regex over the verify log whose first
+group captures the number of executed tests — unittest `Ran (\d+) tests?`, pytest `(\d+) passed`.
+A suite run that exits 0 but shows `Ran 0 tests`, or only skipped tests (unittest `OK (skipped=N)`
+with N equal to Ran; pytest `N skipped` and no `passed`), is not green: guarded and full mode
+record it red with the reason `zero tests ran` or `all tests skipped`; light mode stays green and
+prints a warning. With no `ran_pattern`, or a log the pattern does not match, the run is not
+measured and nothing changes. Only the log's tail is read.
 
 `lint_command` and `typecheck_command` are read by the deterministic sensors,
 never by a model. They decide, together with the test run, whether a light-mode change

@@ -163,7 +163,8 @@ class TestReleaseWorkflow(unittest.TestCase):
     def test_verify_job_runs_the_gates(self):
         for needle in ('tools/sync-version.py --check --tag "$TAG"',
                        "python3 -I tests/run_suite.py --serial test_guard_characterization.TestTimed"
-                       " --serial test_dialog_gate.TestGateFastPath",
+                       " --serial test_dialog_gate.TestGateFastPath"
+                       " --serial test_statusline_task.TestStatuslineTask.test_cost_with_100_decisions",
                        "AI_E2E=1 python3 -I -m unittest discover -s tests -p test_end_to_end.py",
                        "pylint $(git ls-files '*.py')", "npm pack --dry-run", "npm view"):
             self.assertIn(needle, self.verify)
@@ -268,6 +269,24 @@ CHANGELOG = """# Changelog
 - second line
 
 """
+
+
+class TestSerialListsAgree(unittest.TestCase):
+    """CI runs alone the same wall-clock tests as verify_command does."""
+
+    def serial(self, text, start):
+        """The --serial ids of the one full-suite line that begins with start."""
+        lines = [line for line in text.splitlines()
+                 if line.strip().startswith(start) and "run_suite.py --serial" in line]
+        self.assertEqual(len(lines), 1, lines)
+        return re.findall(r"--serial (\S+)", lines[0])
+
+    def test_both_workflows_name_the_serial_tests_of_verify_command(self):
+        expected = self.serial(read(ROOT, ".ai/policies/verification.md"), "verify_command:")
+        for name, job in (("npm-publish.yml", "verify"), ("tests.yml", "full")):
+            with self.subTest(workflow=name):
+                body = read(ROOT, ".github/workflows/" + name).partition("\n  %s:\n" % job)[2]
+                self.assertEqual(self.serial(body, "run:"), expected)
 
 
 class TestChangelogSection(unittest.TestCase):

@@ -197,6 +197,38 @@ def index_import(root, cfg):
             memory_store.mark_stale(root)
 
 
+def export_to_db(con, root, state):
+    """The close hook of a db mode: the closed task's entries and seals into the entries and seals tables, on
+    `con`, inside close's one write transaction. Read through the database's own rows (journal, docs, archived
+    state, logs). A key sealed already by another seal is kept as it is; the same seal again adds nothing
+    (rids are the idempotency keys). A source problem is a line, never a raise: close still archives.
+    Returns the lines close prints."""
+    import memory_store  # pylint: disable=import-outside-toplevel
+    try:
+        cfg = mcfg.load_config(root)
+    except mio.MemoryError_:
+        cfg = mcfg.MemoryConfig(root, dict(mcfg.DEFAULTS), {}, False)
+    task_id = state["task_id"]
+    found = mc.compact_instances(mc.DbReader(con), task_id, "close", cfg.excerpt_max_bytes)
+    problems = [p for c in found for p in c.problems if "torn journal" not in p]
+    ready = exportable(found)
+    if problems or not ready:
+        return ["memory: nothing recorded for %s (%s) — the task is closed" % (
+            task_id, problems[0] if problems else "no closed instance")]
+    out = []
+    for c in ready:
+        key = mf.key_of(c.seal)
+        have = con.execute("SELECT seal_rid FROM seals WHERE key=?", (key,)).fetchone()
+        if have and have[0] != c.seal["rid"]:
+            out.append("record: %s already sealed in the database — nothing added" % key)
+            continue
+        added = memory_store.db_append(con, c.entries + [c.seal], "local", cfg.author,
+                                       mf.period_of(c.seal["ts"], cfg.period))
+        out.append("record: %s (+%d entries, coverage %s/%s lines) in the database" % (
+            key, added, c.coverage.get("accounted", "?"), c.coverage.get("lines", "?")))
+    return out
+
+
 def pending_ids(root, cfg=None):
     """Closed new-shape tasks (and anything in the outbox) without a seal:
     B1 left them closed but not exported. Legacy ids wait for the migration."""

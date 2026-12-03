@@ -220,5 +220,68 @@ class TestPack(unittest.TestCase):
         self.assertEqual(json.loads(p.read(".ai/local/memory/batches.json"))["open"], {})
 
 
+class TestRedactInTheDatabase(unittest.TestCase):
+    """H2: in a database mode `memory redact` works, mirroring files mode: the field becomes "[redacted]", the
+    line gets a new rid, a redaction entry and a redactions row name the old one."""
+
+    HUMAN = {"AI_UNATTENDED": "1"}
+
+    def redact(self, p, rid):
+        return p.state("memory", "redact", rid, "--field", "text", "--why", "a secret", env=self.HUMAN)
+
+    def test_db_local_redacts_the_field_and_forgets_the_old_rid(self):
+        import test_storage_db_mode as dbm  # pylint: disable=import-outside-toplevel
+        p = dbm.Project(dbm.DB_LOCAL)
+        self.addCleanup(p.close)
+        p.light_task()
+        con = p.db()
+        old = con.execute("SELECT rid FROM entries WHERE kind = 'note'").fetchone()[0]
+        self.assertEqual(p.state("memory", "redact", old, "--field", "text", "--why", "x").returncode, 5)
+        done = self.redact(p, old)
+        self.assertEqual(done.returncode, 0, "H2: " + done.stdout + done.stderr)
+        self.assertIn("redacted: text", done.stdout)
+        self.assertEqual(con.execute("SELECT COUNT(*) FROM entries WHERE rid = ?", (old,)).fetchone()[0], 0)
+        self.assertEqual(con.execute("SELECT COUNT(*) FROM entry_files WHERE rid = ?", (old,)).fetchone()[0], 0)
+        new = json.loads(con.execute("SELECT json FROM entries WHERE kind = 'note'").fetchone()[0])
+        self.assertEqual(new["text"], "[redacted]")
+        self.assertNotEqual(new["rid"], old)
+        self.assertEqual(new["rid"], mf.make_rid(new))
+        note = json.loads(con.execute("SELECT json FROM entries WHERE kind = 'redaction'").fetchone()[0])
+        self.assertEqual((note["target"], note["field"], note["why"], note["replacement"]),
+                         (old, "text", "a secret", new["rid"]))
+        self.assertEqual(note["task"], new["task"])
+        row = con.execute("SELECT old_rid, new_rid, field, why, by, at, synced_at FROM redactions").fetchall()
+        self.assertEqual(len(row), 1)
+        self.assertEqual(row[0][:4], (old, new["rid"], "text", "a secret"))
+        self.assertTrue(row[0][4] and row[0][5])
+        self.assertIsNone(row[0][6])
+        found = p.state("memory", "search", "note").stdout
+        self.assertIn("[redacted]", found)
+        self.assertNotIn("a note", found)
+        self.assertNotIn(old, found)
+        self.assertEqual(self.redact(p, old).returncode, 1)
+        for verb in ("export", "verify", "rebuild"):
+            self.assertEqual(p.state("memory", verb).returncode, 2)
+
+    def test_db_shared_pushes_the_redaction_and_removes_the_old_entry(self):
+        import test_storage_sync as sync  # pylint: disable=import-outside-toplevel
+        pg = sync.Pg()
+        self.addCleanup(pg.close)
+        p = sync.Shared(pg)
+        self.addCleanup(p.close)
+        p.light_task()
+        con = p.db()
+        old = con.execute("SELECT rid FROM entries WHERE kind = 'note'").fetchone()[0]
+        self.assertEqual(pg.query("SELECT COUNT(*) FROM rr_entries WHERE rid = ?", old)[0][0], 1)
+        done = p.fake("memory", "redact", old, "--field", "text", "--why", "a secret", env=self.HUMAN)
+        self.assertEqual(done.returncode, 0, "H2: " + done.stdout + done.stderr)
+        new = con.execute("SELECT new_rid FROM redactions").fetchone()[0]
+        p.fake_ok("storage", "sync", "--push-only")
+        self.assertEqual(pg.query("SELECT COUNT(*) FROM rr_entries WHERE rid = ?", old)[0][0], 0)
+        self.assertEqual(pg.query("SELECT old_rid, new_rid, field FROM rr_redactions"), [(old, new, "text")])
+        self.assertEqual(pg.query("SELECT COUNT(*) FROM rr_entries WHERE rid = ?", new)[0][0], 1)
+        self.assertEqual(pg.query("SELECT COUNT(*) FROM rr_entries WHERE kind = 'redaction'")[0][0], 1)
+
+
 if __name__ == "__main__":
     unittest.main()

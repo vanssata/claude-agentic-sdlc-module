@@ -133,11 +133,59 @@ recorded during a task goes into its journal (`risk_recorded`, an event only
 `memory risk` may write) and is compacted at close; without a task it is one
 entry in the open batch.
 
+## In a database mode
+
+When `.ai/policies/storage.json` says `db-local` or `db-shared`, the compact
+record lives in `.ai/local/riskrails.sqlite3` and no `.ai/memory/` file is
+written (`memory_store.py:301` `open_history` returns `DbHistory` there, chosen
+by `db_store`, `memory_store.py:555`). `db_store` follows the rule state.py
+uses (`rr_store.task_db`, R19): a task in flight finishes in the store it began
+in (a state file means files; a `state` row in the database means the
+database), whatever `storage.json` says now, and a read (`read=True`: recall,
+search, show, risks, status) never creates the database file, it answers from
+the files sources until one exists. The record is always compact: the
+files/packages choice is unavailable, and `memory status` says so
+(`memory_status.py:13`). `.ai/memory/*.jsonl` of a files mode stays as it is.
+
+- **Entries are authoritative.** `DbHistory` (`memory_store.py:653`) reads the
+  `entries` table; `db_append` (`memory_store.py:574`) adds entries, and a rid
+  already there is skipped, so the same entry twice is one row. A seal also
+  becomes a `seals` row; a second, different seal for one key is a `conflicts`
+  row, kept side by side and never merged (`db_seal`, `memory_store.py:602`).
+- **Written at close.** The close transaction compacts the task from the
+  database's own rows — journal, `task.md`, archived state, logs — through
+  `DbReader` (`memory_compact.py:65`) and `export_to_db`
+  (`memory_export.py:200`), so a failed close leaves no half-record.
+- **Read like the files.** Recall, search, `memory show` and `memory risks` use
+  the same ranker and matcher as in files modes. FTS5, when SQLite has it,
+  only narrows ASCII prefix tokens; the Python matcher decides
+  (`memory_store.py:720`, `ensure_fts` at `:563`).
+- **Two sources stay outside `entries`**, and `DbHistory.load`
+  (`memory_store.py:723`) adds them on every read, as the files modes do:
+  `.ai/project/known-risks.md` (knowledge, tracked, never migrated), and closed
+  tasks with no seal, such as those a `storage migrate` copied from a files
+  project. Those are compacted on the fly from their own database rows
+  (`DbHistory.unsealed`, `memory_store.py:702`, through `legacy_dir_entries` and
+  `DbReader`), so every clone gets the same rids and nothing is written. A task
+  that compacts to nothing is the only one `memory status` lists as "closed,
+  not exported" (`DbHistory.pending`, `memory_store.py:744`).
+- **Risks** are entries, never `known-risks.md` sections: `memory risk add` and
+  `close` write no file and need no `start --amend` (`memory_cmd.py:218-254`,
+  `memory_risks.py:74`). A risk recorded during a task goes through the task's
+  journal, as in packages mode.
+- **Files-only actions refuse.** `export`, `verify`, `migrate`, `rebuild`,
+  `cleanup`, `restore`, `pack` and `redact` work on `.ai/memory/` and say so
+  (`memory_cmd.py:100`). `storage migrate` moves existing packages in and out
+  with `import_packages` and `export_packages` (`memory_store.py:621`, `:642`);
+  an export gives back the bytes it read.
+
 ## Sharing through git
 
 The record is shared exactly when git does not ignore `.ai/memory/`; a local
 record (git-ignored, the default) has nothing for git to carry. `state.py
-memory enable --share git` — the human's own terminal, no dialog route —
+memory enable --share git` — the human's own terminal, no dialog route (a
+sharing storage mode, `state.py storage migrate --to <mode> --apply`, is the
+one way to share the record that a `/rr-setup` dialog pick may run) —
 appends `!.ai/memory/` and `!.ai/reports/` to `.gitignore` and installs the
 pre-push hook; `--share local` appends the ignore lines again and removes our
 hook. The checks V1–V9 and `memory verify --fresh-clone` apply to a shared

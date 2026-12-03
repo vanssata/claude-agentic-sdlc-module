@@ -6,7 +6,7 @@ Intent: `docs/sdlc/intent/{{SLUG}}.md`
 
 ## Requirements
 
-<!-- Numbered, testable. R1, R2 … Reference the intent outcome each satisfies. -->
+<!-- Numbered, testable. R1, R2 … Reference the intent outcome each satisfies. A requirement that moves, overwrites or deletes a user's files names its failure cases: it stops halfway, it runs twice, and what it never touches. -->
 
 ## Design
 

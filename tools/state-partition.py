@@ -34,6 +34,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SOURCE = os.path.join(ROOT, "skills", "ai-task", "state.py")
 PARTITION = os.path.join(ROOT, "tests", "fixtures", "state", "partition.json")
+PACKAGE = os.path.join(ROOT, "skills", "ai-task", "rr_state")
 VIRTUAL = "ENTRY"                      # `ENTRY = os.path.abspath(__file__)`, added by step s2
 BARE_IO = {"open", "print", "input", "exec", "eval", "__import__"}
 PURE_PATH = {"join", "dirname", "basename", "normpath", "sep", "splitext", "split", "isabs"}
@@ -430,6 +431,75 @@ def write_partition(path, part, found):
     dump_partition(path, part)
 
 
+def param_tokens(signature, dropped):
+    """The parameters of a signature string as comparable tokens, those named in `dropped` left out."""
+    args = ast.parse("def f%s: pass" % signature).body[0].args
+    plain = args.posonlyargs + args.args
+    defaults = [None] * (len(plain) - len(args.defaults)) + list(args.defaults)
+    pairs = list(zip(plain, defaults)) + list(zip(args.kwonlyargs, args.kw_defaults))
+    tokens = ["%s=%s" % (a.arg, ast.unparse(d)) if d is not None else a.arg for a, d in pairs
+              if a.arg not in dropped]
+    tokens += ["*" + a.arg for a in (args.vararg,) if a] + ["**" + a.arg for a in (args.kwarg,) if a]
+    return tokens
+
+
+def write_modules(path, part, package, problems, report):
+    """Phase 2 of --write (R14): refresh and extend the records from `<package>/<mod>.py`.
+    Never deletes; the file is written only when at least one module was read."""
+    dropped = set(part.get("params_added", []))
+    memos = set(part.get("globals", {}))
+    own = owners(part)
+    read = 0
+    for mod, spec in part["modules"].items():
+        mod_path = os.path.join(package, mod + ".py")
+        if not os.path.isfile(mod_path):
+            continue
+        try:
+            with open(mod_path, encoding="utf-8") as handle:
+                tree = ast.parse(handle.read(), filename=mod_path)
+        except (OSError, ValueError, SyntaxError) as err:
+            problems.append("%s: cannot read %s: %s" % (mod, mod_path, err))
+            continue
+        read += 1
+        seen = {}
+        for node in tree.body:
+            for name, value in statement_names(node):
+                seen.setdefault(name, (node, value))
+        retired = set(part.get("retired", []))
+        for name in spec["defs"]:
+            if name not in seen and name not in retired and name not in part.get("optional", []):
+                problems.append("%s: %s is in the partition but not in %s" % (mod, name, mod_path))
+        for name, (node, value) in seen.items():
+            kind = "function" if isinstance(node, ast.FunctionDef) else \
+                "class" if isinstance(node, ast.ClassDef) else "const"
+            owner = own.get(name, [])
+            if name in spec["defs"]:
+                rec = part["defs"].setdefault(name, record_for(kind, node))
+                rec["kind"] = kind
+                if kind == "function":
+                    sig = signature_of(node)
+                    if param_tokens(sig, dropped) != param_tokens(rec.get("signature") or "()", dropped):
+                        rec["signature"] = sig
+                if rec.get("value_hash") and name not in memos and value is not None:
+                    rec["value_hash"] = hash_of(value)
+            elif owner:
+                problems.append("%s: %s is owned by %s in the partition" % (mod, name, ", ".join(owner)))
+            elif name not in part.get("added", {}).get(mod, []):
+                spec["defs"].append(name)
+                own[name] = [mod]
+                part["defs"][name] = record_for(kind, node)
+                report.append("added: %s (%s)" % (name, mod))
+    if read:
+        dump_partition(path, part)
+
+
+def record_for(kind, node):
+    """The record of a name the partition has not seen: shell until a person says core."""
+    defn = kind != "const"
+    return {"kind": kind, "signature": signature_of(node) if defn else "", "refs": [], "global_writes": [],
+            "lazy": [], "value_hash": None, "inferred": "shell", "label": "shell"}
+
+
 def dump_partition(path, part):
     """One line per module and per name: reviewable in a diff."""
     lines = ["{"]
@@ -557,6 +627,7 @@ def main(argv=None):
     ap.add_argument("--why", metavar="FROM:TO", help="list the name-level edges behind a module edge")
     ap.add_argument("--partition", default=PARTITION)
     ap.add_argument("--source", default=SOURCE)
+    ap.add_argument("--package", default=PACKAGE, help="the rr_state directory read by --write once state.py is the shim")
     args = ap.parse_args(argv)
     try:
         part = load_partition(args.partition)
@@ -568,6 +639,8 @@ def main(argv=None):
     if found is None:
         report.append("phase 2: %s no longer defines main; the partition is checked by itself" % args.source)
         refs = refs_from_partition(part)
+        if args.write:
+            write_modules(args.partition, part, args.package, problems, report)
     else:
         if args.write:
             write_partition(args.partition, part, found)

@@ -34,6 +34,14 @@ The compact record is the human's to switch: `state.py memory enable`, `disable`
 `.ai/local/memory/` are written by `state.py` alone — an agent never edits them
 (`state.py memory --help`; the plugin's `docs/local-memory.md`).
 
+Where the record is kept, and what of it git sees, is the human's to switch too:
+`state.py storage migrate --to <mode> --apply` runs from the human's terminal or
+as the exact command the human picked in the `/rr-setup` dialog, including the
+sharing modes, each behind a second, deliberate pick. `storage set` and
+`storage migrate --resume|--abort` have no dialog route. A switch moves the
+originals into `.ai/local/backup/` and deletes nothing; only the human deletes a
+backup. The `memory` verbs above keep their routes.
+
 ## Scope
 
 Every implementation step names the files it may touch. Editing anything else is

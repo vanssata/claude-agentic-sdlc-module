@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """/rr-setup's deterministic half: a project's own toolbox, its verify command,
-and whether superpowers is on (spec R9, R28, SQ5, SQ12 variant B).
+and which companion plugins are on (spec R9, R28, SQ5, SQ12 variant B).
 
-  setup.py survey [--root DIR]              the toolbox, the proposed verify_command, the superpowers line
+  setup.py survey [--root DIR]              the toolbox, the proposed verify_command, the companion list
   setup.py check  [--root DIR]              exit 1 VERIFY_COMMAND_MISSING unless verification.md names one
   setup.py verify [--root DIR] --set CMD    write verify_command into verification.md (after the human confirmed)
   setup.py options [--root DIR] [--all] [--skip KEY]… --json
@@ -11,6 +11,11 @@ and whether superpowers is on (spec R9, R28, SQ5, SQ12 variant B).
                                             the unset ones as one dialog. First line: OPTIONS_DIALOG D<n> …
                                             (then state.py's two lines), OPTIONS_FALLBACK <why> (the questions
                                             as prose) or OPTIONS_NONE
+  setup.py options [--root DIR] --open --storage
+  setup.py options [--root DIR] --open --share
+                                            round S (where the task record is kept: keep, a local mode, or `share`) and,
+                                            after `SETUP_PICK storage=share`, round S2 (the sharing modes). One decision
+                                            each, outside the four; every switch is `storage migrate --to <mode> --apply`
 
 --skip KEY (memory|runtime|survey|verify, repeatable) leaves that option out of what is asked, for both outputs and
 with --all; its entry in the --json facts stays. survey, check and options --json write nothing; options --open
@@ -36,7 +41,6 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 VERIFICATION = os.path.join(".ai", "policies", "verification.md")
-SUPERPOWERS_KEY = "superpowers@superpowers-marketplace"
 SKIP_DIRS = {".git", ".ai", "vendor", "node_modules", "__pycache__", ".venv"}
 PURPOSE_MAX = 120
 UNKNOWN = "UNKNOWN — no description and no leading comment"
@@ -391,31 +395,158 @@ def verify_value(root):
     return "" if value.startswith("#") else value
 
 
-# -------------------------------------------------------------- superpowers
+# -------------------------------------------------------------- companions
+
+def claude_home():
+    return os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
+
+
+def codex_home():
+    return os.environ.get("CODEX_HOME") or os.path.join(os.path.expanduser("~"), ".codex")
+
 
 def settings_files(root):
-    home = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
-    return [os.path.join(home, "settings.json"),
+    return [os.path.join(claude_home(), "settings.json"),
             os.path.join(root, ".claude", "settings.json"),
             os.path.join(root, ".claude", "settings.local.json")]
 
 
-def superpowers_line(root):
-    """One line. Later files override earlier ones, as Claude Code merges them."""
-    state, where = None, None
+# plugin name -> (verdict, why); docs/companions.md carries the same table with the Codex column.
+COMPANIONS = {
+    "superpowers": ("conflict", "forced skill invocation, plans in docs/superpowers/, merge in "
+                                "finishing-a-development-branch"),
+    "commit-commands": ("conflict", "commits, pushes and opens the PR itself"),
+    "ralph-loop": ("conflict", "its Stop hook fights dialog-gate"),
+    "hookify": ("conflict", "blocking rules: a second, weaker rule path beside .ai/policies"),
+    "security-guidance": ("with settings", "only with ENABLE_STOP_REVIEW=0 and ENABLE_COMMIT_REVIEW=0"),
+    "code-modernization": ("separate checkout", "own state, gates and hooks"),
+    "semgrep": ("use", "static security on edit"),
+    "sonarqube": ("use", "static security on edit"),
+    "php-lsp": ("use", "symbol navigation for Symfony and Sylius"),
+    "serena": ("use", "symbol navigation for Symfony and Sylius"),
+    "mattpocock-skills": ("use", "diagnosing-bugs"),
+    "skill-creator": ("use", "developing riskrails itself; no runtime hooks"),
+    "plugin-dev": ("use", "developing riskrails itself; no runtime hooks"),
+    "session-report": ("use", "Claude-only HTML view beside /rr-status --cost"),
+    "frontend-design": ("use", "UI steps load it; the project's own design system outranks it"),
+    "claude-security": ("use", "scan with CLAUDE_SECURITY_SCAN_TIP=off; a low-effort scan is not evidence"),
+}
+VERDICT_ORDER = ("conflict", "with settings", "separate checkout", "use")
+UI_DEPS = ("react", "vue", "next")
+AGENT_SDK_DEPS = ("claude-agent-sdk", "@anthropic-ai/claude-agent-sdk")
+
+
+def read_json(path):
+    """(data, None), or (None, reason): a missing or broken file is unknown, never a crash."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return json.load(fh), None
+    except OSError:
+        return None, "%s not readable" % path
+    except ValueError:
+        return None, "%s is not valid JSON" % path
+
+
+def claude_companions(root):
+    """({name: (state, where)}, [unknown reasons]); state is enabled, installed or off (later files override)."""
+    found, unknown, readable = {}, [], 0
     for path in settings_files(root):
-        try:
-            with open(path, encoding="utf-8") as fh:
-                plugins = (json.load(fh) or {}).get("enabledPlugins") or {}
-        except (OSError, ValueError, AttributeError):
+        data, why = read_json(path)
+        plugins = data.get("enabledPlugins") if isinstance(data, dict) else None
+        if why or not isinstance(data, dict):
+            if why and os.path.exists(path):
+                unknown.append(why)
             continue
+        readable += 1
         for key, value in plugins.items() if isinstance(plugins, dict) else ():
-            if key.split("@", 1)[0] == "superpowers":
-                state, where = bool(value), "%s (%s)" % (path, key)
-    if state:
-        return "superpowers: enabled in %s — /rr-* delegate to it where it has the skill" % where
-    return ("superpowers: not enabled%s — optional; to enable it, add to .claude/settings.json yourself: "
-            "\"enabledPlugins\": {\"%s\": true}" % (" (disabled in %s)" % where if where else "", SUPERPOWERS_KEY))
+            found[key.split("@", 1)[0]] = ("enabled" if value else "off", "%s (%s)" % (path, key))
+    path = os.path.join(claude_home(), "plugins", "installed_plugins.json")
+    data, why = read_json(path)
+    if why:
+        if os.path.exists(path):
+            unknown.append(why)
+    elif isinstance(data, dict):
+        readable += 1
+        plugins = data.get("plugins")
+        for key in plugins if isinstance(plugins, dict) else ():
+            name = key.split("@", 1)[0]
+            if name not in found:
+                found[name] = ("installed", "%s (%s)" % (path, key))
+    if not readable and not unknown:
+        unknown.append("no readable settings or installed_plugins.json")
+    return found, unknown
+
+
+def codex_companions():
+    path = os.path.join(codex_home(), "config.toml")
+    try:
+        import tomllib
+    except ImportError:
+        return {}, ["tomllib is not available (Python 3.11+)"]
+    try:
+        with open(path, "rb") as fh:
+            data = tomllib.load(fh)
+    except OSError:
+        return {}, ["%s not readable" % path]
+    except (ValueError, UnicodeDecodeError):
+        return {}, ["%s is not valid TOML" % path]
+    plugins = data.get("plugins")
+    found = {}
+    for key, table in plugins.items() if isinstance(plugins, dict) else ():
+        enabled = table.get("enabled", True) if isinstance(table, dict) else True
+        found[key.split("@", 1)[0]] = ("enabled" if enabled else "off", "%s (%s)" % (path, key))
+    return found, []
+
+
+def project_signals(root):
+    """(ui, agent_sdk): read-only, bounded walk of the project."""
+    ui = os.path.isdir(os.path.join(root, "assets"))
+    sdk = False
+    data, why = read_json(os.path.join(root, "package.json"))
+    if not why and isinstance(data, dict):
+        deps = {}
+        for field in ("dependencies", "devDependencies"):
+            if isinstance(data.get(field), dict):
+                deps.update(data[field])
+        ui = ui or any(name in deps for name in UI_DEPS)
+        sdk = any(name in deps for name in AGENT_SDK_DEPS)
+    if not sdk:
+        for name in ("requirements.txt", "pyproject.toml"):
+            try:
+                with open(os.path.join(root, name), encoding="utf-8") as fh:
+                    sdk = sdk or "claude-agent-sdk" in fh.read()
+            except (OSError, UnicodeDecodeError):
+                pass
+    seen = 0
+    for base, dirs, files in os.walk(root):
+        if ui or seen > 20000:
+            break
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
+        seen += len(files)
+        ui = any(f.endswith(".twig") for f in files)
+    return ui, sdk
+
+
+def companion_lines(root):
+    """The companion list: conflicts first, a source that cannot be read is unknown."""
+    rows, lines = [], []
+    for runtime, (found, unknown) in (("claude", claude_companions(root)), ("codex", codex_companions())):
+        for reason in unknown:
+            lines.append("  %-17s %s — unknown (%s)" % ("unknown", runtime, reason))
+        for name, (state, where) in found.items():
+            if state == "off" or name not in COMPANIONS:
+                continue
+            verdict, why = COMPANIONS[name]
+            rows.append((VERDICT_ORDER.index(verdict), name, "  %-17s %s — %s %s in %s: %s"
+                         % (verdict, name, runtime, state, where, why)))
+    ui, sdk = project_signals(root)
+    if ui and not any(r[1] == "frontend-design" for r in rows):
+        rows.append((len(VERDICT_ORDER), "frontend-design", "  %-17s frontend-design — UI files found: "
+                     "load it on UI steps; the project's design system outranks it" % "recommend"))
+    if sdk:
+        rows.append((len(VERDICT_ORDER), "agent-sdk-dev", "  %-17s agent-sdk-dev — the Agent SDK is a dependency: "
+                     "use its checklist" % "recommend"))
+    return ["companions: printed, never written — docs/companions.md"] + [r[2] for r in sorted(rows)] + lines
 
 
 def write(path, text):
@@ -492,6 +623,14 @@ def fts5():
         return False
 
 
+def storage_mode(root):
+    """rr_store.mode(root), or None when rr_store is not installed beside state.py (skills are installed independently)."""
+    try:
+        return sibling(AI_TASK, "rr_store").mode(root)
+    except ImportError:
+        return None
+
+
 def memory_option(root, git):
     """Packages-mode project memory: set once memory.json exists, its mode being `current`. `author` is what
     `memory enable` writes without --author (the local config, else $USER): memory_config's own answer, never git's."""
@@ -499,6 +638,9 @@ def memory_option(root, git):
         return {"key": "memory", "state": "unavailable", "why": why}
     if not git:
         return unavailable("not a git work tree")
+    found = storage_mode(root)
+    if found and found["store"] == "db":
+        return unavailable("storage mode %s: the compact record lives in the database and close writes it" % found["mode"])
     try:
         memory_config = sibling(AI_TASK, "memory_config")
         memory_io = sibling(AI_TASK, "memory_io")
@@ -552,6 +694,73 @@ def verify_option(root):
     return {"key": "verify", "state": "unset", "proposal": found[0] if found else None, "also": found[1:]}
 
 
+def tree_files(path):
+    """(files, bytes) under `path`; (0, 0) when it is not there."""
+    count = size = 0
+    for base, _dirs, names in os.walk(path):
+        for name in names:
+            try:
+                size += os.path.getsize(os.path.join(base, name))
+                count += 1
+            except OSError:
+                pass
+    return count, size
+
+
+def storage_move(root):
+    """What a switch would carry, counted from the files in place: {tasks, logs, bytes} of .ai/reports/ and
+    .ai/state/logs/ (zero in a database mode, whose record is not files)."""
+    try:
+        tasks = sum(1 for name in os.listdir(os.path.join(root, ".ai", "reports"))
+                    if os.path.isdir(os.path.join(root, ".ai", "reports", name)))
+    except OSError:
+        tasks = 0
+    logs, log_bytes = tree_files(os.path.join(root, ".ai", "state", "logs"))
+    _files, report_bytes = tree_files(os.path.join(root, ".ai", "reports"))
+    return {"tasks": tasks, "logs": logs, "bytes": log_bytes + report_bytes}
+
+
+def sqlite_in_hooks():
+    """True when `python3 -I -S -c 'import sqlite3'` works: the hooks run that way, and the database modes need it."""
+    try:
+        return subprocess.run([sys.executable, "-I", "-S", "-c", "import sqlite3"], capture_output=True, check=False,
+                              timeout=30).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def wal_usable(root):
+    """False on a file system SQLite's WAL journal is unsafe on (network mounts, a Windows drive): the list and the
+    test of rr_state/storage_cmd.py wal_problem, read from /proc/mounts."""
+    real, best, kind = os.path.realpath(root), "", None
+    try:
+        with open("/proc/mounts", encoding="utf-8", errors="replace") as fh:
+            for line in fh.read().splitlines():
+                parts = line.split()
+                mount = parts[1].replace("\\040", " ") if len(parts) >= 3 else None
+                if mount and (real == mount or real.startswith(mount.rstrip("/") + "/")) and len(mount) >= len(best):
+                    best, kind = mount, parts[2]
+    except OSError:
+        pass
+    return not (kind in ("nfs", "nfs4", "cifs", "smb3", "smbfs", "9p", "drvfs", "vboxsf")
+                or re.match(r"^/mnt/[a-z](/|$)", real))
+
+
+def storage_option(root):
+    """Where the project's task record is kept (docs/sdlc/specs/storage-modes.md, Setup option): `state` is `set` once
+    .ai/policies/storage.json names a mode, `current` that mode (`default` before: today's behaviour). Never in
+    `ask`: it has its own rounds (`options --open --storage`, then `--share`), because a setup dialog holds four
+    decisions. `remote_configured` says where a DSN would come from, never what it is: the file is only stat'ed."""
+    found = storage_mode(root)
+    if found is None:
+        return {"key": "storage", "state": "unavailable", "why": "rr_store is not installed beside state.py"}
+    remote = bool(os.environ.get("RISKRAILS_DB_URL", "").strip()) or \
+        os.path.isfile(os.path.join(root, ".ai", "local", "storage.json"))
+    return {"key": "storage", "state": "set" if found["explicit"] else "unset", "current": found["mode"],
+            "explicit": found["explicit"], "move": storage_move(root), "sqlite_hooks": sqlite_in_hooks(),
+            "wal": wal_usable(root), "remote_configured": remote}
+
+
 def option_facts(root, show_all=False, skip=()):
     """What each of the four setup options is now, read-only (spec interactive-setup-options R9, R16). `ask` lists
     the unset ones in the order memory, runtime, survey, verify; `show_all` lists every one not unavailable; `skip`
@@ -560,10 +769,10 @@ def option_facts(root, show_all=False, skip=()):
     git = in_git_tree(root)
     options = [memory_option(root, git), runtime_option(root),
                {"key": "survey", "state": "set" if surveyed(root) else "unset"}, verify_option(root)]
-    return {"schema": 1, "root": root, "git": git, "dialog": dialog_on(root),
-            "ask": [o["key"] for o in options if o["key"] not in skip
-                    and (o["state"] == "unset" or (show_all and o["state"] == "set"))],
-            "options": options}
+    ask = [o["key"] for o in options if o["key"] not in skip
+           and (o["state"] == "unset" or (show_all and o["state"] == "set"))]
+    return {"schema": 1, "root": root, "git": git, "dialog": dialog_on(root), "ask": ask,
+            "options": options + [storage_option(root)]}
 
 
 # ------------------------------------------------------------ options --open
@@ -659,6 +868,53 @@ def verify_decision(option):
     return decision("verify", "%s %s" % (intro, proposed), options)
 
 
+MODE_NAMES = {"default": "Files, local (today's default)", "files-local": "Files, local",
+              "files-shared-light": "Knowledge through git (1.2)", "files-shared-full": "Everything through git (1.3)",
+              "db-local": "Database, local", "db-shared": "Everything through a shared PostgreSQL (3)"}
+# What each mode does, in the words the dialog's description shows; read by the human who picks and by the model.
+MODE_WHY = {
+    "files-local": "files; the record, the task reports and the questions stay local, git-ignored",
+    "db-local": "one local SQLite file under .ai/local/, git-ignored; the originals move into .ai/local/backup/",
+    "files-shared-light": "files; closed tasks' knowledge and the topic questions go through git",
+    "files-shared-full": "files; the whole record, .ai/memory/ and .ai/reports/, goes through git",
+    "db-shared": "a shared PostgreSQL: set RISKRAILS_DB_URL or .ai/local/storage.json in your own shell first, "
+                 "this dialog never asks for it",
+}
+
+
+def storage_command(root, target):
+    return command_option(state_label(root, "storage", "migrate", "--to", target, "--apply"), MODE_WHY[target])
+
+
+def storage_decision(option, root, name):
+    """Round S, asked before the options call: it keeps the current mode, or switches to a local one, or goes on to
+    round S2 (`share`). Each switch is `storage migrate --to <mode> --apply`, which backs up the originals and never
+    deletes one. The current mode's own entry is left out. Unset (the default) and files-local read alike."""
+    current = option["current"]
+    keep = "Files, local — today's default (keep)" if current == "default" else \
+        "Files, local — current (keep)" if current == "files-local" else "Keep — %s" % MODE_NAMES[current]
+    options = [choice_option(keep, "keep")]
+    options += [storage_command(root, target) for target in ("files-local", "db-local") if target != current
+                and not (target == "files-local" and current == "default")]
+    options.append(choice_option("Shared with the team ▸", "share"))
+    question = ("Where should %s keep its task record, and what of it does git see? Now: %s. Switch where the record is kept: "
+                "a switch moves the originals into .ai/local/backup/ and deletes nothing. Keep it, or switch?"
+                % (name, MODE_NAMES[current]))
+    return decision("storage", question, options)
+
+
+def share_decision(option, root, name):
+    """Round S2, opened only after `SETUP_PICK storage=share`: every sharing mode sits behind this second, deliberate pick."""
+    current = option["current"]
+    options = [storage_command(root, target) for target in ("files-shared-light", "files-shared-full", "db-shared")
+               if target != current]
+    options.append(choice_option("Back — keep %s" % MODE_NAMES[current], "keep"))
+    question = ("Share %s's task record with the team? This is a deliberate switch: the picked mode puts what it names "
+                "where git, or a shared PostgreSQL, carries it to everyone with access. Now: %s."
+                % (name, MODE_NAMES[current]))
+    return {"key": "share", "header": "Share", "question": question, "options": options}
+
+
 def decision_for(option, root, name):
     if option["key"] == "memory":
         return memory_decision(option, root, name)
@@ -732,6 +988,10 @@ def fallback_lines(root, why, decisions):
     if memory:
         enable = next(o["label"] for o in memory["options"] if o["kind"] == "command")
         lines.append("memory is the human's, in their own terminal: %s [--index sqlite]" % enable)
+    for item in decisions:
+        if item["key"] in ("storage", "share"):       # no dialog: the human runs the switch they chose, nothing runs from here
+            lines += ["storage is switched from the human's own terminal when there is no dialog: %s" % o["label"]
+                      for o in item["options"] if o["kind"] == "command"]
     return lines
 
 
@@ -757,7 +1017,7 @@ def cmd_survey(root):
         print("verify_command: none found in Makefile, composer.json, package.json or bin/ — ask the human")
     for command, source in candidates[1:]:
         print("  also     `%s` (from %s)" % (command, source))
-    print(superpowers_line(root))
+    print("\n".join(companion_lines(root)))
     return 0
 
 
@@ -794,16 +1054,23 @@ def cmd_options(root, show_all, skip):
     return 0
 
 
-def cmd_options_open(root, show_all, skip):
+def cmd_options_open(root, show_all, skip, round_=None):
     """R10, R17: nothing to ask → OPTIONS_NONE; the dialog on → the questions opened through state.py; else the
-    questions as prose. Memory is only ever in `ask` inside a git work tree (R16)."""
+    questions as prose. Memory is only ever in `ask` inside a git work tree (R16). `round_` is "storage" (round S) or
+    "share" (round S2): that one decision alone, whatever `ask` holds; OPTIONS_NONE where storage is unavailable."""
     facts = option_facts(root, show_all, skip)
-    if not facts["ask"]:
-        print("OPTIONS_NONE")
-        return 0
     name = os.path.basename(root) or root
     by_key = {o["key"]: o for o in facts["options"]}
-    decisions = [decision_for(by_key[key], root, name) for key in facts["ask"]]
+    if round_:
+        if by_key["storage"]["state"] == "unavailable":
+            print("OPTIONS_NONE")
+            return 0
+        decisions = [(storage_decision if round_ == "storage" else share_decision)(by_key["storage"], root, name)]
+    elif not facts["ask"]:
+        print("OPTIONS_NONE")
+        return 0
+    else:
+        decisions = [decision_for(by_key[key], root, name) for key in facts["ask"]]
     if facts["dialog"]:
         code, why = open_dialog(root, decisions)
         if code is not None:
@@ -828,7 +1095,12 @@ def main(argv=None):
             output = p.add_mutually_exclusive_group(required=True)
             output.add_argument("--json", action="store_true")
             output.add_argument("--open", action="store_true")
+            rounds = p.add_mutually_exclusive_group()
+            rounds.add_argument("--storage", action="store_true", help="with --open: round S alone")
+            rounds.add_argument("--share", action="store_true", help="with --open: round S2 alone")
     args = parser.parse_args(argv)
+    if args.cmd == "options" and (args.storage or args.share) and not args.open:
+        parser.error("--storage and --share go with --open")
     root = os.path.abspath(args.root)
     if not os.path.isdir(root):
         die("%s is not a directory" % root)
@@ -837,8 +1109,9 @@ def main(argv=None):
     if args.cmd == "check":
         return cmd_check(root)
     if args.cmd == "options":
-        run = cmd_options if args.json else cmd_options_open
-        return run(root, args.all, args.skip)
+        if args.json:
+            return cmd_options(root, args.all, args.skip)
+        return cmd_options_open(root, args.all, args.skip, "storage" if args.storage else "share" if args.share else None)
     return cmd_verify(root, args.command)
 
 

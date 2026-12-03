@@ -133,5 +133,50 @@ class TestPackagesMode(unittest.TestCase):
                          .returncode, 2)
 
 
+class TestDbMode(unittest.TestCase):
+    """db-local (storage-modes WP6): risks are entries in the database; known-risks.md and .ai/memory/ stay unwritten."""
+
+    def setUp(self):
+        self.p = mh.Project()
+        self.addCleanup(self.p.close)
+        self.p.write(".ai/policies/storage.json", '{"schema": 1, "mode": "db-local", "project_id": "p-test"}\n')
+
+    def test_add_list_close_and_status_read_the_database(self):
+        out = self.p.ok(*ADD).stdout
+        rkey = out.split()[1]
+        self.assertFalse(self.p.exists(".ai/project/known-risks.md"))
+        self.assertFalse(self.p.exists(".ai/memory"))
+        self.assertTrue(self.p.exists(".ai/local/riskrails.sqlite3"))
+        self.assertIn(rkey, self.p.ok("memory", "risks").stdout)
+        self.assertIn("src/widget.py:1", self.p.ok("memory", "risks", "--md").stdout)
+        self.assertIn("[risk open", self.p.ok("recall", "--files", "src/widget.py").stdout)
+        status = self.p.ok("memory", "status").stdout
+        self.assertIn("mode: db-local (compact record in .ai/local/riskrails.sqlite3; files and packages are "
+                      "unavailable)", status)
+        self.assertIn("entries: 1 · seals: 0 · conflicts: 0 · open risks: 1", status)
+        self.assertIn("closed, not exported: none", status)
+        self.p.ok("memory", "risk", "close", rkey, "--status", "accepted", "--why", "callers depend on it")
+        self.assertNotIn(rkey, self.p.ok("memory", "risks").stdout)
+        self.assertIn("accepted", self.p.ok("memory", "risks", "--status", "all").stdout)
+        self.assertIn("open risks: 0", self.p.ok("memory", "status").stdout)
+        self.assertFalse(self.p.exists(".ai/project/known-risks.md"))
+        self.assertFalse(self.p.exists(".ai/memory"))
+
+    def test_a_task_in_flight_records_through_the_database_journal_without_naming_known_risks(self):
+        task = self.p.start("narrow", files="src/widget.py")
+        out = self.p.ok(*ADD).stdout                                          # no SCOPE_CHANGE_REQUIRED: no file is written
+        self.assertIn("recorded in %s's journal" % task, out)
+        self.assertIn("Widget cache key ignores locale", self.p.ok("memory", "risks").stdout)
+        self.assertFalse(self.p.exists(".ai/reports"))
+        self.assertFalse(self.p.exists(".ai/project/known-risks.md"))
+
+    def test_the_files_actions_refuse_in_a_database_mode(self):
+        for action in ("export", "verify", "rebuild"):
+            done = self.p.run("memory", action)
+            self.assertEqual(done.returncode, 2, action)
+            self.assertIn("in a database mode", done.stderr)
+        self.assertFalse(self.p.exists(".ai/memory"))
+
+
 if __name__ == "__main__":
     unittest.main()

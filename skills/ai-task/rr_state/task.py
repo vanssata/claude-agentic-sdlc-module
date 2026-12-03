@@ -1,7 +1,7 @@
 """task: the task record — its schema, defaults, load and save, the task id, the steps and their order, and the old-surface routing.
 
 core: TASK_COMMANDS, apply_defaults, TASK_ID_RE, open_gate, SCHEMA, is_v7, apply_defaults_v7, task_files, _overlap, order_shared_files, ready_steps, old_surface_refusal
-shell: load, claim_runtime, save, sealed_task_ids, next_task_id, valid_task_id, load_v7, parse_steps, check_steps, abandon_old, route_surface, in_flight
+shell: load, claim_runtime, save, sealed_task_ids, next_task_id, valid_task_id, load_v7, parse_steps, check_steps, amend_step, abandon_old, route_surface, in_flight
 """
 # pylint: disable=protected-access  # parse_steps calls fs._split_files, which partition.json assigns to fs
 import contextlib
@@ -63,13 +63,12 @@ def apply_defaults(state):
 
 def load(root, required=True, claim=None, rt=rr_runtime.Runtime()):
     path = fs.state_path(root)
-    if not os.path.exists(path):
+    if not fs.state_exists(root):
         if required:
             fs.die("no task in flight (%s does not exist). Start one with state.py start." % path)
         return None
     try:
-        with open(path, encoding="utf-8") as fh:
-            data = json.load(fh)
+        data = json.loads(fs.read_state(root))
     except (OSError, ValueError, RecursionError) as exc:
         # Loud on purpose: a corrupt state file must never be silently replaced,
         # because ai-scope-guard's boundaries are derived from it.
@@ -112,12 +111,7 @@ def save(root, state):
     state["updated_at"] = fs.now()
     path = fs.state_path(root)
     try:
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        tmp = "%s.%d.tmp" % (path, os.getpid())
-        with open(tmp, "w", encoding="utf-8") as fh:
-            json.dump(state, fh, indent=2, ensure_ascii=False)
-            fh.write("\n")
-        os.replace(tmp, path)
+        fs.write_state(root, state)
     except OSError as exc:
         fs.die("cannot write %s (%s) — the state is the contract, so nothing was recorded" % (path, exc))
 
@@ -151,7 +145,8 @@ def next_task_id(root, goal="", slug=None, at=None):
     for n in range(1, 10):
         task_id = memory_format.new_task_id(stamp, memory_format.with_suffix(base, n))
         if not (os.path.exists(os.path.join(root, ".ai", "reports", task_id))
-                or os.path.exists(os.path.join(root, ".ai", "state", "logs", task_id)) or task_id in sealed):
+                or os.path.exists(os.path.join(root, ".ai", "state", "logs", task_id)) or task_id in sealed
+                or fs.task_in_db(root, task_id)):
             return task_id
     fs.die("%s and -2 … -9 are all taken this minute: start again with another --slug \"<3-24 characters>\""
         % memory_format.new_task_id(stamp, base), 2)
@@ -340,6 +335,39 @@ def check_steps(steps, implied=()):
         visit(step["id"], [])
 
 
+def amend_step(steps, step_id, files, tests, after, batch):
+    """R11: one step not yet done gains files, tests and `after` edges; nothing is removed.
+    Validates everything first, and the caller saves only when this returns.
+    Returns (gained, implied): what was new on the step, and the implied edges as
+    (later, earlier, what they share) — in a batch task, for pairs that include
+    this step where both are not done, the plan order deciding the direction."""
+    step = next((s for s in steps if s["id"] == step_id), None)
+    if step is None:
+        fs.die("no step %s (have: %s)" % (step_id, ", ".join(s["id"] for s in steps)))
+    if step.get("status") == "done":
+        fs.die("step %s is done: a done step is not amended. Amend a step not yet done, or widen the task "
+               "with 'state.py start --amend --files \"+a\" --why \"…\"'" % step_id)
+    wanted = {"files": files, "tests": tests, "after": after}
+    for entries in wanted.values():
+        for entry in entries:
+            if entry.startswith("-"):
+                fs.die("start --amend only adds: \"%s\" would remove — nothing on a step is ever removed" % entry)
+    gained = {key: [e for e in dict.fromkeys(e.lstrip("+").strip() for e in entries)
+                    if e and e not in step[key]] for key, entries in wanted.items()}
+    implied = []
+    if any(gained.values()):
+        step["files"] += gained["files"]
+        step["tests"] += gained["tests"]
+        step["after"] += gained["after"]
+        if batch:
+            at = steps.index(step)
+            for n, other in enumerate(steps):
+                if other is not step and other.get("status") != "done":
+                    implied += order_shared_files([other, step] if n < at else [step, other])
+    check_steps(steps, implied)
+    return gained, implied
+
+
 def ready_steps(state):
     """The steps not yet done whose `after` are all done, in plan order: the next
     wave of /rr-build-all, and the step step-done starts next."""
@@ -354,6 +382,25 @@ def old_surface_refusal(state):
             % (state.get("task_id"), state.get("schema") or "<7"))
 
 
+def archive_state(root, state):
+    """The one write of the closed task's record, .ai/state/logs/<task>/state.json,
+    stamped and atomic; returns its path. In the database it is the task's row, and the path is the
+    name `storage export --what state` gives it."""
+    target = os.path.join(fs.logs_dir(root, state["task_id"]), "state.json")
+    state["updated_at"] = fs.now()
+    if fs.db_for(root) is not None:
+        fs.dbx(root, "task_archive", state["task_id"], json.dumps(state, indent=2, ensure_ascii=False) + "\n",
+               state.get("created"), state.get("closed_at"), state.get("result"))
+        return target
+    fs.ensure_logs(root, state["task_id"])
+    tmp = "%s.%d.tmp" % (target, os.getpid())
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(state, fh, indent=2, ensure_ascii=False)
+        fh.write("\n")
+    os.replace(tmp, target)
+    return target
+
+
 def abandon_old(_args, root, rt=rr_runtime.Runtime()):
     """close --abandon for a task the old surface started: the record moves to
     .ai/state/logs/<task>/state.json as it is, and nothing else is measured."""
@@ -361,16 +408,8 @@ def abandon_old(_args, root, rt=rr_runtime.Runtime()):
     state["result"] = "abandoned"
     state["closed_at"] = fs.now()
     journal.emit(root, state, "task_closed", "abandoned", {"abandoned": True, "surface": "old"}, rt=rt)
-    fs.ensure_logs(root, state["task_id"])
-    target = os.path.join(fs.logs_dir(root, state["task_id"]), "state.json")
-    state["updated_at"] = fs.now()
-    tmp = "%s.%d.tmp" % (target, os.getpid())
-    with open(tmp, "w", encoding="utf-8") as fh:
-        json.dump(state, fh, indent=2, ensure_ascii=False)
-        fh.write("\n")
-    os.replace(tmp, target)
-    with contextlib.suppress(OSError):
-        os.remove(fs.handoff_path(root))
+    target = archive_state(root, state)
+    fs.remove_handoff(root)
     fs.remove_state(root)
     print("%s abandoned (old surface)" % state["task_id"])
     print("state: %s" % os.path.relpath(target, root))

@@ -1,6 +1,6 @@
 """start: the `weight` and `start` commands -- the six axes and a mode from weight.json, and the task started under them with the scope guard armed.
 
-shell: cmd_weight, parse_declares, cmd_start, start_amend
+shell: cmd_weight, parse_declares, cmd_start, start_amend, amend_one_step, gained_items
 core: WORKFLOWS, arm_scope
 """
 # pylint: disable=protected-access  # cmd_weight, cmd_start and start_amend call fs._split_files, which partition.json assigns to fs
@@ -13,6 +13,7 @@ import shlex
 import sys
 
 from rr_state import fs, journal, task, dialog, labels, report, profile, handoff
+from rr_state import ledger as rr_ledger
 from rr_state import policy as rr_policy
 from rr_state import runtime as rr_runtime
 
@@ -103,6 +104,8 @@ def parse_declares(items):
 
 def cmd_start(args, root, rt=rr_runtime.Runtime()):
     """The task, its weight and its mode in one call; the scope guard is armed."""
+    if (args.step or args.after) and not args.amend:
+        fs.die("--step and --after belong to 'start --amend --step <id>': they widen one step of the task in flight")
     if args.amend:
         start_amend(args, root, rt=rt)
         return
@@ -193,9 +196,9 @@ def cmd_start(args, root, rt=rr_runtime.Runtime()):
     }
     if result.documents_only is not None:
         state["weight"]["documents_only"] = result.documents_only
-    if os.path.exists(fs.ledger_path(root)):
+    if rr_ledger.ledger_exists(root):
         # The ledger is per project: a task mirrors only the lines after its start.
-        state["dialog"] = {"ledger_pos": os.path.getsize(fs.ledger_path(root))}
+        state["dialog"] = {"ledger_pos": rr_ledger.ledger_size(root)}
     task.apply_defaults_v7(state)
     if steps:
         # The first step whose dependencies are done — steps[0] in a plan without `after`.
@@ -241,6 +244,11 @@ def cmd_start(args, root, rt=rr_runtime.Runtime()):
 
 def start_amend(args, root, rt=rr_runtime.Runtime()):
     """R25: the task's files grow in place, journaled, never back to a plan."""
+    if args.after and not args.step:
+        fs.die("--after needs --step <id>: an after edge belongs to one step")
+    if args.step:
+        amend_one_step(args, root, rt=rt)
+        return
     state = task.load_v7(root, rt=rt)
     added = [f.lstrip("+").strip() for f in fs._split_files(args.files)]
     added = [f for f in added if f]
@@ -258,3 +266,53 @@ def start_amend(args, root, rt=rr_runtime.Runtime()):
     task.save(root, state)
     report.write_task_md(root, state)
     print("scope amended: +%s (%d files in scope)" % (", ".join(new), len(task.task_files(state))))
+
+
+def amend_one_step(args, root, rt=rr_runtime.Runtime()):
+    """R11: one step not yet done gains files, tests and `after` edges; the task's scope follows.
+    Every refusal comes before task.save, so a refused amend writes nothing."""
+    state = task.load_v7(root, rt=rt)
+    if not state["steps"]:
+        fs.die("task %s has no steps: widen it with 'state.py start --amend --files \"+a\" --why \"…\"'"
+               % state.get("task_id"))
+    files, tests, after = (fs._split_files(v) for v in (args.files, args.tests, args.after))
+    if not (files or tests or after) or not (args.why or "").strip():
+        fs.die("--amend --step %s needs --files, --tests or --after (\"+a,+b\"), and --why "
+               "\"<why the step needs them>\"" % args.step)
+    before = task.task_files(state)
+    gained, implied = task.amend_step(state["steps"], args.step, files, tests, after, rr_policy.batch_on(state))
+    if not any(gained.values()):
+        items = gained_items(dict(files=files, tests=tests, after=after), plain=True)
+        print("step %s unchanged: %s already there" % (args.step, ", ".join(items)))
+        return
+    added = [p for p in task.task_files(state) if p not in before]
+    text = " · ".join(gained_items(gained))
+    why = fs.one_line(args.why, 200)
+    state["amendments"].append({"ts": fs.now(), "added": added, "why": args.why, "step": args.step,
+                                "files": gained["files"], "tests": gained["tests"], "after": gained["after"],
+                                "implied": [list(edge) for edge in implied]})
+    arm_scope(state)
+    journal.emit(root, state, "scope_change", "%s: %s — %s" % (args.step, text, why),
+         {k: v for k, v in state["amendments"][-1].items() if k != "ts"}, rt=rt)
+    task.save(root, state)
+    report.write_task_md(root, state)
+    print("step %s amended: %s (%d files in scope)" % (args.step, text, len(task.task_files(state))))
+    for later, earlier, shared in implied:
+        print("ordered: %s after %s (shares %s)" % (later, earlier, shared))
+    waits = [(args.step, dep) for dep in gained["after"]] + [(l, e) for l, e, _ in implied]
+    for later, dep in waits:
+        waiting = next(s for s in state["steps"] if s["id"] == later)
+        if waiting["status"] == "in_progress" and any(
+                s["id"] == dep and s["status"] != "done" for s in state["steps"]):
+            print("note: %s is in progress and now waits for %s, which is not done: 'steps --ready' leaves it "
+                  "out until %s is done" % (later, dep, dep))
+
+
+def gained_items(gained, plain=False):
+    """The words of a step amend: '+files a, b', '+tests t', '+after s9' — or, plain, 'a', 'after s9'."""
+    out = []
+    for key in ("files", "tests", "after"):
+        if gained.get(key):
+            names = ", ".join(e.lstrip("+") for e in gained[key])
+            out.append(("after %s" % names if key == "after" else names) if plain else "+%s %s" % (key, names))
+    return out

@@ -24,7 +24,7 @@ OTHER_RE = re.compile(r"^X\. Other")
 ANSWER_RE = re.compile(r"^\[Answer\]:\s*(.*)$")
 META_RE = re.compile(r"^asked: (\S+) · stage: (\S+)(?: · by: (.+))?$")
 CONTEXT_RE = re.compile(r"^context: (.+)$")
-TRAILER_RE = re.compile(r"\s+—\s+by ([^—]+?) via (picker|prose|file|terminal|unattended|dialog) at "
+TRAILER_RE = re.compile(r"\s+—\s+by ([^—]+?) via (picker|prose|file|terminal|unattended|dialog|self) at "
                         r"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)\s*$")
 CHOICE_TEXT_RE = re.compile(r"^([A-W])\s*[—:-]\s*(.+)$")
 OTHER_TEXT_RE = re.compile(r"^X\s*:\s*(.+)$")
@@ -60,6 +60,33 @@ class FsReader:
             return sorted(os.listdir(os.path.join(self.root, rel)))
         except OSError:
             return []
+
+
+class DbReader:
+    """The project's database (db modes): read() answers the paths FsReader would, from the journal, docs,
+    tasks and logs tables: .ai/reports/<id>/events.jsonl and <doc>, .ai/state/logs/<id>/state.json and <log>."""
+
+    def __init__(self, con):
+        self.con = con
+
+    def read(self, rel):
+        import rr_store  # pylint: disable=import-outside-toplevel
+        parts = rel.split("/")
+        if len(parts) == 4 and parts[:2] == [".ai", "reports"]:
+            if parts[3] == "events.jsonl":
+                lines = rr_store.journal_lines(self.con, parts[2])
+                return b"".join(lines) if lines else None
+            return rr_store.doc_get(self.con, parts[2], parts[3])
+        if len(parts) == 5 and parts[:3] == [".ai", "state", "logs"]:
+            if parts[4] == "state.json":
+                row = self.con.execute("SELECT archived_state FROM tasks WHERE task_id = ?", (parts[3],)).fetchone()
+                return bytes(row[0]) if row and row[0] is not None else None
+            return rr_store.log_get(self.con, parts[3], parts[4])
+        return None
+
+    def listdir(self, rel):
+        del rel
+        return []
 
 
 def report_rel(task_id, name):

@@ -13,6 +13,7 @@ import json
 import os
 import re
 import shutil
+import statistics
 import subprocess
 import sys
 import tempfile
@@ -32,6 +33,7 @@ import state  # noqa: E402,F401  pylint: disable=wrong-import-position,unused-im
 from rr_state import dialog as rr_dialog, dialog_cmd as rr_dialog_cmd, labels as rr_labels  # noqa: E402  pylint: disable=wrong-import-position
 from test_ai_task_state import CLEAN, DIALOG_SESSION, STATE, DialogProject  # noqa: E402  pylint: disable=wrong-import-position
 from guard_harness import decision as decision_of, hook_output  # noqa: E402  pylint: disable=wrong-import-position
+import timing  # noqa: E402  pylint: disable=wrong-import-position
 
 PUSH = "git push origin feat/x"
 SPIKE = os.path.join(ROOT, "tests", "fixtures", "dialog")
@@ -869,16 +871,21 @@ class TestGateFastPath(HookCase):
 
     def test_gate_fast_path(self):
         """timed: the floor of the whole ai-guard.py process on a Grep payload, no decision.json.
-        Bare-interpreter and gate runs are interleaved and the minimum of each is compared:
-        load only adds time, a real slowdown raises every run including the minimum."""
-        budget = 0.015 * timed_factor()
-        bare, gate = [], []
+        Bare-interpreter, reference and gate runs are interleaved and the minimum of bare and
+        gate is compared: load only adds time, a real slowdown raises every run including the
+        minimum. The guard's own imports slow down under load too, so the 15 ms budget scales
+        by the reference's slowdown (tests/timing.py, capped at 4)."""
+        bare, ref, gate = [], [], []
         for _ in range(7):
             bare.append(timed(["python3", "-I", "-S", "-c", "pass"], ""))
+            ref.append(timing.reference_ms())
             gate.append(timed(["python3", "-I", "-S", os.path.join(ROOT, "hooks", "ai-guard.py")],
                               json.dumps(self.grep()), self.s.root))
+        budget = timing.budget_ms(15, ref) / 1000
         floor = min(gate) - min(bare)
-        self.assertLessEqual(floor, budget, "%.1f ms over the interpreter's start" % (floor * 1000))
+        self.assertLessEqual(floor, budget, "%.1f ms over the interpreter's start, budget %.1f ms "
+                             "(reference median %.1f ms, slowdown %.2f)"
+                             % (floor * 1000, budget * 1000, statistics.median(ref), timing.slowdown(ref)))
 
 
 class TestDecisionGate(HookCase):  # pylint: disable=too-many-public-methods  # one test per case keeps failures named
@@ -1218,6 +1225,77 @@ class TestSetupOpener(unittest.TestCase):
         self.assertEqual(run_gate(hooked, payload), (0, ""))
         return questions
 
+    def storage_spec(self, key, *commands):
+        """Round S or S2 (docs/sdlc/specs/storage-modes.md Design 6): `commands` are the modes, each as
+        `storage migrate --to <mode> --apply`, beside the choice that keeps the mode."""
+        label = {"storage": "Files, local — today's default (keep)", "share": "Back — keep Files, local"}[key]
+        value = "keep"
+        options = [self.choice(label, value)] + [
+            {"kind": "command", "label": rr_labels.state_label(self.p.root, list(c))} for c in commands]
+        if key == "storage":
+            options.append(self.choice("Shared with the team ▸", "share"))
+        return {"schema": 1, "decisions": [{"key": key, "header": key.capitalize(),
+                                           "question": "Where should p keep its task record? (%s)" % key, "options": options}]}
+
+    def test_setup_storage_commands_are_exactly_storage_migrate(self):
+        """Round S and S2 open `storage migrate --to <MODE> --apply` for the storage and share keys, and nothing
+        near it; the memory key still takes only `memory enable`, and a storage command is no memory command."""
+        migrate = lambda mode: ("storage", "migrate", "--to", mode, "--apply")
+        for key in ("storage", "share"):
+            with self.subTest(key=key, accepted=True):
+                own = ("db-local", "files-local") if key == "storage" else ("files-shared-light", "db-shared")
+                done = self.open(self.storage_spec(key, *[migrate(mode) for mode in own]))
+                self.assertEqual(done.returncode, 0, done.stderr)
+                [opened] = self.p.decisions()
+                self.assertEqual(opened["setup_key"], key)
+                self.p.ok("decision", "fallback", "--id", opened["id"], "--why", "test")
+        near = {"dry run": ("storage", "migrate", "--to", "db-local"), "no mode": ("storage", "migrate", "--apply"),
+                "unknown mode": ("storage", "migrate", "--to", "db-nowhere", "--apply"),
+                "an extra argument": ("storage", "migrate", "--to", "db-local", "--apply", "--force"),
+                "--resume": ("storage", "migrate", "--resume"), "--abort": ("storage", "migrate", "--abort"),
+                "set": ("storage", "set", "--to", "db-local"), "show": ("storage", "show"),
+                "an option first": ("storage", "migrate", "--apply", "--to", "db-local"),
+                "memory enable": ("memory", "enable")}
+        for name, words in near.items():
+            with self.subTest(refused=name):
+                self.refused(self.storage_spec("storage", words), 6, "CONSENT_LABEL_INVALID")
+        for key, wrong in (("storage", ("files-shared-light", "files-shared-full", "db-shared")),
+                           ("share", ("files-local", "db-local"))):
+            for mode in wrong:
+                with self.subTest(refused="%s under the %s key" % (mode, key)):
+                    self.refused(self.storage_spec(key, migrate(mode)), 6, "CONSENT_LABEL_INVALID")
+        with self.subTest(refused="a storage command under the memory key"):
+            spec = self.storage_spec("share", migrate("db-local"))
+            self.refused(dict(spec, decisions=[dict(spec["decisions"][0], key="memory")]), 6, "CONSENT_LABEL_INVALID")
+        with self.subTest(refused="a memory command under the storage key"):
+            self.refused(self.storage_spec("storage", ("memory", "enable")), 6, "CONSENT_LABEL_INVALID")
+        with self.subTest(refused="another project's root"):
+            other = {"kind": "command", "label": rr_labels.state_label(self.p.root + "-other", list(migrate("db-local")))}
+            spec = self.storage_spec("storage", migrate("db-local"))
+            spec["decisions"][0]["options"][1] = other
+            self.refused(spec, 6, "CONSENT_LABEL_INVALID")
+
+    def test_storage_round_share_pick_then_round_s2_command_pick(self):
+        """Rounds S and S2 through the recorder: the pick that opens S2 settles as `SETUP_PICK storage=share`, and a
+        storage command picked in S2 is a live pick to run verbatim, never settled as a choice."""
+        migrate = lambda mode: ("storage", "migrate", "--to", mode, "--apply")
+        done = self.open(self.storage_spec("storage", migrate("db-local")))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        [question] = [q["question"] for q in json.loads(done.stdout.splitlines()[1])["questions"]]
+        self.answered(self.p, done, {question: "Shared with the team ▸"})
+        settled = self.p.ok("decision", "settle", "--id", "D1")
+        self.assertEqual(settled.stdout, "D1 settled: Shared with the team ▸ (set)\nSETUP_PICK storage=share\n")
+        self.assertEqual(self.p.decisions(), [])
+        second = self.open(self.storage_spec("share", migrate("files-shared-light"), migrate("db-shared")))
+        self.assertEqual(second.returncode, 0, second.stderr)
+        [share_question] = [q["question"] for q in json.loads(second.stdout.splitlines()[1])["questions"]]
+        label = rr_labels.state_label(self.p.root, list(migrate("db-shared")))
+        self.answered(self.p, second, {share_question: label}, call="toolu_share")
+        run = self.p.run("decision", "settle", "--id", "D2")
+        self.assertEqual(run.returncode, 1, run.stdout)
+        self.assertIn("has a live pick: run it verbatim", run.stderr)
+        self.assertNotIn("SETUP_PICK", run.stdout + run.stderr)
+
     def test_setup_spec_opens_atomically(self):
         spec = self.spec()
         # a third decision that cannot open: the four open none
@@ -1285,9 +1363,9 @@ class TestSetupOpener(unittest.TestCase):
             with self.subTest(command=name):
                 self.refused(edited(self.spec(), ("decisions", 0, "options", 1), {"kind": "command", "label": label}),
                              6, "CONSENT_LABEL_INVALID")
-        # only the memory decision offers a command
+        # only the memory, storage and share decisions offer a command
         self.refused(edited(self.spec(), ("decisions", 1, "options", 1), self.command(self.p, "--author", "vanssa")),
-                     6, "only the memory decision offers a command")
+                     6, "only the memory, storage and share decisions offer a command")
         # a choice never reads as a command: the gate passes a Bash command equal to any pick, and a pick that is a
         # state.py label is run by dialog_pick
         command = self.spec()["decisions"][0]["options"][1]["label"]
@@ -1362,7 +1440,8 @@ class TestSetupOpener(unittest.TestCase):
         """What the skill applies is what the human read: a choice sets one of its key's words, and a verify choice
         that sets a command shows it, whole, inside backticks, in its own label."""
         words = {"memory": ("off", "keep"), "runtime": ("auto", "claude", "codex", "both"),
-                 "survey": ("light", "full", "keep"), "verify": ("", "other", "keep", "edit")}
+                 "survey": ("light", "full", "keep"), "verify": ("", "other", "keep", "edit"),
+                 "storage": ("keep", "share"), "share": ("keep",)}
         self.assertEqual(rr_dialog_cmd.SETUP_VALUES, words, "step C4 generates exactly this vocabulary")
         # another word, a different case, a blank or a word of another key is a bad spec (exit 2)
         index = {"memory": 0, "runtime": 1, "survey": 2}
@@ -1396,12 +1475,20 @@ class TestSetupOpener(unittest.TestCase):
         self.assertEqual([[o["value"] for o in d["options"]] for d in self.p.decisions()],
                          [["", "keep", "make test", "sh -c 'pytest -x'"]])
         self.p.ok("decision", "fallback", "--id", self.p.decisions()[0]["id"], "--why", "test")
-        every = {"schema": 1, "decisions": [
-            {"key": key, "header": key.title(), "question": "Which %s?" % key,
-             "options": [self.choice("%s: %s" % (key, word or "nothing"), word) for word in words[key]]} for key in words]}
-        self.assertEqual(self.open(every).returncode, 0)
-        self.assertEqual([[o["value"] for o in d["options"]] for d in self.p.decisions()],
-                         [list(words[key]) for key in words])
+        for keys in (list(words)[:4], list(words)[4:]):   # one dialog call holds four decisions: storage and share are rounds of their own
+            every = {"schema": 1, "decisions": [
+                {"key": key, "header": key.title(), "question": "Which %s?" % key,
+                 "options": [self.choice("%s: %s" % (key, word or "nothing"), word) for word in words[key]]}
+                for key in keys]}
+            for item in every["decisions"]:     # a decision needs two options: `share` has one word, so it repeats it
+                if len(item["options"]) < 2:
+                    item["options"].append(self.choice("Once more", item["options"][0]["value"]))
+            self.assertEqual(self.open(every).returncode, 0, keys)
+            opened = self.p.decisions()
+            self.assertEqual([[o["value"] for o in d["options"]][:len(words[d["setup_key"]])] for d in opened],   # the repeat is cut
+                             [list(words[key]) for key in keys])
+            for decided in opened:
+                self.p.ok("decision", "fallback", "--id", decided["id"], "--why", "test")
 
     def test_setup_spec_is_read_from_a_file(self):
         path = os.path.join(self.p.tmp.name, "spec.json")
@@ -1519,13 +1606,6 @@ def timed(command, stdin, cwd=None):
     started = time.perf_counter()
     subprocess.run(command, input=stdin, capture_output=True, text=True, check=False, cwd=cwd)
     return time.perf_counter() - started
-
-
-def timed_factor():
-    try:
-        return float(os.environ.get("AI_TIMED_FACTOR") or 1)
-    except ValueError:
-        return 1.0
 
 
 class TestPayloadFields(unittest.TestCase):

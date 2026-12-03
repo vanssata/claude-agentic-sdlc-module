@@ -10,7 +10,28 @@ import memory_io as mio
 import memory_packages as mpkg
 
 
+def status_lines_db(root):
+    """`memory status` in a db mode: the record is always compact and lives in the database, so the
+    files/packages choice is unavailable and nothing of packages mode is reported."""
+    import memory_store  # pylint: disable=import-outside-toplevel
+    import rr_store  # pylint: disable=import-outside-toplevel
+    history = memory_store.DbHistory(root)
+    counts = history.counts()
+    pending = history.pending()
+    files = memory_store.package_files(root)
+    return ["mode: %s (compact record in %s; files and packages are unavailable)" % (
+                rr_store.mode(root)["mode"], rr_store.DB_REL),
+            "entries: %d · seals: %d · conflicts: %d · open risks: %d" % (
+                counts["entries"], counts["seals"], counts["conflicts"], counts["risks_open"]),
+            "index: db%s" % (" · fts5: yes" if history.source()["fts5"] else " · fts5: no (search scans)"),
+            "closed, not exported: %s" % (", ".join(pending) if pending else "none"),
+            "files, not imported: %d%s" % (len(files), " — state.py storage migrate moves them" if files else "")]
+
+
 def status_lines(root):
+    import memory_store  # pylint: disable=import-outside-toplevel
+    if memory_store.db_store(root, read=True):
+        return status_lines_db(root)
     cfg = mcfg.load_config(root)
     packages = mpkg.load_packages(root)
     size = sum(os.path.getsize(os.path.join(mio.memory_dir(root), n)) for n in packages)
@@ -53,14 +74,14 @@ def unmigrated(root, packages):
 def show(root, task_id, fmt="md", rid=None):
     import memory_store  # pylint: disable=import-outside-toplevel
     cfg = mcfg.load_config(root)
-    history = memory_store.open_history(root, cfg)
+    history = memory_store.open_history(root, cfg, read=True)
     if rid:
         found = [e for e in history.all_entries() if e.get("rid") == rid]
         if not found:
             raise mio.MemoryError_("no entry %s" % rid, 1)
         return [mf.canonical(found[0]).decode("utf-8")]
-    if task_id == memory_store.current_task(root):
-        found = mc.compact_instances(mc.FsReader(root), task_id, "tracked", cfg.excerpt_max_bytes)
+    if task_id == history.in_flight():
+        found = mc.compact_instances(history.reader(), task_id, "tracked", cfg.excerpt_max_bytes)
         entries = [e for c in found for e in c.entries]
         lines = ["# %s — in flight — live state ('state.py status' is the authority)" % task_id, ""]
         return lines + mf.render_task_md(entries)[1:] if fmt == "md" else \
