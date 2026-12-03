@@ -16,7 +16,7 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="index.html"><span class="lamp" aria-hidden="true"></span>RiskRails <small>4.4.0</small></a>
+    <a class="brand" href="index.html"><span class="lamp" aria-hidden="true"></span>RiskRails <small>4.6.0</small></a>
     <button class="navbtn" aria-expanded="false" aria-controls="nav">Menu</button>
     <ul class="nav" id="nav">
       <li><a href="index.html">How it works</a></li>
@@ -57,6 +57,30 @@
         <tr><td>Risks</td><td><code>.ai/project/known-risks.md</code></td><td><code>risk</code> entries</td><td>derived only</td></tr>
       </table></div>
       <p class="fn">The index file is <code>.ai/local/memory/index.sqlite3</code>, inside the git-ignored <code>.ai/local/</code>. From 4.2, <code>.ai/memory/</code> and <code>.ai/reports/</code> are git-ignored by default; <code>state.py memory enable --share git</code>, in your own terminal, shares them and installs the pre-push check, which refuses a push whose commits carry any SQLite file under <code>.ai/</code>.</p>
+    </div>
+  </div>
+</section>
+
+<!-- modes -->
+<section class="sheet band" id="modes" style="padding-top:0">
+  <div class="wrap">
+    <div class="head rv">
+      <span class="eyebrow">Storage modes · from 4.5</span>
+      <h2 class="h2">Five modes. <em>Your</em> choice of what git sees.</h2>
+      <p class="lead">Without <code>.ai/policies/storage.json</code> a project works as described on this page. With it, the task state and the record stay in files or move into one SQLite database. The current task, the session and your decisions are never tracked by git in any mode.</p>
+    </div>
+    <div class="ds rv">
+      <div class="ds-head"><span><b>RR301</b> · storage.json</span><span><code>state.py storage show</code></span></div>
+      <div class="tbl min"><table>
+        <caption><span>7.2</span>What each mode keeps and shares</caption>
+        <tr><th>Mode</th><th>Store</th><th>What git sees</th></tr>
+        <tr><td><code>files-local</code></td><td>files</td><td>the project knowledge</td></tr>
+        <tr><td><code>files-shared-light</code></td><td>files</td><td>the knowledge and topic questions</td></tr>
+        <tr><td><code>files-shared-full</code></td><td>files</td><td>the knowledge and the record</td></tr>
+        <tr><td><code>db-local</code></td><td><code>.ai/local/riskrails.sqlite3</code></td><td>the project knowledge</td></tr>
+        <tr><td><code>db-shared</code></td><td>the same file, synced to PostgreSQL</td><td>the knowledge and topic questions</td></tr>
+      </table></div>
+      <p class="fn">Switching is yours: <code>state.py storage migrate --to db-local --apply</code> in your own terminal, or your pick in the <code>/rr-setup</code> dialog. The originals move to <code>.ai/local/backup/</code>; nothing is deleted.</p>
     </div>
   </div>
 </section>
@@ -113,7 +137,7 @@
       <div class="card rv"><h3>One local file</h3><p>The database and its WAL files sit in <code>.ai/local/</code>, outside git. Each developer's index is their own choice and their own copy.</p></div>
       <div class="card rv"><h3>Safe under concurrency</h3><p>WAL lets readers work while one writer imports. Writers take <code>BEGIN IMMEDIATE</code>, so a crash leaves the old index or the new one, never half of each.</p></div>
       <div class="card rv"><h3>Full-text search</h3><p>FTS5 is detected at run time. It only prefilters candidates; the same Python matcher decides in both backends, so results never differ.</p></div>
-      <div class="card rv"><h3>Off the hot path</h3><p>No per-tool-call hook imports the memory code or opens SQLite. The guard's latency budget is untouched.</p></div>
+      <div class="card rv"><h3>Off the hot path</h3><p>In the files modes no per-tool-call hook opens SQLite. In the database modes each hook call adds one read of about 1.5 to 3 ms.</p></div>
       <div class="card rv"><h3>A clone rebuilds it</h3><p>A fresh clone builds the index from the packages alone, and shows every task exactly as the clone that exported it.</p></div>
     </div>
   </div>
@@ -241,7 +265,7 @@ state.py memory status   <span class="k"># index, fts5, packages, pre-push</span
 <footer class="foot">
   <div class="wrap">
     <div class="grid">
-      <div><h4>RiskRails</h4><ul><li>Version 4.4.0 · MIT</li><li>Claude Code and Codex</li><li><a href="https://github.com/vanssata/claude-agentic-sdlc-module">GitHub</a></li></ul></div>
+      <div><h4>RiskRails</h4><ul><li>Version 4.6.0 · MIT</li><li>Claude Code and Codex</li><li><a href="https://github.com/vanssata/claude-agentic-sdlc-module">GitHub</a></li></ul></div>
       <div><h4>Site</h4><ul><li><a href="index.html">How it works</a></li><li><a href="demo.html">Demo</a></li><li><a href="compare.html">Compare</a></li><li><a href="storage.html">Storage</a></li></ul></div>
       <div><h4>Docs</h4><ul><li><a href="https://github.com/vanssata/claude-agentic-sdlc-module/blob/main/docs/getting-started.md">Getting started</a></li><li><a href="https://github.com/vanssata/claude-agentic-sdlc-module/blob/main/docs/weight.md">The weight</a></li><li><a href="https://github.com/vanssata/claude-agentic-sdlc-module/blob/main/docs/hooks.md">The guards</a></li><li><a href="https://github.com/vanssata/claude-agentic-sdlc-module/blob/main/docs/known-risks.md">Known risks</a></li></ul></div>
       <div><h4>Project</h4><ul><li><a href="https://github.com/vanssata/claude-agentic-sdlc-module/blob/main/ROADMAP.md">Roadmap</a></li><li><a href="https://github.com/vanssata/claude-agentic-sdlc-module/blob/main/SECURITY.md">Security</a></li><li><a href="https://github.com/vanssata/claude-agentic-sdlc-module/blob/main/CONTRIBUTING.md">Contributing</a></li></ul></div>
