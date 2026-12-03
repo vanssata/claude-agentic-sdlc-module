@@ -67,6 +67,16 @@ class SyncVersionDocs(unittest.TestCase):
             self.assertNotIn(OLD, text)
         self.assertEqual(run("--check", "--root", self.tmp).returncode, 0)
 
+    def test_setter_rewrites_a_doc_without_a_badge(self):
+        """docs/installation.md and docs/getting-started.md carry only the npx form."""
+        plain = "npx riskrails@%s --dry-run\nhistory: `npx riskrails@3.1.0` first\n"
+        for name in DOCS[1:]:
+            write(self.tmp, name, plain % OLD)
+        self.assertEqual(run("4.4.0", "--root", self.tmp).returncode, 0)
+        for name in DOCS[1:]:
+            self.assertEqual(read(self.tmp, name), plain % "4.4.0")
+        self.assertEqual(run("--check", "--root", self.tmp).returncode, 0)
+
     def test_setter_skips_prerelease(self):
         self.assertEqual(run("4.4.0-rc.1", "--root", self.tmp).returncode, 0)
         for name in DOCS:

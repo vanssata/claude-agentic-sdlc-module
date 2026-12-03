@@ -4,9 +4,9 @@ Five agents, each a template under `agents/` that the installer renders with
 the plan's model and effort for its tier (`~/.claude/agents/*.md`;
 `~/.codex/agents/*.toml` through `scripts/render-codex-agents.py`, model and
 effort pinned, `sandbox_mode = "read-only"`). None of them writes code: the
-main session implements, or the workers you chose (below). Each one exists for a job the session should not do
-in its own context — reading a lot, judging a lot, or arguing against the
-session's own work.
+main session implements, or the workers you chose. Each one exists for a job
+the session should not do in its own context — reading a lot, judging a lot,
+or arguing against the session's own work.
 
 | Agent | Tier | Spawned by | Returns |
 |---|---|---|---|

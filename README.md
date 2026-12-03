@@ -159,9 +159,9 @@ runs are the budget, and the third is your decision.
 
 ### Workers, plan mode and Simplify
 
-From 4.6, `/rr-build` asks who implements: the session, or parallel light
-workers, one per step, on steps that share no file. Guarded and full tasks are
-planned in the runtime's plan mode, and `/rr-ship` offers a simplify pass before
+From 4.6, `/rr-build` asks who implements: the session, or parallel
+workers, one per step, on steps that share no file (Codex Free has none).
+Guarded and full tasks are planned in the runtime's plan mode, and `/rr-ship` offers a simplify pass before
 close. `.ai/policies/workers.json` holds the project's defaults (`ask`, `on` or
 `off`); `/rr-setup` writes it ([docs/workflows.md](docs/workflows.md#who-implements)).
 
