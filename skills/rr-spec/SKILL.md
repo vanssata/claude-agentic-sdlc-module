@@ -56,14 +56,15 @@ question tool and relay the pick with `$STATE answer --topic <slug> Q1=B --via
 picker`; the questions file stays the record, and the human may still answer in
 the chat or fill `[Answer]:`.
 
-If `superpowers:brainstorming` is available, let it drive the conversation; the
-questions and answers still go through `ask` and `answer`. Otherwise:
+Ask the open questions in one batch by default (`$STATE ask --batch FILE.json
+--topic <slug>`), each with a recommended answer; a single follow-up question
+only when an answer opens a new one:
 
-- one question per turn, multiple choice where possible (two to six options,
+- multiple choice where possible (two to six options,
   A first; never write "(recommended)" into an option — that is `--recommend`);
-- in order: the problem and its evidence → the observable outcome → who and what
+- cover, in order: the problem and its evidence → the observable outcome → who and what
   is affected → constraints and non-goals → what is still unknown;
-- look at the code (`grep -n`, bounded reads) before asking what it answers;
+- facts the code answers are looked up (`grep -n`, bounded reads), not asked;
 - stop when each part of the intent can be filled with something concrete —
   five to eight questions is typical.
 

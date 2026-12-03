@@ -80,6 +80,9 @@ $STATE profile --tier <that tier>  # the tier's model in this runtime (BALANCED 
 was dispatched before and never recorded — do not send it again blind: brief its implementer
 with that partial diff to finish, or `step-done` it if its tests pass.
 
+Before dispatching, show the number of agents the batch will start: implementers per wave,
+the fixers, one reviewer.
+
 Dispatch one subagent per ready step, at most `batch.parallel` (shipped 3) at once — under
 Claude Code a `general-purpose` agent with `model:` set to that tier's model; under Codex a
 spawn with no agent named, on that model. Its brief is the implementer contract,
@@ -111,6 +114,10 @@ After the wave, in this session:
   to another change goes into `.ai/project/known-risks.md`, not into the task.
 - `QUESTIONS_NEEDED` → `$STATE ask --batch /path/questions.json`, show the questions, **stop**;
   the human answers, and `/rr-build-all --resume` goes on from the handoff.
+
+When more than a third of a wave's steps come back failed (`BLOCKED`, `SCOPE_CHANGE_REQUIRED`
+or red tests), stop fanning out: the fault is the brief, not the headcount. The session decides
+before the next wave, with a better brief, not more agents.
 
 Then `steps --ready` again. Nothing ready and nothing pending: §4. Keep this session small:
 read `## RESULT` blocks, never a subagent's diff; `git status --short` is the only view of the
@@ -166,6 +173,8 @@ EOF
 The fixer brief makes "test first" numbered steps: (1) write the test that pins the finding;
 (2) run it, put its failing line in RESULT as `failing_before:`; (3) fix the code; (4) run it
 green. A RESULT without `failing_before:` goes back (C2).
+A fixer may answer `DISPUTED: <evidence>` instead of a fix: that finding goes to the human, not
+into an automatic fix, and a disputed in-scope BLOCKER always reaches the human.
 
 Exit 6 `REVIEW_BUDGET` after `batch.review_rounds_max` passes (shipped 3 — three failed
 reviews) — the next verdict is the human's: the pick in the dialog, or the command it prints,

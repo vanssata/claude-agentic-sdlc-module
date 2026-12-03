@@ -119,7 +119,9 @@ class Project(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def run_setup(self, *args):
-        env = dict(os.environ, CLAUDE_CONFIG_DIR=self.home)
+        codex = os.path.join(self.tmp, "codex")  # empty: the host's ~/.codex never decides a result
+        os.makedirs(codex, exist_ok=True)
+        env = dict(os.environ, CLAUDE_CONFIG_DIR=self.home, CODEX_HOME=codex)
         return subprocess.run([sys.executable, "-I", SETUP] + list(args) + ["--root", self.root],
                               capture_output=True, text=True, env=env, check=False)
 
@@ -241,11 +243,10 @@ class TestSurvey(Project):
 class TestSuperpowers(Project):
     """R28: printed, never written."""
 
-    def test_not_enabled_prints_the_line(self):
+    def test_not_enabled_prints_no_row(self):
         before = tree_sha(self.root)
         out = self.run_setup("survey").stdout
-        self.assertIn('superpowers: not enabled — optional; to enable it, add to .claude/settings.json yourself: '
-                      '"enabledPlugins": {"superpowers@superpowers-marketplace": true}', out)
+        self.assertNotRegex(out, r"(?m)^\s+conflict\s+superpowers")
         self.assertEqual(tree_sha(self.root), before)
         self.assertEqual(os.listdir(self.home), [])
 
@@ -253,14 +254,15 @@ class TestSuperpowers(Project):
         with open(os.path.join(self.home, "settings.json"), "w", encoding="utf-8") as fh:
             json.dump({"enabledPlugins": {"superpowers@superpowers-marketplace": True}}, fh)
         out = self.run_setup("survey").stdout
-        self.assertRegex(out, r"(?m)^superpowers: enabled in .*settings\.json \(superpowers@superpowers-marketplace\)")
+        self.assertRegex(out, r"(?m)^\s+conflict\s+superpowers — claude enabled in .*settings\.json "
+                              r"\(superpowers@superpowers-marketplace\)")
 
     def test_project_disables_it(self):
         with open(os.path.join(self.home, "settings.json"), "w", encoding="utf-8") as fh:
             json.dump({"enabledPlugins": {"superpowers@superpowers-marketplace": True}}, fh)
         self.write(".claude/settings.local.json", json.dumps({"enabledPlugins": {"superpowers@x": False}}))
         out = self.run_setup("survey").stdout
-        self.assertIn("superpowers: not enabled (disabled in", out)
+        self.assertNotRegex(out, r"(?m)^\s+conflict\s+superpowers")
 
 
 class TestNoAdopt(Project):
@@ -355,6 +357,7 @@ class OptionsProject(unittest.TestCase):
         self.env = {k: v for k, v in os.environ.items()
                     if k not in own and not k.startswith(("AI_", "CODEX_", "CLAUDE_CODE_", "GIT_"))}
         self.env.update(USER="tester", HOME=self.home, XDG_CONFIG_HOME=self.home, CLAUDE_CONFIG_DIR=self.home,
+                        CODEX_HOME=os.path.join(self.tmp, "codex"),
                         AI_RUNTIME="claude", AI_MEMORY_NO_FTS="1", GIT_CONFIG_NOSYSTEM="1",
                         GIT_CEILING_DIRECTORIES=self.tmp)
 

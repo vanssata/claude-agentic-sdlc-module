@@ -206,7 +206,7 @@ def scope_any(path, patterns):
 
 TESTING_FIELDS = ("verify_command", "step_test_command", "e2e_command",
                   "lint_command", "typecheck_command", "single_test", "doc_tests",
-                  "bite_codes")
+                  "bite_codes", "ran_pattern")
 
 SCOPE_FIELD = {"suite": "verify_command", "step": "step_test_command",
                "e2e": "e2e_command", "single": "single_test"}
@@ -239,7 +239,7 @@ def read_commands(root):
         # A trailing `  # comment` is not part of `none` or of the code list; a
         # command value is left exactly as written (a `#` can be part of it).
         bare = re.sub(r"\s+#.*$", "", value)
-        if field == "bite_codes" or bare.lower() == "none":
+        if field in ("bite_codes", "ran_pattern") or bare.lower() == "none":
             value = bare
         commands[field] = value
     return commands
@@ -267,6 +267,53 @@ def bite_codes(root):
         print('sensors: bite_codes "%s" is not a list of 1-255 exit codes - using 1' % _escaped(raw),
               file=sys.stderr)
     return (1,)
+
+
+RAN_TAIL_BYTES = 65536     # a runner prints its totals last: only the log's tail is measured
+RAN_LINE_MAX = 2000        # a line past this is cut before the pattern sees it
+_SKIPPED_EQ = re.compile(r"\bskipped=(\d+)")      # unittest: Ran N counts the skipped ones
+_SKIPPED_N = re.compile(r"\b(\d+) skipped\b")       # pytest: "N passed, M skipped" counts them apart
+_PASSED_ANY = re.compile(r"\b\d+ passed\b")
+
+
+def tests_ran(text, pattern):
+    """How many tests a verify log shows executed: ("ran", n), ("zero", 0),
+    ("all_skipped", n) or ("not_measured", None).
+
+    `pattern` is the project's `ran_pattern`, a regex whose first group is the
+    executed count (unittest `Ran (\\d+) tests?`, pytest `(\\d+) passed`). No pattern, a
+    pattern that does not compile, or a log it does not match is "not_measured"
+    and never red. Only the last RAN_TAIL_BYTES characters are read, line by
+    line, each line cut at RAN_LINE_MAX, so the work is bounded by the log's tail.
+    """
+    if not pattern or not isinstance(text, str):
+        return ("not_measured", None)
+    try:
+        rx = re.compile(pattern)
+    except re.error:
+        return ("not_measured", None)
+    lines = [line[:RAN_LINE_MAX] for line in text[-RAN_TAIL_BYTES:].splitlines()]
+    count = None
+    for line in reversed(lines):
+        match = rx.search(line)
+        if match:
+            try:
+                count = int(match.group(1) if match.re.groups else match.group(0))
+            except (ValueError, IndexError):
+                return ("not_measured", None)
+            break
+    if count is None:
+        skipped = [int(m.group(1)) for line in lines for m in _SKIPPED_N.finditer(line)]
+        # pytest prints `3 skipped in 0.1s` with no "passed" when nothing ran
+        if skipped and not any(_PASSED_ANY.search(line) for line in lines):
+            return ("all_skipped", max(skipped))
+        return ("not_measured", None)
+    if count == 0:
+        return ("zero", 0)
+    skipped = [int(m.group(1)) for line in lines for m in _SKIPPED_EQ.finditer(line)]
+    if skipped and max(skipped) >= count:
+        return ("all_skipped", count)
+    return ("ran", count)
 
 
 def command_for(root, scope):
@@ -382,6 +429,77 @@ def cmd_diff(args, root):
     for item in files:
         print("%s\t%s" % (item["status"], item["path"]))
     return OK
+
+
+def blob_id(root, tree, path):
+    """The object id of `path` in `tree`, None when it cannot be read; two paths with one id hold one content."""
+    code, out = git(root, ["rev-parse", "--verify", "-q", "%s:./%s" % (tree, path)])
+    return out.strip() if code == 0 and out.strip() else None
+
+
+WEAKENED_RATIO = 0.25     # a test file that lost more than this share of its lines is "heavily edited"
+WEAKENED_MAX_FILES = 50    # the list is a fact for a human: past this many files the rest are only counted
+WEAKENED_FILE_BYTES = 4194304   # an original larger than this is not read: it is listed by its numstat only
+
+
+def _raw_blob_ids(root, from_tree, to_tree):
+    """({deleted path: its blob id in from_tree}, {blob ids of the added files in to_tree}) from one
+    `git diff --raw`; ({}, set()) when git cannot say."""
+    code, out = git(root, ["diff", "--relative", "--raw", "--no-abbrev", "--no-renames", "-z", from_tree, to_tree])
+    if code != 0:
+        return {}, set()
+    fields = [f for f in out.split("\0") if f != ""]
+    old_ids, added = {}, set()
+    for head, path in zip(fields[0::2], fields[1::2]):
+        parts = head.lstrip(":").split()
+        if len(parts) < 5:
+            continue
+        if parts[4][:1] == "D":
+            old_ids[path] = parts[2]
+        elif parts[4][:1] == "A":
+            added.add(parts[3])
+    return old_ids, added
+
+
+def tests_weakened(root, from_tree, to_tree, test_globs=None):
+    """[{path, reason}] for the test files the task deleted, or changed by more than
+    WEAKENED_RATIO of their original lines (deleted lines over the original line count;
+    git counts an edited line as one deleted and one added). A fact, never a refusal.
+
+    `test_globs` default to the weight table's `axes.coverage.test_globs`. Any broken
+    input (no tree, no git, no table, an unreadable file) gives [] and never raises.
+    """
+    try:
+        if not from_tree or not to_tree or from_tree == to_tree:
+            return []
+        import weight  # pylint: disable=import-outside-toplevel  # beside this file, as in tests_config
+        if test_globs is None:
+            test_globs = ((weight.load_policy(root)[0].get("axes") or {}).get("coverage") or {}).get("test_globs")
+        names = diff_files(root, from_tree, to_tree) or []
+        tests = [d for d in names if weight.match(d["path"], test_globs or [])]
+        stats = {f["path"]: f for f in (numstat(root, from_tree, to_tree) or [])}
+    except Exception:  # pylint: disable=broad-except
+        return []
+    shown = tests[:WEAKENED_MAX_FILES]
+    old_ids, added = {}, set()
+    if any(item["status"] == "D" for item in shown):
+        old_ids, added = _raw_blob_ids(root, from_tree, to_tree)   # one git call, only when a test was deleted
+    out = []
+    for item in shown:
+        path, status = item["path"], item["status"]
+        if status == "D":
+            if old_ids.get(path) not in added:    # a rename is a D plus an A with one blob id
+                out.append({"path": path, "reason": "deleted"})
+            continue
+        stat = stats.get(path)
+        if status != "M" or not stat or stat.get("binary") or not stat.get("deleted"):
+            continue
+        code, original = git(root, ["show", "%s:./%s" % (from_tree, path)])
+        lines = len(original.splitlines()) if code == 0 and len(original) <= WEAKENED_FILE_BYTES else 0
+        if lines and stat["deleted"] / lines > WEAKENED_RATIO:
+            out.append({"path": path, "reason": "%d of %d lines removed or rewritten (%d%%)"
+                                                % (stat["deleted"], lines, round(100 * stat["deleted"] / lines))})
+    return out
 
 
 def tests_config(root):

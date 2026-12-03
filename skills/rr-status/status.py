@@ -163,6 +163,18 @@ def report(root):
     return lines, state["task_id"]
 
 
+def with_weakened(lines, state):
+    """One line `tests weakened: N …` when the last `close` recorded test files deleted or heavily
+    cut (facts.tests_weakened); the twenty-line bound holds, the last event line gives way."""
+    facts = state.get("facts") if isinstance(state.get("facts"), dict) else {}
+    weakened = facts.get("tests_weakened")
+    if not isinstance(weakened, list) or not weakened:
+        return lines
+    paths = [one_line(w.get("path") if isinstance(w, dict) else w, 60) for w in weakened]
+    return lines[:19] + ["tests weakened: %d — %s" % (len(weakened), short(paths, 3))] if len(lines) >= 20 \
+        else lines + ["tests weakened: %d — %s" % (len(weakened), short(paths, 3))]
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Where the task in this directory stands.")
     parser.add_argument("--root", default=os.getcwd(), help="start the .ai/ walk here (default: cwd)")
@@ -185,6 +197,7 @@ def main(argv=None):
             lines, task_id = done.stdout.rstrip("\n").split("\n")[:20], state.get("task_id")
     if lines is None:
         lines, task_id = report(root)
+    lines = with_weakened(lines, state)
     print("\n".join(lines))
     if args.cost and task_id:
         sys.stdout.flush()

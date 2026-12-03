@@ -76,7 +76,9 @@ fix batch (`state.py start --amend` widens the task to the finished steps plus
 what the findings name), every BLOCKER and HIGH addressed in it, then the verification
 command once. Never one fix, one run, one re-review per finding — that is the
 serial loop the measurements below describe, and the remediation of one finding
-is where the next regression comes from.
+is where the next regression comes from. A fixer may answer `DISPUTED: <evidence>`; that
+finding goes to the human, never into an automatic fix, and a disputed in-scope BLOCKER always
+reaches the human.
 
 A review after remediation answers two questions and no others:
 

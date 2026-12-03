@@ -51,11 +51,15 @@ do not rename anything to make the change fit.
   before the first run.
 - A text a human or a model reads says what its code does: read the `file:line`
   the brief cites first.
+- When the step's files include UI files (Twig templates, `assets/`, CSS, React or Vue
+  components) and the `frontend-design` skill is available, load it. The project's existing
+  design system outranks the skill's aesthetic direction.
 
 ## Output
 
 ```
 ## RESULT
+status: DONE | DONE_WITH_CONCERNS | BLOCKED | NEEDS_CONTEXT
 files_changed:
 tests_added:
 behaviour_preserved:            # what you checked and how
@@ -63,6 +67,11 @@ verification_run:               # the command and its outcome
 observations:                   # out-of-scope findings, not fixed
 interfaces_for_<step>:  # only when a later step wires what this adds: exact names, signatures, texts
 ```
+
+`status`: `DONE` — the step is complete and its tests are green. `DONE_WITH_CONCERNS` — complete,
+but a doubt is named in `observations`. `BLOCKED` — the step cannot be completed, and why is
+stated. `NEEDS_CONTEXT` — a fact the brief lacks; name it. Escalating is a legal answer: bad
+work is worse than no work.
 
 ## QUESTIONS_NEEDED
 

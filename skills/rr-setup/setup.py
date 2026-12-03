@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """/rr-setup's deterministic half: a project's own toolbox, its verify command,
-and whether superpowers is on (spec R9, R28, SQ5, SQ12 variant B).
+and which companion plugins are on (spec R9, R28, SQ5, SQ12 variant B).
 
-  setup.py survey [--root DIR]              the toolbox, the proposed verify_command, the superpowers line
+  setup.py survey [--root DIR]              the toolbox, the proposed verify_command, the companion list
   setup.py check  [--root DIR]              exit 1 VERIFY_COMMAND_MISSING unless verification.md names one
   setup.py verify [--root DIR] --set CMD    write verify_command into verification.md (after the human confirmed)
   setup.py options [--root DIR] [--all] [--skip KEY]… --json
@@ -36,7 +36,6 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 VERIFICATION = os.path.join(".ai", "policies", "verification.md")
-SUPERPOWERS_KEY = "superpowers@superpowers-marketplace"
 SKIP_DIRS = {".git", ".ai", "vendor", "node_modules", "__pycache__", ".venv"}
 PURPOSE_MAX = 120
 UNKNOWN = "UNKNOWN — no description and no leading comment"
@@ -391,31 +390,158 @@ def verify_value(root):
     return "" if value.startswith("#") else value
 
 
-# -------------------------------------------------------------- superpowers
+# -------------------------------------------------------------- companions
+
+def claude_home():
+    return os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
+
+
+def codex_home():
+    return os.environ.get("CODEX_HOME") or os.path.join(os.path.expanduser("~"), ".codex")
+
 
 def settings_files(root):
-    home = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
-    return [os.path.join(home, "settings.json"),
+    return [os.path.join(claude_home(), "settings.json"),
             os.path.join(root, ".claude", "settings.json"),
             os.path.join(root, ".claude", "settings.local.json")]
 
 
-def superpowers_line(root):
-    """One line. Later files override earlier ones, as Claude Code merges them."""
-    state, where = None, None
+# plugin name -> (verdict, why); docs/companions.md carries the same table with the Codex column.
+COMPANIONS = {
+    "superpowers": ("conflict", "forced skill invocation, plans in docs/superpowers/, merge in "
+                                "finishing-a-development-branch"),
+    "commit-commands": ("conflict", "commits, pushes and opens the PR itself"),
+    "ralph-loop": ("conflict", "its Stop hook fights dialog-gate"),
+    "hookify": ("conflict", "blocking rules: a second, weaker rule path beside .ai/policies"),
+    "security-guidance": ("with settings", "only with ENABLE_STOP_REVIEW=0 and ENABLE_COMMIT_REVIEW=0"),
+    "code-modernization": ("separate checkout", "own state, gates and hooks"),
+    "semgrep": ("use", "static security on edit"),
+    "sonarqube": ("use", "static security on edit"),
+    "php-lsp": ("use", "symbol navigation for Symfony and Sylius"),
+    "serena": ("use", "symbol navigation for Symfony and Sylius"),
+    "mattpocock-skills": ("use", "diagnosing-bugs"),
+    "skill-creator": ("use", "developing riskrails itself; no runtime hooks"),
+    "plugin-dev": ("use", "developing riskrails itself; no runtime hooks"),
+    "session-report": ("use", "Claude-only HTML view beside /rr-status --cost"),
+    "frontend-design": ("use", "UI steps load it; the project's own design system outranks it"),
+    "claude-security": ("use", "scan with CLAUDE_SECURITY_SCAN_TIP=off; a low-effort scan is not evidence"),
+}
+VERDICT_ORDER = ("conflict", "with settings", "separate checkout", "use")
+UI_DEPS = ("react", "vue", "next")
+AGENT_SDK_DEPS = ("claude-agent-sdk", "@anthropic-ai/claude-agent-sdk")
+
+
+def read_json(path):
+    """(data, None), or (None, reason): a missing or broken file is unknown, never a crash."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return json.load(fh), None
+    except OSError:
+        return None, "%s not readable" % path
+    except ValueError:
+        return None, "%s is not valid JSON" % path
+
+
+def claude_companions(root):
+    """({name: (state, where)}, [unknown reasons]); state is enabled, installed or off (later files override)."""
+    found, unknown, readable = {}, [], 0
     for path in settings_files(root):
-        try:
-            with open(path, encoding="utf-8") as fh:
-                plugins = (json.load(fh) or {}).get("enabledPlugins") or {}
-        except (OSError, ValueError, AttributeError):
+        data, why = read_json(path)
+        plugins = data.get("enabledPlugins") if isinstance(data, dict) else None
+        if why or not isinstance(data, dict):
+            if why and os.path.exists(path):
+                unknown.append(why)
             continue
+        readable += 1
         for key, value in plugins.items() if isinstance(plugins, dict) else ():
-            if key.split("@", 1)[0] == "superpowers":
-                state, where = bool(value), "%s (%s)" % (path, key)
-    if state:
-        return "superpowers: enabled in %s — /rr-* delegate to it where it has the skill" % where
-    return ("superpowers: not enabled%s — optional; to enable it, add to .claude/settings.json yourself: "
-            "\"enabledPlugins\": {\"%s\": true}" % (" (disabled in %s)" % where if where else "", SUPERPOWERS_KEY))
+            found[key.split("@", 1)[0]] = ("enabled" if value else "off", "%s (%s)" % (path, key))
+    path = os.path.join(claude_home(), "plugins", "installed_plugins.json")
+    data, why = read_json(path)
+    if why:
+        if os.path.exists(path):
+            unknown.append(why)
+    elif isinstance(data, dict):
+        readable += 1
+        plugins = data.get("plugins")
+        for key in plugins if isinstance(plugins, dict) else ():
+            name = key.split("@", 1)[0]
+            if name not in found:
+                found[name] = ("installed", "%s (%s)" % (path, key))
+    if not readable and not unknown:
+        unknown.append("no readable settings or installed_plugins.json")
+    return found, unknown
+
+
+def codex_companions():
+    path = os.path.join(codex_home(), "config.toml")
+    try:
+        import tomllib
+    except ImportError:
+        return {}, ["tomllib is not available (Python 3.11+)"]
+    try:
+        with open(path, "rb") as fh:
+            data = tomllib.load(fh)
+    except OSError:
+        return {}, ["%s not readable" % path]
+    except (ValueError, UnicodeDecodeError):
+        return {}, ["%s is not valid TOML" % path]
+    plugins = data.get("plugins")
+    found = {}
+    for key, table in plugins.items() if isinstance(plugins, dict) else ():
+        enabled = table.get("enabled", True) if isinstance(table, dict) else True
+        found[key.split("@", 1)[0]] = ("enabled" if enabled else "off", "%s (%s)" % (path, key))
+    return found, []
+
+
+def project_signals(root):
+    """(ui, agent_sdk): read-only, bounded walk of the project."""
+    ui = os.path.isdir(os.path.join(root, "assets"))
+    sdk = False
+    data, why = read_json(os.path.join(root, "package.json"))
+    if not why and isinstance(data, dict):
+        deps = {}
+        for field in ("dependencies", "devDependencies"):
+            if isinstance(data.get(field), dict):
+                deps.update(data[field])
+        ui = ui or any(name in deps for name in UI_DEPS)
+        sdk = any(name in deps for name in AGENT_SDK_DEPS)
+    if not sdk:
+        for name in ("requirements.txt", "pyproject.toml"):
+            try:
+                with open(os.path.join(root, name), encoding="utf-8") as fh:
+                    sdk = sdk or "claude-agent-sdk" in fh.read()
+            except (OSError, UnicodeDecodeError):
+                pass
+    seen = 0
+    for base, dirs, files in os.walk(root):
+        if ui or seen > 20000:
+            break
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
+        seen += len(files)
+        ui = any(f.endswith(".twig") for f in files)
+    return ui, sdk
+
+
+def companion_lines(root):
+    """The companion list: conflicts first, a source that cannot be read is unknown."""
+    rows, lines = [], []
+    for runtime, (found, unknown) in (("claude", claude_companions(root)), ("codex", codex_companions())):
+        for reason in unknown:
+            lines.append("  %-17s %s — unknown (%s)" % ("unknown", runtime, reason))
+        for name, (state, where) in found.items():
+            if state == "off" or name not in COMPANIONS:
+                continue
+            verdict, why = COMPANIONS[name]
+            rows.append((VERDICT_ORDER.index(verdict), name, "  %-17s %s — %s %s in %s: %s"
+                         % (verdict, name, runtime, state, where, why)))
+    ui, sdk = project_signals(root)
+    if ui and not any(r[1] == "frontend-design" for r in rows):
+        rows.append((len(VERDICT_ORDER), "frontend-design", "  %-17s frontend-design — UI files found: "
+                     "load it on UI steps; the project's design system outranks it" % "recommend"))
+    if sdk:
+        rows.append((len(VERDICT_ORDER), "agent-sdk-dev", "  %-17s agent-sdk-dev — the Agent SDK is a dependency: "
+                     "use its checklist" % "recommend"))
+    return ["companions: printed, never written — docs/companions.md"] + [r[2] for r in sorted(rows)] + lines
 
 
 def write(path, text):
@@ -757,7 +883,7 @@ def cmd_survey(root):
         print("verify_command: none found in Makefile, composer.json, package.json or bin/ — ask the human")
     for command, source in candidates[1:]:
         print("  also     `%s` (from %s)" % (command, source))
-    print(superpowers_line(root))
+    print("\n".join(companion_lines(root)))
     return 0
 
 

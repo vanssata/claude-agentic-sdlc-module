@@ -29,6 +29,7 @@ the task's journal is only read.
 from __future__ import annotations
 
 import argparse
+import bisect
 import copy
 import datetime as dt
 import glob
@@ -775,6 +776,129 @@ def sniff_provider(root: str) -> str:
     return "claude"
 
 
+# ------------------------------------------------- cache breaks and top prompts
+
+# A model call whose uncached input (input_tokens + cache_creation_input_tokens,
+# never the cache reads) exceeds this is a cache break.
+CACHE_BREAK_TOKENS = 100_000
+TOP_N = 5
+EXCERPT_CHARS = 60
+
+
+def cache_breaks(calls: list) -> list:
+    """The calls whose uncached input is over CACHE_BREAK_TOKENS, largest first."""
+    hits = [(c.inp + c.cw, c) for c in calls if c.inp + c.cw > CACHE_BREAK_TOKENS]
+    hits.sort(key=lambda h: -h[0])
+    return hits
+
+
+def _prompt_text(rec: dict) -> str:
+    """The text of a real user prompt line, or "" for a tool result, a meta line
+    or anything that is not typed text."""
+    if rec.get("type") != "user" or rec.get("isMeta") or rec.get("isSidechain"):
+        return ""
+    content = _obj(rec.get("message")).get("content")
+    if isinstance(content, list):
+        content = " ".join(_str(_obj(b).get("text")) for b in content
+                           if _obj(b).get("type") == "text")
+    if not isinstance(content, str):
+        return ""
+    # Bound the work and the memory at ingest: only the excerpt is ever printed.
+    text = " ".join(content[:EXCERPT_CHARS * 8].split())
+    return text if len(text) <= EXCERPT_CHARS else text[:EXCERPT_CHARS - 1] + "…"
+
+
+def scan_prompts(root: str, args) -> tuple[dict, dict]:
+    """({session: [(ts, text)]}, {subagent session: parent session}) from the
+    Claude transcripts under root. A subagent's file names its parent by the
+    directory it sits in (<parent>/subagents/agent-*.jsonl) or by the sessionId
+    on its records. Unreadable or malformed files and lines count as nothing."""
+    prompts: dict[str, list] = {}
+    parent: dict[str, str] = {}
+    today = dt.datetime.now(dt.timezone.utc).date().isoformat()
+    midnight = dt.datetime.fromisoformat(today).replace(tzinfo=dt.timezone.utc).timestamp()
+    for path in glob.glob(os.path.join(root, "**", "*.jsonl"), recursive=True):
+        session = os.path.basename(path).removesuffix(".jsonl")
+        is_agent = session.startswith("agent-")
+        # Same file filter as parse_claude: --session selects by file name.
+        if args.session and not session.startswith(args.session):
+            continue
+        if args.today:
+            try:
+                if os.path.getmtime(path) < midnight:
+                    continue    # untouched today, so no record of today
+            except OSError:
+                continue
+        if is_agent and os.path.basename(os.path.dirname(path)) == "subagents":
+            parent[session] = os.path.basename(os.path.dirname(os.path.dirname(path)))
+        try:
+            with open(path, encoding="utf-8", errors="replace") as fh:
+                for line in fh:
+                    rec = _record(line)
+                    if rec is None:
+                        continue
+                    if is_agent:
+                        if session not in parent and _str(rec.get("sessionId")):
+                            parent[session] = rec["sessionId"]
+                        if session in parent:
+                            break
+                        continue
+                    text = _prompt_text(rec)
+                    ts = _str(rec.get("timestamp"))
+                    if text and ts and (not args.today or ts.startswith(today)):
+                        prompts.setdefault(session, []).append((ts, text))
+        except OSError:
+            continue
+    for lst in prompts.values():
+        lst.sort()
+    return prompts, parent
+
+
+def top_prompts(calls: list, prompts: dict, parent: dict) -> list:
+    """[(tokens, ts, session, text)] — each Claude call, subagents included, is
+    charged to the latest prompt of its (parent) session at or before it."""
+    totals: dict[tuple[str, str], list] = {}
+    for c in calls:
+        if c.provider != "claude":
+            continue
+        owner = parent.get(c.session, c.session) if c.is_subagent else c.session
+        lst = prompts.get(owner)
+        if not lst:
+            continue
+        i = bisect.bisect_right(lst, (c.ts, "\U0010ffff")) - 1
+        if i < 0:
+            continue
+        key = (owner, lst[i][0])
+        row = totals.setdefault(key, [0, lst[i][1]])
+        row[0] += c.inp + c.out + c.cw + c.cr
+    out = [(t, ts, s, text) for (s, ts), (t, text) in totals.items()]
+    out.sort(key=lambda r: -r[0])
+    return out
+
+
+def print_breaks_and_prompts(calls: list, wanted: list, claude_root: str | None, args) -> None:
+    breaks = cache_breaks(calls)
+    print(f"\nCACHE BREAKS  {len(breaks)} call(s) with over {CACHE_BREAK_TOKENS:,} uncached input tokens")
+    for size, c in breaks[:TOP_N]:
+        print(f"  {size:>12,}  {(c.ts or '')[:19]:<20}{c.provider} {c.session[:36]}")
+    print("\nTOP PROMPTS  by total tokens, subagents included")
+    if "claude" in wanted and claude_root:
+        rows = []
+        try:
+            prompts, parent = scan_prompts(claude_root, args)
+            rows = top_prompts(calls, prompts, parent)
+        except Exception as err:  # pylint: disable=broad-exception-caught
+            print(f"  top prompts: not measured ({type(err).__name__})")
+        else:
+            if not rows:
+                print("  none found")
+        for tokens, ts, session, text in rows[:TOP_N]:
+            excerpt = text if len(text) <= EXCERPT_CHARS else text[:EXCERPT_CHARS - 1] + "…"
+            print(f"  {tokens:>14,}  {ts[:19]:<20}{session[:8]}  {excerpt}")
+    if "codex" in wanted:
+        print("  codex: not measured (its transcripts carry no prompt-to-subagent link)")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--today", action="store_true", help="restrict to the current UTC day")
@@ -826,6 +950,7 @@ def main() -> int:
         return 1
 
     calls: list[Call] = []
+    claude_scan_root = None
     for p in wanted:
         if p == "claude":
             root = roots["claude"]
@@ -834,6 +959,7 @@ def main() -> int:
                 if not os.path.isdir(root):
                     print(f"note: no claude transcripts for this project ({root})")
                     continue
+            claude_scan_root = root
             calls += parse_claude(root, args)
         else:
             calls += parse_codex(roots["codex"], args)
@@ -915,6 +1041,7 @@ def main() -> int:
 
     print(f"\nSUBAGENTS  ${subagents:,.2f} ({subagents / total:.0%} of total)")
     print(f"TOTAL  ${total:,.2f}")
+    print_breaks_and_prompts(calls, wanted, claude_scan_root, args)
 
     unverified = sorted({p for p in wanted if not prices[p].verified})
     if unverified:

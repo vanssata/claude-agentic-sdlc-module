@@ -65,6 +65,13 @@ guard regex's running time, run the timed probe yourself (`/usr/bin/grep -E`,
 or Python `timeit` on inputs of at most 4096 chars) and hand over the
 measurement: the bounded reviewer may not run timing loops.
 
+With the security focus, when the `claude-security` CLI is found on PATH, the
+session offers the scan in the dialog with its cost shown first. It runs as
+`--base <task base> --effort medium` (or higher); `security_scan.py <report dir>`
+turns the report into facts for the reviewer's brief. A scan at low effort, or
+one that read 0 files, is "not measured", never "no findings". Recommend
+`CLAUDE_SECURITY_SCAN_TIP=off`.
+
 ## 3. Record the verdict
 
 The reviewer returns `## FINDINGS` (`- [BLOCKER] B1 …`, `[HIGH] H1`, `[MEDIUM]`,
@@ -101,6 +108,9 @@ verdict, each MEDIUM and LOW is one `$STATE memory risk add`
   with the named findings and the fix's diff only — do they close, and what did
   the fix introduce — and record it as above. Never one finding, one fix, one
   re-review at a time.
+
+A fixer may answer `DISPUTED: <evidence>` instead of a fix. A disputed finding goes to the
+human, not into an automatic fix; a disputed in-scope BLOCKER always reaches the human.
 
 The `verify` after a fix is often the task's third whole-suite run: past
 `tests.max_suite_runs` it exits 6 `SUITE_BUDGET`, and that run is the human's,
