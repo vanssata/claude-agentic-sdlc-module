@@ -21,7 +21,7 @@ def flat(text):
 
 def section(text, heading):
     """The text from `## <heading>` to the next `## `."""
-    m = re.search(r"^## %s.*?(?=^## \d|^## Rules|^## Switching|\Z)" % re.escape(heading), text, re.S | re.M)
+    m = re.search(r"^## %s.*?(?=^## \d|^## Fixers|^## Rules|^## Switching|\Z)" % re.escape(heading), text, re.S | re.M)
     assert m, heading
     return m.group(0)
 
@@ -29,6 +29,7 @@ def section(text, heading):
 class TestBuildAll(unittest.TestCase):
     def setUp(self):
         self.text = read("skills/rr-build-all/SKILL.md")
+        self.workers = read("ai/workers.md")
 
     def test_lessons_file_copied_in_section_2(self):
         s = flat(section(self.text, "2."))
@@ -37,7 +38,7 @@ class TestBuildAll(unittest.TestCase):
         self.assertRegex(s, r"task's own `--files`")
 
     def test_brief_names_readers_pins_and_archive(self):
-        s = flat(section(self.text, "3."))
+        s = flat(section(self.workers, "Waves"))
         self.assertRegex(s, r"who reads each text")
         self.assertIn("`file:line`", s)
         self.assertIn("adapt them before the first run", s)
@@ -46,12 +47,12 @@ class TestBuildAll(unittest.TestCase):
         self.assertRegex(s, r"another step of the same wave")
 
     def test_observations_sorted_and_lessons_row(self):
-        s = flat(section(self.text, "3."))
+        s = flat(section(self.workers, "Waves"))
         self.assertRegex(s, r"every `observations` entry .{0,40}follow-up, a `memory risk add` or none")
         self.assertRegex(s, r"step-done <id>` for each step, then one row in the lessons file")
 
     def test_step_amend_form_and_in_progress_note(self):
-        s = flat(section(self.text, "3."))
+        s = flat(section(self.workers, "Waves"))
         self.assertIn('start --amend --step <id> [--files "+a"] [--tests "+t"] [--after "+s9"] --why', s)
         self.assertRegex(s, r"in progress that gains an unfinished `after` gets a `note:`, not a stop")
 

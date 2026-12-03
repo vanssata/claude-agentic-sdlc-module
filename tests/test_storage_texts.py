@@ -141,7 +141,7 @@ class TestTexts(unittest.TestCase):
                       read("ai/policies/review-economy.md"))
         self.assertIn("$STATE storage export --task <task> --log <name> --grep <regex>", read("skills/rr-build/SKILL.md"))
         self.assertIn("`questions --sync` is refused", read("skills/rr-build/SKILL.md"))
-        self.assertIn("storage export --task <task> --log <name>", read("skills/rr-build-all/SKILL.md"))
+        self.assertIn("storage export --task <task> --log <name>", read("ai/workers.md"))
 
 
 if __name__ == "__main__":
