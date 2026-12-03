@@ -101,3 +101,18 @@ task through `/rr-plan` and `/rr-build`, or the whole plan one task through
 `/rr-build-all`. The workflow kind is still named per task — a programme plan
 usually mixes features with a characterization-first refactoring, and they stay
 separate rows.
+
+## Who implements
+
+At the build stage `/rr-build` asks who implements. *Off*: the session does, one
+step after another. *On*: parallel workers on BALANCED, one per step, and only
+steps that share no file run together; the session still runs `state.py`, the
+suite and the close. How many run at once comes from the level (`low` 2,
+`medium` 4, `xhigh` 6, `max` the runtime's limit): the project's, else the plan
+profile's. The budgets for suite runs and reviews stay the standard ones; only
+`/rr-build-all` takes the batch budgets.
+
+Two more choices work the same way: research readers before a stage, and the
+simplify pass `/rr-ship` offers before close. After a simplify pass the whole
+suite runs once more. The defaults live in `.ai/policies/workers.json`; a
+missing file means `ask`.

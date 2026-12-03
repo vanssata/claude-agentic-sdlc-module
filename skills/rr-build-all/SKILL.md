@@ -52,8 +52,12 @@ blocking question is not started.
    $STATE start --goal "<the plan's title>" --workflow feature --files "<every file of every step>" \
      --tests "<every test>" [--declare …] --plan-file /path/steps.json \
      --batch --by "<the human's name>" --why "/rr-build-all docs/sdlc/plans/<slug>.md" \
-     [--mode <higher> --by "<name>"]
+     [--from-topic <slug>] [--mode <higher> --by "<name>"]
    ```
+
+   `--from-topic <slug>` takes the picks (workers, research, simplify) the programme's intent or
+   spec already recorded. Asking for this loop is itself the workers choice — it always fans
+   out — so there is no workers question here.
 
    An `after` id must exist and form no cycle; two steps that name one file are ordered by
    `start` itself (`ordered: s4 after s1 (shares …)`), so two implementers never hold one file.
@@ -71,7 +75,7 @@ blocking question is not started.
 
 Read `"$AI_HOME/riskrails/ai-path" workers.md`, section **Waves**, and follow it: the ready steps
 (`$STATE steps --ready`) go to parallel implementers briefed from `agents/implementer.md`, at most
-`batch.parallel` at once; each `RESULT` is `$STATE step-done <id>`, a refused file is
+`cap.n` of `$STATE steps --json` at once (its source and clamp are printed there); each `RESULT` is `$STATE step-done <id>`, a refused file is
 `$STATE start --amend --files "+<path>" --why "…"`. Nothing ready and nothing pending: §4.
 
 ## 4. Tests once, failures fixed as one parallel batch
@@ -110,7 +114,8 @@ into an automatic fix, and a disputed in-scope BLOCKER always reaches the human.
 
 Exit 6 `REVIEW_BUDGET` after `batch.review_rounds_max` passes (shipped 3 — three failed
 reviews) — the next verdict is the human's: the pick in the dialog, or the command it prints,
-in their own terminal. Show the open findings and **stop**. A `verify` past its budget inside
+in their own terminal. Show the open findings and **stop**. Only if they lift the review limit
+there (`review --unlimited`, this task only) does §5 go on, each pass a full one. A `verify` past its budget inside
 this loop is `SUITE_BUDGET`, handled the same way.
 
 ## 6. Ship

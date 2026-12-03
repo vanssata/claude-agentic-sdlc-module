@@ -146,6 +146,11 @@ exit 0
     "max_suite_runs": 8,
     "parallel": 3,
     "tier": "BALANCED"
+  },
+  "cap": {
+    "n": 4,
+    "from": "default:medium",
+    "clamped_by": null
   }
 }
 --- stderr
@@ -207,7 +212,7 @@ $ state.py --root <ROOT> event no_such_event
 exit 1
 --- stdout
 --- stderr
-state.py: unknown event type 'no_such_event' (have: task_started, stage_started, tier_set, tier_raised, plan_registered, scope_change, step_started, step_done, field_set, question_asked, question_answered, gate_requested, gate_approved, gate_rejected, note, handoff_written, runtime_handoff, model_fallback, missed_reroute, schema_migrated, task_closed, findings_closed, review_budget_refused, human_set, weight_set, weight_raised, mode_set, verify_run, review_verdict, decision_opened, consent_recorded, consent_used, consent_voided, decision_declined, decision_settled, decision_fallback, plan_drift, risk_recorded, batch_set)
+state.py: unknown event type 'no_such_event' (have: task_started, stage_started, tier_set, tier_raised, plan_registered, scope_change, step_started, step_done, field_set, question_asked, question_answered, gate_requested, gate_approved, gate_rejected, note, handoff_written, runtime_handoff, model_fallback, missed_reroute, schema_migrated, task_closed, findings_closed, review_budget_refused, human_set, weight_set, weight_raised, mode_set, verify_run, review_verdict, decision_opened, consent_recorded, consent_used, consent_voided, decision_declined, decision_settled, decision_fallback, plan_drift, risk_recorded, batch_set, review_budget_lifted, choice_set)
 
 $ state.py --root <ROOT> ask 'Which cache key?' --option 'A: per locale' --option 'B: global' --recommend A --context src/widget.py:1
 exit 0
@@ -627,6 +632,8 @@ handoffs: 5 · suite runs: 2 · review passes: 0
       "detail": ""
     }
   ],
+  "choices": {},
+  "plan_doc": null,
   "resume_point": {
     "stage": "implementation",
     "step_id": "task",

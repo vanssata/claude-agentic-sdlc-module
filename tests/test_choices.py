@@ -1,0 +1,457 @@
+#!/usr/bin/env python3
+"""exec" python3 -I "$0" "$@"
+WP4a of parallel-light-workers (PLW-R1, R3-R6, R11, R18, R20, R21, R24): `state.py choice`, keyed questions,
+`start --from-topic/--choice`. The pick lives in state.choices (a task) or in the topic's questions file; every
+answer route records it through choices.record_answer; an `X:` answer leaves the key unresolved."""
+
+import json
+import os
+import sys
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "tests"))
+sys.path.insert(0, os.path.join(ROOT, "skills", "ai-task"))
+import test_ai_task_state as tas  # noqa: E402  pylint: disable=wrong-import-position
+import state  # noqa: E402,F401  pylint: disable=wrong-import-position,unused-import  # sets rr_state.fs.ENTRY
+from rr_state import questions as rr_questions  # noqa: E402  pylint: disable=wrong-import-position
+
+WHO = ("--by", "Rita", "--why", "test")
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.p = tas.DialogProject(on=False)
+        self.addCleanup(self.p.close)
+
+    def defaults(self, **kwargs):
+        self.p.write(".ai/policies/workers.json", json.dumps(dict({"version": 1}, **kwargs)))
+
+    def ask(self, kind, stage, *extra):
+        return self.p.ok("choice", "ask", "--kind", kind, "--stage", stage, *extra)
+
+    def first(self, done):
+        return done.stdout.split("\n")[0]
+
+    def answer(self, *assignment, via="prose"):
+        return self.p.ok("answer", *assignment, "--by", "Rita", "--via", via)
+
+    def choices(self):
+        return self.p.state().get("choices")
+
+    def questions(self):
+        return rr_questions.parse_questions(os.path.join(self.p.root, ".ai", "reports", self.p.state()["task_id"], "task.md"))[1]
+
+
+class TestWorkersMatrix(Base):
+    """PLW-R3, R4: project default x pick x stage."""
+
+    def test_on_and_off_print_one_line_and_ask_nothing(self):
+        for setting in ("on", "off"):
+            with self.subTest(setting=setting):
+                self.defaults(workers=setting)
+                if not self.p.in_flight():
+                    self.p.start()
+                for stage in ("plan", "build"):
+                    done = self.ask("workers", stage)
+                    lines = done.stdout.strip().split("\n")
+                    self.assertEqual(lines[0], "CHOICE workers=%s source=project:%s by=workers.json" % (setting, setting))
+                    self.assertTrue(lines[1].startswith("change: python3 "), lines)
+                    self.assertEqual(len(lines), 2)
+                self.assertEqual(self.questions(), [])
+
+    def test_ask_first_stage_asks_four_options_then_a_pick_is_one_line(self):
+        self.p.start()
+        self.assertEqual(self.first(self.ask("workers", "plan")), "CHOICE_ASK Q1 workers")
+        question = self.questions()[0]
+        self.assertEqual(question["key"], "workers")
+        self.assertEqual([k for k, _ in question["options"]], ["A", "B", "C", "D"])
+        self.assertIn("Up to 4 parallel light-model workers", question["question"])
+        self.assertEqual(self.first(self.ask("workers", "plan")), "CHOICE_ASK Q1 workers")      # pending: not asked twice
+        self.assertEqual(len(self.questions()), 1)
+        self.answer("Q1=A")
+        done = self.ask("workers", "build")
+        self.assertEqual(self.first(done), "CHOICE workers=on source=pick by=Rita")
+        self.assertEqual(len(done.stdout.strip().split("\n")), 2)
+        self.assertEqual(self.choices()["workers"]["value"], "on")
+
+    def test_off_pick_is_remembered(self):
+        self.p.start()
+        self.ask("workers", "plan")
+        self.answer("Q1=B")
+        self.assertEqual(self.first(self.ask("workers", "build")), "CHOICE workers=off source=pick by=Rita")
+
+    def test_every_asks_three_options_at_each_stage(self):
+        self.p.start()
+        self.ask("workers", "plan")
+        self.answer("Q1=C")
+        self.assertEqual(self.first(self.ask("workers", "plan")), "CHOICE_ASK Q2 workers")
+        self.assertEqual([k for k, _ in self.questions()[1]["options"]], ["A", "B", "C"])
+        self.assertEqual(self.questions()[1]["key"], "workers.plan")
+        self.answer("Q2=B")
+        self.assertEqual(self.first(self.ask("workers", "plan")), "CHOICE workers=off source=pick:plan by=Rita")
+        self.assertEqual(self.first(self.ask("workers", "build")), "CHOICE_ASK Q3 workers")
+        self.answer("Q3=C")                                          # on for the rest of the task
+        self.assertEqual(self.first(self.ask("workers", "close")), "CHOICE workers=on source=pick by=Rita")
+
+    def test_option_d_records_the_request_and_prints_the_command_without_writing_the_file(self):
+        self.p.start()
+        self.ask("workers", "plan")
+        done = self.answer("Q1=D")
+        self.assertIn("DEFAULT_REQUESTED workers=on — run it after the task closes: python3 ", done.stdout)
+        self.assertIn("rr-setup/setup.py workers --set workers=on", done.stdout)
+        self.assertFalse(os.path.exists(os.path.join(self.p.root, ".ai", "policies", "workers.json")))
+        self.assertTrue(self.choices()["workers"]["default_requested"])
+        self.assertEqual(self.choices()["workers"]["value"], "on")
+
+
+class TestResearchAndTogether(Base):
+    def test_research_is_asked_at_every_stage_under_ask(self):
+        self.p.start()
+        for number, stage in enumerate(("intent", "spec", "plan"), 1):
+            self.assertEqual(self.first(self.ask("research", stage)), "CHOICE_ASK Q%d research" % number)
+            self.answer("Q%d=%s" % (number, "AB"[number % 2]))
+        self.assertEqual([q["key"] for q in self.questions()], ["research.intent", "research.spec", "research.plan"])
+        self.assertEqual(self.choices()["research"]["stages"], {"intent": "off", "spec": "on", "plan": "off"})
+        self.assertEqual(self.first(self.ask("research", "spec")), "CHOICE research=on source=pick:spec by=Rita")
+
+    def test_on_and_off_print_one_line(self):
+        self.defaults(research="off")
+        self.p.start()
+        self.assertEqual(self.first(self.ask("research", "spec")), "CHOICE research=off source=project:off by=workers.json")
+
+    def test_both_owed_are_created_together_and_share_one_dialog_call(self):
+        self.p = tas.DialogProject()
+        self.addCleanup(self.p.close)
+        self.p.start()
+        done = self.ask("workers,research", "plan")
+        lines = done.stdout.split("\n")
+        self.assertEqual(lines[:2], ["CHOICE_ASK Q1 workers", "CHOICE_ASK Q2 research"])
+        self.assertEqual(len([line for line in lines if line.startswith("DIALOG_PENDING ")]), 1)
+        payload = json.loads(lines[next(i for i, line in enumerate(lines) if line.startswith("DIALOG_PENDING ")) + 1])
+        self.assertEqual(len(payload["questions"]), 2)
+        self.assertEqual(len(payload["questions"][0]["options"]), 4)
+        self.assertIn("Deep research before the plan of", payload["questions"][1]["question"])
+
+
+class TestRoutesAndUnresolved(Base):
+    def test_the_file_route_records_the_pick(self):
+        self.p.start()
+        self.ask("workers", "plan")
+        path = os.path.join(self.p.root, ".ai", "reports", self.p.state()["task_id"], "task.md")
+        with open(path, encoding="utf-8") as fh:
+            text = fh.read()
+        self.p.write(os.path.relpath(path, self.p.root), text.replace("[Answer]:\n", "[Answer]: B\n", 1))
+        self.p.ok("questions", "--sync", "--by", "Rita")
+        self.assertEqual(self.choices()["workers"]["value"], "off")
+        event = [e for e in self.p.events(self.p.state()["task_id"]) if e["event"] == "choice_set"][0]
+        self.assertEqual((event["data"]["via"], event["actor"]), ("file", "human"))
+
+    def test_the_picker_route_records_the_pick(self):
+        self.p.start()
+        self.ask("workers", "plan")
+        self.answer("Q1=A", via="picker")
+        self.assertEqual(self.choices()["workers"]["via"], "picker")
+
+    def test_a_free_text_answer_leaves_the_key_unresolved_until_choice_set(self):
+        self.p.start()
+        self.ask("workers", "plan")
+        self.answer("Q1=X:only for the build")
+        self.assertIsNone((self.choices().get("workers") or {}).get("value"))
+        done = self.ask("workers", "build")
+        self.assertEqual(self.first(done), "CHOICE workers=unresolved source=unresolved by=-")
+        self.assertEqual(len(self.questions()), 1)                  # not asked again
+        done = self.p.ok("choice", "set", "workers=on", *WHO)
+        self.assertEqual(done.stdout.strip(), "CHOICE workers=on source=choice set by=Rita")
+        self.assertEqual(self.first(self.ask("workers", "build")), "CHOICE workers=on source=pick by=Rita")
+
+    def test_choice_set_needs_a_name_a_reason_and_a_known_value(self):
+        self.p.start()
+        self.assertNotEqual(self.p.run("choice", "set", "workers=on").returncode, 0)
+        done = self.p.run("choice", "set", "workers=maybe", *WHO)
+        self.assertEqual(done.returncode, 2)
+        self.assertIn("workers takes on, off, every", done.stderr)
+        self.assertEqual(self.p.run("choice", "set", "workers=on", "--by", " ", "--why", "x").returncode, 2)
+
+    def test_choice_set_cannot_be_forged_through_event(self):
+        self.p.start()
+        done = self.p.run("event", "choice_set", "--detail", "workers=on")
+        self.assertEqual(done.returncode, 5)
+
+    def test_a_stage_pick_by_choice_set(self):
+        self.p.start()
+        self.p.ok("choice", "set", "research=on", "--stage", "spec", *WHO)
+        self.assertEqual(self.choices()["research"]["stages"], {"spec": "on"})
+        self.assertEqual(self.first(self.ask("research", "spec")), "CHOICE research=on source=pick:spec by=Rita")
+
+    def test_an_old_questions_file_parses_as_before(self):
+        self.p.start()
+        self.p.ok("ask", "Pick one", "--option", "A: one", "--option", "B: two")
+        question = self.questions()[0]
+        self.assertIsNone(question["key"])
+        shown = json.loads(self.p.ok("questions", "--format", "json").stdout)
+        self.assertNotIn("key", shown[0])
+        self.assertNotIn("key:", self.p.task_md(self.p.state()["task_id"]))
+        self.assertEqual(self.p.ok("answer", "Q1=A").returncode, 0)
+        self.assertNotIn("choices", {k for k, v in (self.choices() or {}).items() if v})
+
+
+class TestUpgradeAndPlan(Base):
+    def test_a_task_started_before_the_picks_resolves_off_and_is_never_asked(self):
+        self.p.start()
+        data = self.p.state()
+        del data["choices"]
+        self.p.write(".ai/state/state.json", json.dumps(data))
+        for kind, value in (("workers", "off"), ("research", "off"), ("simplify", "skip")):
+            done = self.ask(kind, "close")
+            self.assertEqual(self.first(done), "CHOICE %s=%s source=upgrade by=-" % (kind, value))
+        self.assertEqual(self.questions(), [])
+        self.assertNotIn("choices", self.p.state())
+
+    def test_a_new_task_is_distinguishable(self):
+        self.p.start()
+        self.assertEqual(self.choices(), {})
+
+    def test_a_pick_on_an_upgraded_task_keeps_its_other_kinds_off(self):
+        self.p.start()
+        data = self.p.state()
+        del data["choices"]
+        self.p.write(".ai/state/state.json", json.dumps(data))
+        self.p.ok("choice", "set", "workers=on", *WHO)
+        self.assertEqual(self.first(self.ask("workers", "build")), "CHOICE workers=on source=pick by=Rita")
+        self.assertEqual(self.first(self.ask("research", "build")), "CHOICE research=off source=upgrade by=-")
+
+    def test_codex_free_asks_neither_and_says_why(self):
+        self.p.profile({"plan": "free", "profile": "free", "workers": {"level": "off"}, "tiers": {}})
+        self.p.start(runtime="codex")
+        for kind in ("workers", "research"):
+            done = self.p.ok("choice", "ask", "--kind", kind, "--stage", "plan", runtime="codex",
+                             env={"CODEX_HOME": self.p.home})
+            lines = done.stdout.strip().split("\n")
+            self.assertEqual(lines[0], "CHOICE %s=off source=plan:free by=profile" % kind)
+            self.assertIn("no workers or research on this plan", lines[1])
+        self.assertEqual(self.questions(), [])
+
+    def test_no_task_and_no_topic_is_unrecorded(self):
+        done = self.ask("workers,research", "plan")
+        self.assertEqual(done.stdout.strip().split("\n"), ["CHOICE_UNRECORDED workers", "CHOICE_UNRECORDED research"])
+        self.defaults(workers="on")
+        self.assertEqual(self.first(self.ask("workers", "plan")), "CHOICE workers=on source=project:on by=workers.json")
+
+
+class TestTopicAndStart(Base):
+    SLUG = "demo"
+
+    def topic_ask(self, kind, stage):
+        return self.p.ok("choice", "ask", "--kind", kind, "--stage", stage, "--topic", self.SLUG)
+
+    def setUp(self):
+        super().setUp()
+        os.makedirs(os.path.join(self.p.root, "docs", "sdlc", "intent"))
+
+    def test_a_topic_question_is_keyed_and_its_answers_carry_to_every_row_task(self):
+        self.assertEqual(self.first(self.topic_ask("workers,research", "intent")), "CHOICE_ASK Q1 workers")
+        self.p.ok("answer", "Q1=A", "Q2=B", "--topic", self.SLUG, "--via", "self", "--by", "claude")
+        self.assertEqual(self.first(self.topic_ask("workers", "spec")), "CHOICE workers=on source=pick by=claude")
+        for _ in range(2):                                            # a second row-task of the same programme
+            done = self.p.ok("start", "--from-topic", self.SLUG, "--goal", "row", "--workflow", "feature",
+                             "--files", "src/widget.py", *tas.ZERO, "--mode", "light", "--by", "test", "--by", "test")
+            picks = self.choices()
+            self.assertEqual((picks["workers"]["value"], picks["workers"]["via"]), ("on", "topic"))
+            self.assertEqual(picks["research"]["stages"], {"intent": "off"})
+            self.assertIn("started", done.stdout)
+            [event] = [e for e in self.p.events(self.p.state()["task_id"]) if e["event"] == "choice_set"][:1]
+            self.assertEqual(event["data"]["source"], "topic:demo")
+            self.p.ok("close", "--abandon")
+
+    def test_choice_set_on_a_topic_answers_its_question(self):
+        self.topic_ask("workers", "intent")
+        self.p.ok("answer", "Q1=X:later", "--topic", self.SLUG, "--via", "self")
+        self.p.ok("choice", "set", "workers=off", "--topic", self.SLUG, *WHO)
+        self.assertEqual(self.first(self.topic_ask("workers", "spec")), "CHOICE workers=off source=pick by=Rita")
+
+    def test_start_choice_flags(self):
+        self.p.start("--choice", "workers=every", "--choice", "research=off")
+        picks = self.choices()
+        self.assertEqual((picks["workers"]["value"], picks["research"]["value"]), ("every", "off"))
+        self.assertEqual(picks["workers"]["via"], "start")
+
+    def test_start_refuses_a_bad_choice_or_a_missing_topic(self):
+        for extra, text in ((("--choice", "workers=maybe"), "--choice takes workers=on|off|every"),
+                            (("--choice", "simplify=run"), "--choice takes"), (("--choice", "workers"), "--choice takes"),
+                            (("--from-topic", "nope"), "--from-topic nope: there is no docs/sdlc/intent/nope.questions.md")):
+            with self.subTest(extra=extra):
+                done = self.p.run("start", "--goal", "g", "--workflow", "feature", "--files", "src/widget.py", *tas.ZERO, *extra)
+                self.assertEqual(done.returncode, 2, done.stderr)
+                self.assertIn(text, done.stderr)
+                self.assertFalse(self.p.in_flight())
+
+    def test_topic_mode_works_without_ai(self):
+        import shutil  # pylint: disable=import-outside-toplevel
+        shutil.rmtree(os.path.join(self.p.root, ".ai"))
+        done = self.p.ok("choice", "ask", "--kind", "workers", "--stage", "intent", "--topic", self.SLUG)
+        self.assertEqual(self.first(done), "CHOICE_ASK Q1 workers")
+
+
+class TestSimplify(Base):
+    def test_ask_blocks_close_with_exit_4_until_answered(self):
+        self.p.start()
+        self.assertEqual(self.first(self.ask("simplify", "close")), "CHOICE_ASK Q1 simplify")
+        question = self.questions()[0]
+        self.assertEqual((question["key"], [k for k, _ in question["options"]]), ("simplify", ["A", "B"]))
+        done = self.p.run("close")
+        self.assertEqual(done.returncode, 4, done.stdout + done.stderr)
+        self.assertIn("QUESTIONS_PENDING", done.stderr)
+        self.answer("Q1=B")
+        self.assertEqual(self.choices()["simplify"]["value"], "skip")
+        self.assertEqual(self.first(self.ask("simplify", "close")), "CHOICE simplify=skip source=pick by=Rita")
+
+    def test_off_asks_nothing_and_on_runs_without_asking(self):
+        self.defaults(simplify="off")
+        self.p.start()
+        self.assertEqual(self.first(self.ask("simplify", "close")), "CHOICE simplify=skip source=project:off by=workers.json")
+        self.defaults(simplify="on")
+        done = self.ask("simplify", "close")
+        self.assertEqual(self.first(done), "CHOICE simplify=run source=project:on by=workers.json")
+        self.assertEqual(self.questions(), [])
+        self.assertIsNotNone(self.choices()["simplify"]["tree_before"])
+
+    def test_a_run_pick_records_the_tree_and_done_records_the_files(self):
+        self.p.start("--files", "src/widget.py,src/other.py")
+        self.ask("simplify", "close")
+        self.answer("Q1=A")
+        simplify = self.choices()["simplify"]
+        self.assertEqual(simplify["value"], "run")
+        self.assertTrue(simplify["tree_before"])
+        self.p.write("src/widget.py", "x = 2\n")
+        self.p.ok("choice", "set", "simplify=done", *WHO)
+        simplify = self.choices()["simplify"]
+        self.assertEqual((simplify["value"], simplify["files_changed"]), ("done", ["src/widget.py"]))
+        self.assertNotEqual(simplify["tree_after"], simplify["tree_before"])
+
+    def test_done_without_run_is_refused(self):
+        self.p.start()
+        done = self.p.run("choice", "set", "simplify=done", *WHO)
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("simplify=done follows simplify=run", done.stderr)
+
+
+class TestDisplays(Base):
+    def test_nothing_extra_without_a_pick(self):
+        self.p.start()
+        self.assertNotIn("choices", self.p.ok("status").stdout)
+        self.assertNotIn("Choices", self.p.ok("handoff", "--print").stdout)
+        self.assertNotIn("choices", self.p.task_md(self.p.state()["task_id"]))
+
+    def test_picks_cap_and_simplify_show_in_status_handoff_and_task_md(self):
+        self.p.start()
+        self.ask("workers", "plan")
+        self.answer("Q1=A")
+        self.ask("workers", "build")
+        for text in (self.p.ok("status").stdout, self.p.ok("handoff", "--print").stdout,
+                     self.p.task_md(self.p.state()["task_id"])):
+            self.assertIn("workers on by Rita · cap 4 (default:medium)", text)
+
+    def test_choice_show_lists_each_kind_and_the_cap(self):
+        self.p.start()
+        text = self.p.ok("choice", "show").stdout
+        self.assertIn("workers: ask · source ask", text)
+        self.assertIn("cap: 4 (default:medium)", text)
+        shown = json.loads(self.p.ok("choice", "show", "--json").stdout)
+        self.assertEqual((shown["cap"]["n"], shown["legacy"]), (4, False))
+
+
+class TestReviewFixes(Base):
+    """Review 1: the printed change command works as printed (H1), a second simplify ask keeps the record (H2), an
+    unattended run never stops on the shipped default (M3)."""
+
+    def change(self, done, value):
+        """Run the `change:` line of an ask's output, its `<a|b>` values narrowed to `value`."""
+        line = next(l for l in done.stdout.split("\n") if l.startswith("change: "))
+        words = line.split()
+        words = words[words.index("set") + 2:words.index("--by")]
+        kind = line.split(" set ")[1].split("=")[0]
+        return self.p.ok("choice", "set", "%s=%s" % (kind, value), *words, *WHO)
+
+    def test_a_stage_pick_is_changed_by_the_printed_command(self):
+        self.p.start()
+        self.ask("workers", "build")
+        self.answer("Q1=C")
+        self.ask("workers", "build")
+        self.answer("Q2=A")                                        # workers for this stage
+        done = self.ask("workers", "build")
+        self.assertEqual(self.first(done), "CHOICE workers=on source=pick:build by=Rita")
+        self.change(done, "off")
+        self.assertEqual(self.first(self.ask("workers", "build")), "CHOICE workers=off source=pick:build by=Rita")
+
+    def test_a_research_pick_is_changed_by_the_printed_command(self):
+        self.p.start()
+        self.ask("research", "spec")
+        self.answer("Q1=A")
+        done = self.ask("research", "spec")
+        self.change(done, "off")
+        self.assertEqual(self.first(self.ask("research", "spec")), "CHOICE research=off source=pick:spec by=Rita")
+
+    def test_an_unscoped_set_clears_the_stage_values_it_supersedes(self):
+        self.p.start()
+        self.ask("workers", "build")
+        self.answer("Q1=C")
+        self.ask("workers", "build")
+        self.answer("Q2=A")
+        self.p.ok("choice", "set", "workers=off", *WHO)
+        self.assertEqual(self.first(self.ask("workers", "build")), "CHOICE workers=off source=pick by=Rita")
+
+    def test_a_topic_pick_is_changed_by_the_printed_command_and_the_newest_wins(self):
+        os.makedirs(os.path.join(self.p.root, "docs", "sdlc", "intent"))
+
+        def topic(kind, stage):
+            return self.p.ok("choice", "ask", "--kind", kind, "--stage", stage, "--topic", "demo")
+
+        topic("workers", "intent")
+        self.p.ok("answer", "Q1=C", "--topic", "demo", "--via", "prose", "--by", "Rita")
+        topic("workers", "spec")
+        self.p.ok("answer", "Q2=C", "--topic", "demo", "--via", "prose", "--by", "Rita")     # on for the rest
+        done = topic("workers", "plan")
+        self.assertEqual(self.first(done), "CHOICE workers=on source=pick by=Rita")
+        self.change(done, "off")
+        self.assertEqual(self.first(topic("workers", "plan")), "CHOICE workers=off source=pick by=Rita")
+        topic("research", "spec")
+        self.p.ok("answer", "Q4=A", "--topic", "demo", "--via", "prose", "--by", "Rita")
+        done = topic("research", "spec")
+        self.change(done, "off")
+        self.assertEqual(self.first(topic("research", "spec")), "CHOICE research=off source=pick:spec by=Rita")
+
+    def test_asking_simplify_again_keeps_the_recorded_pass(self):
+        self.p.start("--files", "src/widget.py")
+        self.ask("simplify", "close")
+        self.answer("Q1=A")
+        before = dict(self.choices()["simplify"])
+        self.p.write("src/widget.py", "x = 2\n")
+        done = self.ask("simplify", "close")
+        self.assertIn("already started", done.stdout)
+        self.assertIn("choice set simplify=done", done.stdout)
+        self.assertEqual({k: self.choices()["simplify"][k] for k in ("tree_before", "via", "by", "at")},
+                         {k: before[k] for k in ("tree_before", "via", "by", "at")})
+        self.p.ok("choice", "set", "simplify=done", *WHO)
+        simplify = self.choices()["simplify"]
+        self.assertEqual((simplify["value"], simplify["tree_before"], simplify["files_changed"]),
+                         ("done", before["tree_before"], ["src/widget.py"]))
+
+    def test_unattended_ask_resolves_off_without_a_question(self):
+        self.p.start()
+        done = self.p.ok("choice", "ask", "--kind", "workers,research", "--stage", "build", env={"AI_UNATTENDED": "1"})
+        lines = done.stdout.split("\n")
+        self.assertEqual(lines[0], "CHOICE workers=off source=unattended by=-")
+        self.assertIn("unattended", lines[1])
+        self.assertIn("CHOICE research=off source=unattended by=-", lines)
+        done = self.p.ok("choice", "ask", "--kind", "simplify", "--stage", "close", env={"AI_UNATTENDED": "1"})
+        self.assertEqual(self.first(done), "CHOICE simplify=skip source=unattended by=-")
+        self.assertEqual(self.questions(), [])
+        self.assertEqual(self.p.run("close", env={"AI_UNATTENDED": "1"}).returncode, self.p.run("close").returncode)
+        self.defaults(workers="on")
+        done = self.p.ok("choice", "ask", "--kind", "workers", "--stage", "build", env={"AI_UNATTENDED": "1"})
+        self.assertEqual(self.first(done), "CHOICE workers=on source=project:on by=workers.json")
+
+
+if __name__ == "__main__":
+    unittest.main()

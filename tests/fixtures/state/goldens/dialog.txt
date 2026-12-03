@@ -393,6 +393,8 @@ handoffs: 6 · suite runs: 1 · review passes: 1
       "detail": ""
     }
   ],
+  "choices": {},
+  "plan_doc": null,
   "resume_point": {
     "stage": "implementation",
     "step_id": "task",

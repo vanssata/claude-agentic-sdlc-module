@@ -26,15 +26,24 @@ domain at 2 is full whatever W is.
 
 - **light** — plan inline, edit, `verify --scope all`, `close`. No review unless
   one of the two facts is red; no human stop.
-- **guarded** — the plan in plan mode, which the human accepts; one review on
+- **guarded** — the plan made in the runtime's plan mode, which the human accepts; one review on
   BALANCED; e2e runs.
-- **full** — a written plan the human accepts; one review on STRONG (security
+- **full** — a written plan, made in plan mode, which the human accepts; one review on STRONG (security
   focus when domain is 2); `close` asks the human to approve the tree in their
   own terminal. Full and irreversible adds `approve --confirm` naming the
   operation.
 
 The mode only rises during a task (`verify` and `close` re-score reversibility
 and domain from the diff); lowering it is the human's.
+
+## Workers, research, simplify
+
+Three picks the human owns, asked with `state.py choice ask --kind
+workers|research|simplify --stage …` and recorded per task: workers (one
+session or parallel light workers), research (read-only readers before a plan),
+simplify (a cleanup pass after the last green verify). The project default is
+`.ai/policies/workers.json`, set with `setup.py workers`. `ai/workers.md` has
+the rules.
 
 ## Batch — one task for a whole plan
 
@@ -63,8 +72,8 @@ mode closes without a review.
    `state.py start --amend --files "+a" --why "…"`. A refusal is not a hint to
    reword.
 2. **Never the human's decision.** No agent approves, lowers a mode, runs past
-   a budget (`SUITE_BUDGET`, `REVIEW_BUDGET`), answers a question for the human,
-   or passes `--confirm-delete`. Print the command; the human runs it.
+   a budget (`SUITE_BUDGET`, `REVIEW_BUDGET`), lifts the review limit, answers a
+   question for the human, or passes `--confirm-delete`. Print the command; the human runs it.
 3. **Never commit, push, merge or deploy.** The task ends at `close`; the
    commit is the human's.
 

@@ -94,7 +94,8 @@ A task gets **two passes**: one full review and one scoped re-review, at every
 tier. That holds whoever asks — a re-review the human requests is one of the
 two, a cross-vendor review is one, and the parallel dimensions of §4 together
 are one. When both are spent, a third pass is not the next move: the human
-decides the verdict. One exception, chosen per project or per task: a **batch**
+decides the verdict, or lifts the limit for this task (`review --unlimited`, theirs
+alone), after which passes go on as ordinary ones. One exception, chosen per project or per task: a **batch**
 task (`/rr-build-all`, `weight.json` `batch.*`) runs a whole plan as one task,
 and its passes are full ones — `batch.review_rounds_max` of them (three as
 shipped), each after a fix batch — before the same stop: the pass past that
@@ -209,6 +210,6 @@ plans its work.
   the mind.
 - A blocker still returns to implementation, however late it arrives. Past the
   two passes of §3 — `batch.review_rounds_max` passes in a batch task — a human,
-  not another pass, decides that it closed.
+  not another pass, decides that it closed, unless they lifted the limit (§3).
 - The probe is the manager's own work and never replaces the adversarial pass. It
   exists so the pass starts further in, not so it happens less.

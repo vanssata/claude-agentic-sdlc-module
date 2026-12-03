@@ -169,7 +169,7 @@ class InstallDryRun(ScratchCase):  # pylint: disable=too-many-public-methods  # 
             subs = {"$target": target}
             _rc, out = self.dry("--target", target, "--plan", "max", "--codex-plan", "plus",
                                HOME=self.path("h-" + target), CODEX_DIR=self.path("none-x"))
-            n = len([ln for ln in out.split("\n") if ln == "   shared:  riskrails/ai (26 files), riskrails/ai-path"])
+            n = len([ln for ln in out.split("\n") if ln == "   shared:  riskrails/ai (27 files), riskrails/ai-path"])
             self.ok("$target: the would-install list names the shared tree once", n == 1, "shared line count %d\n%s" % (n, out), subs)
             skills = "\n".join(re.findall(r"^   skills:  (.*)$", out, re.M))
             missing = [s for s in "rr-setup rr-spec rr-plan rr-build rr-review rr-ship rr-status".split()
@@ -245,7 +245,7 @@ class InstallDryRun(ScratchCase):  # pylint: disable=too-many-public-methods  # 
         self.ok("balanced-max offers no Fable", "fable[1m]" not in outb, outb)
         self.ok("balanced-max renders no xhigh", not line_eq(outb, "effort: xhigh"), outb)
         self.ok("--plan balanced-max selects the Codex balanced-max profile", "== codex: plan=balanced-max" in outb, outb)
-        self.ok("Codex readers run on Luna", "| FAST | `gpt-5.6-luna`" in outb, outb)
+        self.ok("Codex readers run on Luna", "| FAST | `gpt-6-luna`" in outb, outb)
         _rc, o = self.dry("--target", "claude", "--plan", "balanced-max", "--fable", "yes")
         self.ok("--fable yes is refused on balanced-max", "fable=no" in o, o)
 

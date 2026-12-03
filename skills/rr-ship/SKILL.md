@@ -18,6 +18,33 @@ STATE="python3 $AI_HOME/skills/ai-task/state.py"
 `--abandon` drops the task: `$STATE close --abandon` archives it without the
 checks. Say what was left unfinished, and stop.
 
+## 0. Simplify
+
+In every mode, before close, after the review and the last green verify:
+
+```bash
+$STATE choice ask --kind simplify --stage close
+```
+
+`off` asks nothing. `CHOICE_ASK` means a question is pending: it blocks `verify` and `close`
+(exit 4), so the human answers it first. **Skip** goes straight to §1. **Run:**
+
+1. Under Claude Code call `/simplify` through the Skill tool (it starts four agents itself).
+   Otherwise, or under Codex, start one BALANCED agent briefed from `agents/simplifier.md` with
+   the task's files and the base for `git diff <base>`.
+2. `git status --short` against the task's files: revert only the simplify pass's own edits to
+   files outside them, never the task's work.
+3. `$STATE verify --scope all`, once.
+4. `$STATE choice set simplify=done --by "<name>" --why "<why>"`. Then §1.
+
+The edits land after the review, so the suite is the only check on them. A spent suite budget
+(`SUITE_BUDGET`, exit 6) is the human's run, as in `/rr-build` §4; stop there.
+
+**Resume.** Asking again after a stop (also after `SUITE_BUDGET`) prints `simplify=run` and a second
+line: the pass was already started, and what remains is `verify --scope all` and
+`choice set simplify=done`. Do not simplify again unless no edit was made. The ask never touches the
+recorded tree, name or route of the first pick.
+
 ## 1. Close
 
 ```bash

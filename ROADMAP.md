@@ -103,7 +103,7 @@ touch the files of a task. The ones that shape the next work:
   `/sdlc-*` and the rest), the `<home>/claude-agentic` symlink and the
   `current.json` fallback were removed in 4.0; they do not come back.
 
-## 5. Next, for 4.5.0: the platform's own diet
+## 5. Next, for 4.7.0: the platform's own diet
 
 A refactoring of its own (constitution C3), never mixed with a feature change.
 Two things to settle in its spec: which design limits `.pylintrc` should turn

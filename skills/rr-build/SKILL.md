@@ -6,7 +6,7 @@ argument-hint: [what you want done] | --resume
 
 # /rr-build $ARGUMENTS
 
-You implement, in this session, and keep your own context small. The same
+You keep your own context small; who implements is the workers choice (§2). The same
 under Claude Code and Codex; resolve the install root once:
 
 ```bash
@@ -39,7 +39,7 @@ $STATE handoff --print
   `$ARGUMENTS` asks for something else, say what is in flight and ask whether to
   finish it, or drop it with `$STATE close --abandon`. Never discard it silently.
   A handoff line `Batch: on` means the task runs the loop of `/rr-build-all` —
-  parallel implementers and fixers, its own budgets — continue there.
+  its own budgets — continue there.
 - **`Handed to <the other runtime>`:** every state change exits 7 until that
   runtime resumes it. Say where to resume; take it back with
   `$STATE handoff --to <this runtime>` only when asked. `Handed to <this
@@ -54,7 +54,17 @@ files — open risks, residual findings, decisions and why, within a token budge
 read-only: `$STATE recall --files "<the task's files>"` (`memory show <id>` for
 one task in full).
 
-Implement it yourself. The scope guard refuses an edit to a file the task does
+At the build stage ask who implements:
+
+```bash
+$STATE choice ask --kind workers --stage build
+```
+
+`off` — you implement, in this session. `on` — `"$AI_HOME/riskrails/ai-path" workers.md`, sections
+**Waves** and then **Fixers** for a red suite: the standard budgets stay, the session still calls
+`state.py`. `CHOICE_ASK` means a question is pending: the human answers it, then go on.
+
+The scope guard refuses an edit to a file the task does
 not name. That refusal is the plan being enforced, not an obstacle:
 
 ```

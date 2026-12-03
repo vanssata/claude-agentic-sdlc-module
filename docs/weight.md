@@ -41,7 +41,11 @@ W 3 → guarded   hints none · unknown none · light ≤2 · guarded 3–7 · f
 `W = Σ axes`. The modes, with the numbers read from `weight.json.modes`:
 light ≤ 2, guarded 3–7, full ≥ 8, or reversibility = 2, or domain = 2. When
 both reversibility and domain are 2, the mode is full_irreversible: three
-human stops, and the confirmation names the operation.
+human stops, and the confirmation names the operation. Light has no stop of its
+own (no plan to accept, no approval); the questions that exist in every mode are
+the project's `workers` and `simplify` settings under `ask`, which put one
+question each to the human (`off` removes it, `on` answers it), and research
+per stage.
 
 **Why light ≤ 2 and not ≤ 3.** At ≤ 3, a regex fix in a hot guard script (scope 2 +
 behaviour 1) and an ArgoCD `env/dev` manifest (reversibility 1 + scope 1 +
@@ -147,6 +151,7 @@ table gains one section the loop reads instead of the two budgets above:
   re-review of one row's change. A batch task's fix batch spans many files and several
   subagents, so every pass is a full one, and the developer's rule — "after three failed
   reviews, a human" — is the fourth pass refused: `REVIEW_BUDGET`, exactly as today.
+  There the human may also lift the limit for the task (`review --unlimited`).
 - **`max_suite_runs` 8.** One run after the last step, one after its fix batch, and up to two
   per review round for three rounds. Past it, `SUITE_BUDGET` is the human's run.
 - **`parallel` 3, `tier` BALANCED.** Three or more agents at once never run above BALANCED

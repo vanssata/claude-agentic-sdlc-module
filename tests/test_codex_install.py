@@ -183,7 +183,7 @@ class CodexInstall(ScratchCase):  # pylint: disable=too-many-public-methods  # o
         self.check("the dry run exits 0", rc == 0, out)
         self.check("the target directory is untouched", os.listdir(probe) == [], os.listdir(probe))
         self.check("the dry run names the model it would set",
-                   has('would have added model = "gpt-5.6-sol"', out), out)
+                   has('would have added model = "gpt-6.2-sol"', out), out)
         self.check("the AGENTS.md block renders completely", not has("{{", out),
                    "an unrendered placeholder reached the output")
         self.check("the managed block is shown", has("riskrails:start", out), "the managed block should be printed")
@@ -261,12 +261,12 @@ class CodexInstall(ScratchCase):  # pylint: disable=too-many-public-methods  # o
 
     def test_05_the_session_defaults_to_sol_at_high_effort(self):
         cfg = os.path.join(self.dir, "config.toml")
-        self.check("model = gpt-5.6-sol", toml_get(cfg, "model") == "gpt-5.6-sol",
-                   "model should be gpt-5.6-sol, got %s" % toml_get(cfg, "model"))
+        self.check("model = gpt-6.2-sol", toml_get(cfg, "model") == "gpt-6.2-sol",
+                   "model should be gpt-6.2-sol, got %s" % toml_get(cfg, "model"))
         self.check("model_reasoning_effort = high", toml_get(cfg, "model_reasoning_effort") == "high",
                    "effort should be high")
         self.check("agents are enabled", toml_get(cfg, "agents.enabled") == "True", "agents.enabled should be true")
-        self.check("subagents default to Terra", toml_get(cfg, "agents.default_subagent_model") == "gpt-5.6-terra",
+        self.check("subagents default to Terra", toml_get(cfg, "agents.default_subagent_model") == "gpt-6.1-terra",
                    "subagent default should be Terra")
         self.check("subagents default to medium effort",
                    toml_get(cfg, "agents.default_subagent_reasoning_effort") == "medium",
@@ -414,8 +414,8 @@ class CodexInstall(ScratchCase):  # pylint: disable=too-many-public-methods  # o
         routing = read(os.path.join(self.dir, "riskrails", "routing.md"))
         self.check("exactly one managed block", count_lines("riskrails:start", agents) == 1,
                    "expected one managed block")
-        self.check("routing.md names the BALANCED model", has("gpt-5.6-terra", routing), "routing.md should name Terra")
-        self.check("routing.md names the EXPERT model", has("gpt-6-astra", routing), "routing.md should name Astra")
+        self.check("routing.md names the BALANCED model", has("gpt-6.1-terra", routing), "routing.md should name Terra")
+        self.check("routing.md names the EXPERT model", has("gpt-6.2-astra", routing), "routing.md should name Astra")
         self.check("the block carries tiers, not model names", has("Models are tiers, not names", agents),
                    "the block should carry tiers, not names")
         self.check("the block carries the pipeline contract", has("rr-build", agents),
@@ -472,8 +472,8 @@ class CodexInstall(ScratchCase):  # pylint: disable=too-many-public-methods  # o
         orig_copy = self.path("config.orig")
         write(orig_copy, original)
         self.codex(dir2)
-        self.check("the managed model key is updated in place", toml_get(cfg, "model") == "gpt-5.6-sol",
-                   "model should be gpt-5.6-sol")
+        self.check("the managed model key is updated in place", toml_get(cfg, "model") == "gpt-6.2-sol",
+                   "model should be gpt-6.2-sol")
         self.check("the managed effort key is updated in place", toml_get(cfg, "model_reasoning_effort") == "high",
                    "effort should be high")
         self.check("an unrelated top-level key survives", toml_get(cfg, "service_tier") == "fast",
@@ -486,7 +486,7 @@ class CodexInstall(ScratchCase):  # pylint: disable=too-many-public-methods  # o
         self.check("an unmanaged key inside [agents] survives", toml_get(cfg, "agents.interrupt_message") == "False",
                    "agents.interrupt_message was lost")
         self.check("the managed [agents] keys are added alongside it",
-                   toml_get(cfg, "agents.default_subagent_model") == "gpt-5.6-terra",
+                   toml_get(cfg, "agents.default_subagent_model") == "gpt-6.1-terra",
                    "the subagent default was not added")
         self.check("comments survive", has("# my own notes, keep these", read(cfg)), "a comment was dropped")
         backup = os.path.join(dir2, "backups", today(), "config.toml")

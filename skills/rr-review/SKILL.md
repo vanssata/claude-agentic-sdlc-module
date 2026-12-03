@@ -30,7 +30,11 @@ STATE="python3 $AI_HOME/skills/ai-task/state.py"
 (`review_rounds_max`): one full review and one scoped re-review. The pass past
 it exits 6 `REVIEW_BUDGET` — the next verdict is the human's, from their own
 terminal, with the command it prints, or the pick in the dialog (`DIALOG_PENDING`,
-then the picked command verbatim, once). Never a third pass. A batch task
+then the answers in question order: a picked command verbatim, once; a "Keep …"
+with `$STATE decision settle --id <id>` before the next command). The dialog's second question lifts the limit
+for this task only (`review --unlimited`): the human's pick, or their terminal,
+never yours and never unattended. After it a pass is an ordinary one, with its
+FINDINGS block; without it, never a third pass. A batch task
 (`/rr-build-all`) has its own budget, `batch.review_rounds_max` full passes
 (shipped three): after a `blockers_open` fix batch the next pass is a full one,
 and the pass past the budget is the human's the same way.
@@ -95,9 +99,11 @@ Continue from the verdict §3 recorded; do not record it again. Whatever the
 verdict, each MEDIUM and LOW is one `$STATE memory risk add`
 (`.ai/project/known-risks.md` amended into the task if missing), not a fix.
 
-- **pass:** `/rr-ship`, i.e. `$STATE close` directly: the verdict is already
-  recorded. (To record and close in one call, §3's `review --verdict pass … <<'EOF' && $STATE close`;
-  `review` exits 0 for every verdict, so that chain is for `pass` only.)
+- **pass:** `/rr-ship`, starting at its §0 (Simplify: the question is asked in every
+  mode before close); the verdict is already recorded. Never `$STATE close` straight from here. Only
+  when `choice ask --kind simplify --stage close` prints `off`, or the pick is already recorded, may
+  §3's `review --verdict pass … <<'EOF' && $STATE close` record and close in one call
+  (`review` exits 0 for every verdict, so that chain is for `pass` only); otherwise it would skip the question.
 - **pass_with_findings:** fix every in-scope HIGH in one batch, then
   `$STATE verify --scope all --after-fix "H1,H2: <one line>"` and
   `$STATE review --closes "H1,H2"`. The findings close on that green run, on a

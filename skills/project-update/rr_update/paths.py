@@ -71,7 +71,7 @@ SHARED_SET = frozenset((
     ".ai/policies/review-economy.md",
     ".ai/agents/context.md", ".ai/agents/discovery.md", ".ai/agents/implementer.md",
     ".ai/agents/planner.md", ".ai/agents/release.md", ".ai/agents/reviewer.md", ".ai/agents/risk.md",
-    ".ai/agents/security.md", ".ai/agents/tester.md",
+    ".ai/agents/security.md", ".ai/agents/simplifier.md", ".ai/agents/tester.md",
     ".ai/templates/task-context.md", ".ai/templates/impact-report.md", ".ai/templates/review-report.md",
     ".ai/templates/release-report.md", ".ai/templates/architecture-decision.md",
     ".ai/templates/implementation-plan.md",

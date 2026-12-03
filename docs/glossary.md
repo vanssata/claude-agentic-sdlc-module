@@ -24,6 +24,17 @@ been used yet.
 human's approval of a full-mode task at close. The *decision gate* holds every
 tool while a decision is open ("waiting on you", below).
 
+**Workers.** Parallel implementers for file-disjoint steps of one task; the
+session still plans, reads each worker's result and decides. Off, the session
+implements alone. The project's default (`ask`, `on` or `off`, with `research`,
+`simplify` and `workers_level`) is `.ai/policies/workers.json`, set by
+`/rr-setup`; a task's own pick overrides it. The **cap** is how many run at
+once: the level's count (low 2, medium 4, xhigh 6, max), never above the
+runtime's own limit. `state.py choice show` lists the picks.
+
+**Simplify.** The last pass of a task: after the final green verify, one agent
+trims what the task added; `simplify=ask` puts it to you as a question.
+
 **Mode.** How much process a task gets: `light` (inline plan, no review unless
 a fact is red), `guarded` (a plan you accept, one review) or `full` (a written
 plan, a STRONG review, and your approval of the tree). `full_irreversible` is
@@ -43,7 +54,8 @@ can pick in the dialog.
 **Budget.** What a task may spend before a human decides. Suite runs: how many
 times `verify` may run the whole suite (`SUITE_BUDGET`). Review passes: how
 many reviews may fail before the next verdict is yours (`REVIEW_BUDGET`). Past
-either, a decision asks whether to go on.
+either, a decision asks whether to go on; for reviews it also offers to lift the
+limit for this one task.
 
 **Verify.** `state.py verify`: runs the project's verification command and
 records the result. Close needs a green one on the tree as it is.

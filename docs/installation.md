@@ -5,37 +5,37 @@ version: `npx riskrails` alone runs whatever was published last, and the hooks
 it installs see every command an agent runs.
 
 ```bash
-npx riskrails@4.5.0                       # detects Claude Code, Codex, or both, and updates each
-npx riskrails@4.5.0 --target codex        # auto | claude | codex | both
-npx riskrails@4.5.0 --dry-run             # print what would be written, write nothing
-npx riskrails@4.5.0 --home ~/alt-claude   # another Claude home (--codex-home for Codex)
+npx riskrails@4.6.0                       # detects Claude Code, Codex, or both, and updates each
+npx riskrails@4.6.0 --target codex        # auto | claude | codex | both
+npx riskrails@4.6.0 --dry-run             # print what would be written, write nothing
+npx riskrails@4.6.0 --home ~/alt-claude   # another Claude home (--codex-home for Codex)
 # The installer does not read CLAUDE_CONFIG_DIR or CODEX_HOME: with a home other than
 # ~/.claude or ~/.codex, pass it with --home / --codex-home (or CLAUDE_DIR / CODEX_DIR).
 
 # Claude-side options. The plan is detected from ~/.claude.json (organizationRateLimitTier
 # tells Max 5x from 20x; a Team account by its seat) and, on a terminal, proposed for you
 # to confirm with Enter; --yes takes the detection, or the plan recorded last time, without asking:
-npx riskrails@4.5.0 --plan pro            # Pro: opusplan session, opus pinned for STRONG and EXPERT
-npx riskrails@4.5.0 --plan team-pro       # Team, Standard seat: the pro profile with the Team label
-npx riskrails@4.5.0 --plan team-max       # Team, Premium seat: the max profile, Fable on architect
-npx riskrails@4.5.0 --plan max            # Max 5x: Opus 5.5 [1m] session, Fable only on architect
-npx riskrails@4.5.0 --plan ultra          # Ultra (was Max 20x; max20 still works): max's settings, EXPERT twice per task without asking
-npx riskrails@4.5.0 --plan max --fable no # no Fable anywhere; architect inherits the Opus session
-npx riskrails@4.5.0 --plan balanced-max   # BalancedMax: only the session is strong (Opus 5.5, 200k); readers on Haiku,
+npx riskrails@4.6.0 --plan pro            # Pro: opusplan session, opus pinned for STRONG and EXPERT
+npx riskrails@4.6.0 --plan team-pro       # Team, Standard seat: the pro profile with the Team label
+npx riskrails@4.6.0 --plan team-max       # Team, Premium seat: the max profile, Fable on architect
+npx riskrails@4.6.0 --plan max            # Max 5x: Opus 5.5 [1m] session, Fable only on architect
+npx riskrails@4.6.0 --plan ultra          # Ultra (was Max 20x; max20 still works): max's settings, EXPERT twice per task without asking
+npx riskrails@4.6.0 --plan max --fable no # no Fable anywhere; architect inherits the Opus session
+npx riskrails@4.6.0 --plan balanced-max   # BalancedMax: only the session is strong (Opus 5.5, 200k); readers on Haiku,
                                           # judgement on Sonnet, reviews on Opus, EXPERT at high, no Fable, no xhigh;
                                           # also picks the Codex balanced-max profile (Sol session, readers on Luna)
 
 # Codex-side options (the ChatGPT plan is read from ~/.codex/auth.json; unknown means pro-200, and says so):
-npx riskrails@4.5.0 --codex-plan plus     # Plus: Sol at medium, three agent threads, Astra at high, no xhigh
-npx riskrails@4.5.0 --codex-plan pro-200  # Pro 200: Sol at high, six agent threads, Astra at xhigh; pro-100 and pro-500 share its budgets;
+npx riskrails@4.6.0 --codex-plan plus     # Plus: Sol at medium, three agent threads, Astra at high, no xhigh
+npx riskrails@4.6.0 --codex-plan pro-200  # Pro 200: Sol at high, six agent threads, Astra at xhigh; pro-100 and pro-500 share its budgets;
                                           # free, go and business have profiles too; plain `pro` is refused (pick the tier)
-npx riskrails@4.5.0 --codex-plan balanced-max  # Pro's budgets, Sol session, FAST readers on Luna, Astra at high
+npx riskrails@4.6.0 --codex-plan balanced-max  # Pro's budgets, Sol session, FAST readers on Luna, Astra at high
 
 # Context (both runtimes):
-npx riskrails@4.5.0 --context economy     # the plan's compaction window (800 000 Max, 300 000 Pro); the guard also blocks
-npx riskrails@4.5.0 --context default     # the default: each runtime's own window and compaction; the guard only warns
-npx riskrails@4.5.0 --statusline-context no  # no model and context line in the statusline (default yes)
-npx riskrails@4.5.0 --statusline own         # Claude: keep your own statusline command (from 3.2.1; default riskrails: the plugin's)
+npx riskrails@4.6.0 --context economy     # the plan's compaction window (800 000 Max, 300 000 Pro); the guard also blocks
+npx riskrails@4.6.0 --context default     # the default: each runtime's own window and compaction; the guard only warns
+npx riskrails@4.6.0 --statusline-context no  # no model and context line in the statusline (default yes)
+npx riskrails@4.6.0 --statusline own         # Claude: keep your own statusline command (from 3.2.1; default riskrails: the plugin's)
 ```
 
 **Menus on a terminal (from 4.1.0).** Each question is a menu in this order:
@@ -257,7 +257,7 @@ not be the most expensive model by default.
 | statusline (both) | Claude Code, `--statusline riskrails` (the default): the plugin's two lines, rewritten on every install and update — the model, effort and context use in cyan (`Opus 5.5 [1m] high · 123k/1000k (12%)`), then `user@host:cwd \| branch \| 5h:12% (↻14:00) 7d:41% (↻Fri 03:04) \| $1.23`, each part after the prompt skipped when the payload lacks it. A statusline command of your own is replaced; the install prints it and `riskrails/statusline.json` keeps it. `--statusline own` keeps your command and prints only the context line before it, and brings a replaced command back. The choice is recorded in `riskrails/statusline.json`, so an update without `--statusline` (the notice's `npx -y riskrails@latest --yes`) keeps it. `--statusline-context no` leaves out the first line and is not recorded. In Codex `model-with-reasoning` and `context-used` appended to a `[tui] status_line` you set; there `--statusline-context no` adds nothing | the runtime's own |
 | `model` (Claude) | `opusplan` on Pro and Team Pro; `claude-opus-5-5[1m]` on Max, Ultra and Team Max; `claude-opus-5-5` (200k) on BalancedMax | Sonnet on Pro |
 | `effortLevel` (Claude) | `medium`; agents raise it per task | — |
-| `model` (Codex) | `gpt-5.6-sol` at `high` on Pro, `medium` on Plus; FAST agents `gpt-5.6-terra` (Luna on BalancedMax) | — |
+| `model` (Codex) | `gpt-6.2-sol` at `high` on Pro, `medium` on Plus; FAST agents `gpt-6.1-terra` (Luna on BalancedMax) | — |
 | `max_concurrent_threads_per_session` (Codex) | 6 on Pro and BalancedMax, 3 on Plus | runtime default |
 | `expert.max_per_task` | 1 on Pro, Max and BalancedMax, asked every time; 2 on Ultra and on Codex Pro 100, 200, 500 and Business, without asking | — |
 

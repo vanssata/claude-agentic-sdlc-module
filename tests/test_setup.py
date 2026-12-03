@@ -36,6 +36,8 @@ HISTORY = os.path.join(ROOT, "skills", "project-update", "history")
 NOT_COPIED = {"README.md", "fixture.json"}
 # What `--runtime auto` falls back to on a project that declares no runtime: the one this copy is installed for.
 INSTALLED = "codex" if "/.codex/" in SETUP else "claude"
+WORKERS_JSON = ".ai/policies/workers.json"
+WORKERS_SET = {"workers": "ask", "research": "ask", "simplify": "ask", "workers_level": "medium"}   # all four answered
 
 
 def decode(rel):
@@ -418,6 +420,7 @@ class TestOptions(OptionsProject):
         self.assertEqual(self.options(), {
             "schema": 1, "root": self.root, "git": True, "dialog": False,
             "ask": ["memory", "runtime", "survey", "verify"],
+            "workers_ask": ["workers", "research", "simplify", "workers_level"],
             "options": [
                 {"key": "memory", "state": "unset", "current": None, "author": "tester", "author_from": "$USER",
                  "period": "quarter", "fts5": False},
@@ -426,7 +429,11 @@ class TestOptions(OptionsProject):
                 {"key": "verify", "state": "unset", "proposal": None, "also": []},
                 {"key": "storage", "state": "unset", "current": "default", "explicit": False,
                  "move": {"tasks": 0, "logs": 0, "bytes": 0}, "sqlite_hooks": True, "wal": True,
-                 "remote_configured": False}]})
+                 "remote_configured": False},
+                {"key": "workers", "state": "unset", "plan_level": None, "plan": None, "warnings": [],
+                 "keys": {"workers": {"state": "unset", "current": "ask"}, "research": {"state": "unset", "current": "ask"},
+                          "simplify": {"state": "unset", "current": "ask"},
+                          "workers_level": {"state": "unset", "current": None}}}]})
 
     def test_detects_configured(self):
         self.build()
@@ -438,8 +445,8 @@ class TestOptions(OptionsProject):
         self.assertEqual(data["ask"], [])
         self.assertEqual([(o["key"], o["state"]) for o in data["options"]],
                          [("memory", "set"), ("runtime", "set"), ("survey", "set"), ("verify", "set"),
-                          ("storage", "unset")])   # storage has its own rounds: never in `ask`, whatever --all says
-        memory, runtime, _survey, verify, _storage = data["options"]
+                          ("storage", "unset"), ("workers", "unset")])   # storage and workers have rounds of their own: never in `ask`, whatever --all says
+        memory, runtime, _survey, verify, _storage, _workers = data["options"]
         self.assertEqual((memory["current"], memory["period"]), ("packages", None))
         self.assertEqual((runtime["declared"], runtime["auto"]), (["claude"], "claude"))
         self.assertEqual(verify, {"key": "verify", "state": "set", "current": "make test"})
@@ -719,6 +726,7 @@ class OpenProject(OptionsProject):
         """Another project of its own, <tmp>/<name>/shop, as build() makes it, with the dialog on: its environment."""
         self.root = os.path.join(self.tmp, name, "shop")
         self.build(git=git)
+        self.write(WORKERS_JSON, json.dumps(dict(WORKERS_SET, version=1)))   # round W is TestWorkersOpen's: the four pages here are the first
         return self.dialog_env()
 
     def configured(self, name):
@@ -753,6 +761,7 @@ class OpenProject(OptionsProject):
         """The questions of a successful --open: its three lines are the id line, state.py's own, and its JSON."""
         self.assertEqual((done.returncode, done.stderr), (0, ""), done.stdout)
         lines = done.stdout.splitlines()
+        lines = [line for line in lines if not line.startswith(("OPTIONS_NEXT ", "OPTIONS_NOTE "))]   # TestWorkersOpen's
         self.assertEqual(len(lines), 3, done.stdout)
         return json.loads(lines[2])["questions"]
 
@@ -942,7 +951,7 @@ class TestOptionsOpen(OpenProject):
                           ["keep", "edit"]])
         self.assertEqual(questions[3]["question"], "%s Current: `make test`." % self.VERIFY)
         # the same questions as prose: keep first, and the human's command has no --period either
-        prose = self.open("--all", env=dict(env, AI_UNATTENDED="1")).stdout
+        prose = self.open("--all", "--skip", "workers", env=dict(env, AI_UNATTENDED="1")).stdout
         self.assertIn("   a) Keep — packages mode\n   b) memory enable — %s\n   c) memory enable --index sqlite — %s\n"
                       % (self.PACKAGES, self.INDEXED), prose)
         self.assertTrue(prose.endswith("memory is the human's, in their own terminal: %s [--index sqlite]\n"
@@ -1021,7 +1030,7 @@ class TestOptionsOpenOutcomes(OpenProject):
     def test_skip_every_unset_key_is_options_none(self):
         """A skip that leaves nothing to ask is OPTIONS_NONE — with the dialog on, with --all, and when the one
         unset key is the one skipped — and nothing is opened."""
-        every = ["--skip", "memory", "--skip", "runtime", "--skip", "survey", "--skip", "verify"]
+        every = ["--skip", "memory", "--skip", "runtime", "--skip", "survey", "--skip", "verify", "--skip", "workers"]
         env = self.project("skipnone")
         before = snapshot(self.tmp)
         for args in (every, ["--all"] + every):
@@ -1301,6 +1310,214 @@ class TestStorageRounds(OpenProject):
         for mode in ("files-shared-light", "files-shared-full", "db-shared"):
             self.assertIn("own terminal when there is no dialog: %s\n" % self.migrate(mode), done.stdout)
         self.assertNotIn("migrate --to files-local", done.stdout)
+
+
+class TestWorkersCommand(OptionsProject):
+    """`setup.py workers [--set KEY=VALUE…]` (PLW-R1, D18): .ai/policies/workers.json, written only with a human's
+    values, never while a task runs."""
+
+    def setUp(self):
+        super().setUp()
+        self.build()
+
+    def workers(self, *args, cwd=None):
+        return self.run_setup("workers", *(args if cwd else ("--root", self.root) + args), cwd=cwd)
+
+    def stored(self):
+        with open(self.path(WORKERS_JSON), encoding="utf-8") as fh:
+            return json.load(fh)
+
+    def test_show_defaults_and_where_each_value_comes_from(self):
+        done = self.workers()
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
+        self.assertEqual(done.stdout.splitlines(), [
+            "workers: ask (default)", "research: ask (default)", "simplify: ask (default)",
+            "workers_level: null (default: the plan's level applies, medium, no plan profile)"])
+        self.write(WORKERS_JSON, json.dumps({"version": 1, "workers": "off", "workers_level": "xhigh"}))
+        self.assertEqual(self.workers().stdout.splitlines(), [
+            "workers: off (%s)" % WORKERS_JSON, "research: ask (default)", "simplify: ask (default)",
+            "workers_level: xhigh (%s)" % WORKERS_JSON])
+        self.write(WORKERS_JSON, json.dumps({"version": 1, "research": "maybe"}))
+        self.assertIn("warning: workers.json: research must be ask, on or off, not 'maybe'; ask applies",
+                      self.workers().stdout)
+
+    def test_set_writes_the_file_and_keeps_the_keys_not_named(self):
+        done = self.workers("--set", "workers=on", "research=off", "--set", "workers_level=max")
+        self.assertEqual((done.returncode, done.stderr), (0, ""), done.stdout)
+        self.assertEqual(self.stored(), {"version": 1, "workers": "on", "research": "off", "simplify": "ask",
+                                         "workers_level": "max"})
+        self.assertIn("workers: on (%s)" % WORKERS_JSON, done.stdout)
+        self.write(WORKERS_JSON, json.dumps({"version": 1, "workers": "on", "simplify": "off", "note": "mine"}))
+        self.assertEqual(self.workers("--set", "workers=ask").returncode, 0)
+        self.assertEqual(self.stored(), {"version": 1, "workers": "ask", "simplify": "off", "note": "mine",
+                                         "research": "ask", "workers_level": None})
+        self.assertEqual(self.workers("--set", "workers_level=low", "--set", "workers_level=null").returncode, 0)
+        self.assertIsNone(self.stored()["workers_level"])
+
+    def test_the_command_state_py_prints_works_from_the_project_root(self):
+        done = self.run_setup("workers", "--set", "workers=on", cwd=self.root)
+        self.assertEqual((done.returncode, done.stderr), (0, ""), done.stdout)
+        self.assertEqual(self.stored()["workers"], "on")
+
+    def test_a_bad_key_or_value_exits_2_and_writes_nothing(self):
+        for args in (("workers=yes",), ("workers=session",), ("research=",), ("simplify",), ("workers_level=high",),
+                     ("workers_level=Max",), ("level=low",), ("workers=on", "research=bad")):
+            with self.subTest(args=args):
+                before = snapshot(self.tmp)
+                done = self.workers("--set", *args)
+                self.assertEqual((done.returncode, done.stdout), (2, ""))
+                self.assertIn("setup.py: workers --set", done.stderr)
+                self.assertEqual(snapshot(self.tmp), before)
+        self.assertFalse(os.path.exists(self.path(WORKERS_JSON)))
+
+    def test_a_file_that_is_not_an_object_is_not_overwritten(self):
+        self.write(WORKERS_JSON, "[1, 2")
+        done = self.workers("--set", "workers=on")
+        self.assertEqual((done.returncode, done.stdout), (2, ""))
+        self.assertIn("fix or remove it first", done.stderr)
+        self.assertEqual(read_bytes(self.path(WORKERS_JSON)), b"[1, 2")
+
+    def test_a_task_in_flight_refuses_with_exit_3(self):
+        sys.path.insert(0, os.path.join(ROOT, "tests"))
+        import test_ai_task_state as tas  # pylint: disable=import-outside-toplevel,import-error
+        project = tas.DialogProject(on=False)
+        self.addCleanup(project.close)
+        project.write(WORKERS_JSON, json.dumps({"version": 1, "workers": "ask"}))
+        project.start()
+        before = read_bytes(os.path.join(project.root, WORKERS_JSON))
+        done = self.run_setup("workers", "--root", project.root, "--set", "workers=on")
+        self.assertEqual((done.returncode, done.stderr), (3, ""))
+        self.assertTrue(done.stdout.startswith("TASK_IN_FLIGHT: task "), done.stdout)
+        self.assertEqual(read_bytes(os.path.join(project.root, WORKERS_JSON)), before)
+        self.assertEqual(self.run_setup("workers", "--root", project.root).returncode, 0)    # reading is always allowed
+
+    def test_update_leaves_an_unknown_policy_file_alone(self):
+        """/rr-setup --update keeps the project's own files: workers.json is in no shipped template and no history."""
+        for base, _dirs, names in os.walk(os.path.join(ROOT, "skills")):
+            self.assertNotIn("workers.json", names, base)
+        with open(os.path.join(HISTORY, "index.json"), encoding="utf-8") as fh:
+            self.assertNotIn("workers.json", fh.read())
+
+
+class TestWorkersOpen(OpenProject):
+    """Round W of `options --open` (PLW-R2, D9, D14, D22): the workers defaults as decisions, paged at four."""
+
+    def fresh(self, name, plan=None, **keep):
+        """A project whose workers.json is absent (the helper project() writes it: this is the first run), the dialog on,
+        and a plan profile that says `plan` (a workers level, or "off")."""
+        env = self.project(name)
+        os.remove(self.path(WORKERS_JSON))
+        if keep:
+            self.write(WORKERS_JSON, json.dumps(dict({"version": 1}, **keep)))
+        with open(os.path.join(self.home, "riskrails", "profile.json"), "w", encoding="utf-8") as fh:
+            json.dump({"plan": "free" if plan == "off" else "max", "dialog": {"tool": "AskUserQuestion"},
+                       "workers": {"level": plan}} if plan else {"plan": "max", "dialog": {"tool": "AskUserQuestion"}}, fh)
+        return env
+
+    def state(self, *words, env=None):
+        return subprocess.run([sys.executable, "-I", STATE, "--root", self.root, *words], capture_output=True,
+                              text=True, check=False, env=dict(self.env, **(env or {})))
+
+    def settle(self, env):
+        for item in self.decisions():
+            done = self.state("decision", "fallback", "--id", item["id"], "--why", "test", env=env)
+            self.assertEqual(done.returncode, 0, done.stderr)
+
+    def test_the_first_page_is_the_four_and_names_the_next(self):
+        env = self.fresh("page")
+        done = self.open(env=env)
+        self.assertEqual([q["header"] for q in self.asked(done)], ["Memory", "Runtime", "Survey", "Verify"])
+        lines = done.stdout.splitlines()
+        self.assertEqual(len(lines), 4, done.stdout)
+        next_command = lines[3]
+        self.assertEqual(next_command, "OPTIONS_NEXT " + shlex.join(
+            ["python3", SETUP, "options", "--open", "--root", self.root, "--workers"]))
+        self.settle(env)
+        second = subprocess.run(shlex.split(next_command)[1:], capture_output=True, text=True, check=False,
+                                env=dict(self.env, **env))
+        self.assertEqual((second.returncode, second.stderr), (0, ""), second.stdout)
+        self.assertEqual(second.stdout.count("\n"), 3, "the last page names no next one")
+        self.assertEqual([(d["kind"], d["setup_key"]) for d in self.decisions()],
+                         [("setup", key) for key in ("workers", "research", "simplify", "workers_level")])
+        self.assertEqual([q["header"] for q in json.loads(second.stdout.splitlines()[2])["questions"]],
+                         ["Workers", "Research", "Simplify", "Level"])
+
+    def test_the_words_of_the_questions(self):
+        env = self.fresh("words")
+        done = self.open("--workers", env=env)
+        questions = self.asked(done)
+        self.assertEqual([[o["label"] for o in q["options"]] for q in questions[:3]], [
+            ["Ask at each task", "Workers — on for every task", "Single session — no workers"],
+            ["Ask at each task", "On", "Off"], ["Ask at each task", "On", "Off"]])
+        self.assertEqual([[o.get("value") for o in d["options"]] for d in self.decisions()], [
+            ["ask", "workers", "session"], ["ask", "on", "off"], ["ask", "on", "off"],
+            ["low", "medium", "xhigh", "max"]])
+        level = questions[3]
+        self.assertEqual([o["label"] for o in level["options"]], [
+            "Low — 2 at once", "Medium — 4 at once (recommended)", "Xhigh — 6 at once", "Max — the runtime's own limit"])
+        self.assertIn("Recommended: medium (the default).", level["question"])
+
+    def test_the_plan_level_is_the_recommendation_and_a_set_value_wins(self):
+        env = self.fresh("plan", plan="xhigh")
+        level = self.asked(self.open("--workers", env=env))[3]
+        self.assertEqual([o["label"] for o in level["options"] if o["label"].endswith("(recommended)")],
+                         ["Xhigh — 6 at once (recommended)"])
+        self.assertIn("Recommended: xhigh (the plan's level).", level["question"])
+        self.settle(env)
+        env = self.fresh("current", plan="xhigh", workers_level="low", workers="on", research="off", simplify="ask")
+        questions = self.asked(self.open("--all", "--workers", env=env))
+        self.assertEqual([o["label"] for o in questions[3]["options"] if o["label"].endswith("(recommended)")],
+                         ["Low — 2 at once (recommended)"])
+        self.assertEqual(len(questions[3]["options"]), 4, "workers_level is exactly four options, never a keep")
+        self.assertIn("(your current value)", questions[3]["question"])
+        self.assertEqual([[o["label"] for o in q["options"]][-1] for q in questions[:3]],
+                         ["Keep — workers", "Keep — off", "Keep — ask at each task"])
+        self.assertEqual([[o.get("value") for o in d["options"]][-1] for d in self.decisions()[:3]], ["keep"] * 3)
+
+    def test_only_the_unset_ones_are_asked(self):
+        env = self.fresh("some", workers="off", simplify="on")
+        self.assertEqual([q["header"] for q in self.asked(self.open("--workers", env=env))], ["Research", "Level"])
+
+    def test_the_four_answered_make_round_w_the_only_page(self):
+        env = self.configured("only")
+        os.remove(self.path(WORKERS_JSON))
+        done = self.open(env=env)
+        self.assertEqual([q["header"] for q in self.asked(done)], ["Workers", "Research", "Simplify", "Level"])
+        self.assertNotIn("OPTIONS_NEXT", done.stdout)
+
+    def test_nothing_unset_is_options_none_and_skip_leaves_it_out(self):
+        env = self.configured("none")
+        done = self.open("--workers", env=env)
+        self.assertEqual((done.returncode, done.stdout, done.stderr), (0, "OPTIONS_NONE\n", ""))
+        os.remove(self.path(WORKERS_JSON))
+        done = self.open("--skip", "workers", env=env)
+        self.assertEqual((done.returncode, done.stdout, done.stderr), (0, "OPTIONS_NONE\n", ""))
+
+    def test_all_names_the_next_page_with_all(self):
+        env = self.configured("all")
+        done = self.open("--all", env=env)
+        self.assertEqual(done.stdout.splitlines()[-1], "OPTIONS_NEXT " + shlex.join(
+            ["python3", SETUP, "options", "--open", "--root", self.root, "--all", "--workers"]))
+
+    def test_without_a_dialog_the_next_page_follows_the_prose(self):
+        env = self.fresh("prose")
+        done = self.open(env=dict(env, AI_UNATTENDED="1"))
+        self.assertTrue(done.stdout.startswith("OPTIONS_FALLBACK "), done.stdout)
+        self.assertEqual(done.stdout.splitlines()[-1].split(" ")[0], "OPTIONS_NEXT")
+
+    def test_a_plan_without_workers_asks_simplify_only_and_says_why(self):
+        env = self.fresh("free", plan="off")
+        done = self.open("--workers", env=env)
+        self.assertEqual([q["header"] for q in self.asked(done)], ["Simplify"])
+        notes = [line for line in done.stdout.splitlines() if line.startswith("OPTIONS_NOTE")]
+        self.assertEqual(notes, ["OPTIONS_NOTE workers, research and workers_level are not asked: the free plan has no "
+                                 "workers (profile workers.level off)"])
+        for key in ("workers", "research", "workers_level"):
+            self.assertNotIn(key, [d["setup_key"] for d in self.decisions()])
+        facts = self.option(self.options(env=env, root=self.root), "workers")
+        self.assertEqual({k: v["state"] for k, v in facts["keys"].items()},
+                         {"workers": "unavailable", "research": "unavailable", "simplify": "unset",
+                          "workers_level": "unavailable"})
 
 
 if __name__ == "__main__":

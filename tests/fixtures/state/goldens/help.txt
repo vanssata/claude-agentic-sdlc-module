@@ -1,12 +1,14 @@
 $ state.py --help
 exit 0
 --- stdout
-usage: state.py [-h] [--root ROOT] [--runtime {claude,codex}] {step-done,ask,answer,questions,handoff,profile,weight,event,approve,reject,close,start,steps,batch,verify,review,status,decision,consent,recall,memory,storage} ...
+usage: state.py [-h] [--root ROOT] [--runtime {claude,codex}] {step-done,ask,answer,choice,questions,handoff,profile,weight,event,approve,reject,close,start,steps,batch,verify,review,status,decision,consent,recall,memory,storage} ...
 
 Task state for /rr-build — the small, machine-readable record of one task.
 
 positional arguments:
-  {step-done,ask,answer,questions,handoff,profile,weight,event,approve,reject,close,start,steps,batch,verify,review,status,decision,consent,recall,memory,storage}
+  {step-done,ask,answer,choice,questions,handoff,profile,weight,event,approve,reject,close,start,steps,batch,verify,review,status,decision,consent,recall,memory,storage}
+    choice              the workers, research and simplify picks
+                        (docs/sdlc/specs/parallel-light-workers.md)
     recall              what the record holds about these files, within a
                         token budget
     memory              the compact project record (docs/local-memory.md)
@@ -65,6 +67,62 @@ options:
   --by BY
   --via {picker,prose,self}
   --topic TOPIC
+--- stderr
+
+$ state.py choice --help
+exit 0
+--- stdout
+usage: state.py choice [-h] {show,ask,set} ...
+
+positional arguments:
+  {show,ask,set}
+    show          what applies now: each pick with its source, and the cap
+    ask           resolve a pick at a stage: one line, or a keyed question
+                  (CHOICE_ASK Qn)
+    set           record a pick: <kind>=<value> (workers on|off|every,
+                  research on|off, simplify run|skip|done)
+
+options:
+  -h, --help      show this help message and exit
+--- stderr
+
+$ state.py choice show --help
+exit 0
+--- stdout
+usage: state.py choice show [-h] [--json] [--topic TOPIC]
+
+options:
+  -h, --help     show this help message and exit
+  --json
+  --topic TOPIC
+--- stderr
+
+$ state.py choice ask --help
+exit 0
+--- stdout
+usage: state.py choice ask [-h] --kind KIND --stage {intent,spec,plan,build,close} [--topic TOPIC]
+
+options:
+  -h, --help            show this help message and exit
+  --kind KIND           workers[,research], research or simplify
+  --stage {intent,spec,plan,build,close}
+  --topic TOPIC
+--- stderr
+
+$ state.py choice set --help
+exit 0
+--- stdout
+usage: state.py choice set [-h] [--stage {intent,spec,plan,build,close}] [--topic TOPIC] --by BY --why WHY assignment
+
+positional arguments:
+  assignment
+
+options:
+  -h, --help            show this help message and exit
+  --stage {intent,spec,plan,build,close}
+  --topic TOPIC
+  --by BY
+  --why WHY
 --- stderr
 
 $ state.py questions --help
@@ -179,7 +237,7 @@ options:
 $ state.py start --help
 exit 0
 --- stdout
-usage: state.py start [-h] [--goal GOAL] [--workflow WORKFLOW] [--files FILES] [--tests TESTS] [--declare DECLARE] [--mode MODE] [--by BY] [--why WHY] [--steps STEPS] [--plan-file PLAN_FILE] [--task-id TASK_ID] [--slug SLUG] [--amend] [--step STEP] [--after AFTER] [--batch] [--no-batch]
+usage: state.py start [-h] [--goal GOAL] [--workflow WORKFLOW] [--files FILES] [--tests TESTS] [--declare DECLARE] [--mode MODE] [--by BY] [--why WHY] [--steps STEPS] [--plan-file PLAN_FILE] [--task-id TASK_ID] [--slug SLUG] [--amend] [--step STEP] [--after AFTER] [--batch] [--no-batch] [--from-topic SLUG] [--choice KIND=VALUE] [--plan-doc PATH|-]
 
 options:
   -h, --help            show this help message and exit
@@ -205,6 +263,11 @@ options:
                         ("+s9")
   --batch               the batch loop of /rr-build-all (needs --by)
   --no-batch            opt out of weight.json batch.default
+  --from-topic SLUG     copy the workers and research picks answered in
+                        docs/sdlc/intent/SLUG.questions.md
+  --choice KIND=VALUE   workers=on|off|every or research=on|off; repeatable
+  --plan-doc PATH|-     copy the written plan to .ai/reports/<task-id>/plan.md
+                        ('-' reads stdin); not with --amend
 --- stderr
 
 $ state.py steps --help
@@ -250,7 +313,7 @@ options:
 $ state.py review --help
 exit 0
 --- stdout
-usage: state.py review [-h] [--verdict {blockers_open,pass,pass_with_findings}] [--tier {BALANCED,STRONG}] [--focus {security}] [--report REPORT] [--closes CLOSES] [--by BY]
+usage: state.py review [-h] [--verdict {blockers_open,pass,pass_with_findings}] [--tier {BALANCED,STRONG}] [--focus {security}] [--report REPORT] [--closes CLOSES] [--unlimited] [--by BY]
 
 options:
   -h, --help            show this help message and exit
@@ -259,6 +322,7 @@ options:
   --focus {security}
   --report REPORT
   --closes CLOSES
+  --unlimited
   --by BY
 --- stderr
 

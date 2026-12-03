@@ -40,6 +40,25 @@ design — and skip to step 3 with it as the intent.
 
 ## 2. Brainstorm, on the record
 
+The brainstorm and the design (§4) run inside the runtime's native plan mode,
+read-only: under Claude Code call `EnterPlanMode` (if the tool is not
+available, ask the human for Shift+Tab or `/plan`); under Codex one line asks
+the human to enter `/plan`, and never claim a plan mode you did not observe.
+The spec file is written after leaving plan mode (§5). Questions are recorded
+live through `state.py` when plan mode lets the command run (the spike leaves
+this open: `docs/plan-mode-spike.md`, M3); otherwise in one batch right after
+leaving it.
+
+At the intent stage, before the first question, record the two picks the
+human owns:
+
+```bash
+$STATE choice ask --kind workers,research --stage intent --topic <slug>
+```
+
+`CHOICE_ASK Q<n>` means a question was created: send its dialog, let the human
+answer, then go on. Research on means the readers of `ai/workers.md` §Research.
+
 Every question to the human goes through `state.py`, so the brainstorm survives
 a compaction, a `/clear` and a change of runtime. Topic questions live in
 `docs/sdlc/intent/<slug>.questions.md` — with or without `.ai/` — and block
@@ -88,6 +107,10 @@ themselves, and the file is the record.
 5. Plugin skills whose description matches the stack.
 
 ## 4. Design
+
+Still in plan mode. At the spec stage ask once more:
+`$STATE choice ask --kind research --stage spec --topic <slug>`; on, the
+readers of `ai/workers.md` §Research gather the facts first.
 
 Delegate to `architect` on the STRONG tier
 (`model: $($STATE profile --tier STRONG)` under Claude Code; under Codex the

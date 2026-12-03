@@ -35,13 +35,14 @@ installed: hooks/guard/scope.py
 installed: hooks/ai-path-guard-defaults.json
 installed: hooks/ai-git-guard-defaults.json
 installed: hooks/ai-git-guard.json (edit this one; it is never overwritten)
-installed: riskrails/ai (26 files)
+installed: riskrails/ai (27 files)
 installed: riskrails/ai-path
 installed: riskrails/profiles/balanced-max.json
 installed: riskrails/profiles/codex-balanced-max.json
 installed: riskrails/profiles/codex-business.json
 installed: riskrails/profiles/codex-free.json
 installed: riskrails/profiles/codex-go.json
+installed: riskrails/profiles/codex-models.json
 installed: riskrails/profiles/codex-plus.json
 installed: riskrails/profiles/codex-pro-100.json
 installed: riskrails/profiles/codex-pro-200.json
@@ -68,7 +69,7 @@ merged: settings.json
 statusline: added the plugin's statusline (the model, effort and context line and the prompt line), which also records the quota
 CLAUDE.md: appended
 installed: riskrails/routing.md
-CLAUDE.md: managed block 2 021 B (budget 2 560), file 2 022 B — the rest is yours
+CLAUDE.md: managed block 2 093 B (budget 2 560), file 2 094 B — the rest is yours
 
 Done (Claude Code).
   target          <HOME>/.claude
@@ -317,7 +318,7 @@ Rules for every repository; everything else loads on demand. `~/.claude/riskrail
 - No agent merges or deploys. Commit, push and approval run only as the command the human picked in the dialog, as the harness recorded — verbatim, once — or the human runs them outside the agent. A guard's refusal is not a hint to reword.
 - Verify before reporting done: the verification command once, to the end, every failure fixed as one batch, output shown.
 - Context: `grep -n`, then read the hits; never `cat` logs, lockfiles or generated code; a file over ~4000 lines is read by a FAST reader (`Explore`, `log-reader`) that returns `file:line` excerpts, never the file. Deterministic tools first. `/clear` between tasks. `/rr-status --cost` shows where tokens went.
-- Models are tiers, not names: runners and verbatim extraction on FAST at `low`, readers that judge on BALANCED; the session implements; STRONG and EXPERT only on a named trigger, one agent at a time, never a fleet on the top tier; a failed thinking task is never retried on a cheaper model.
+- Models are tiers, not names: runners and verbatim extraction on FAST at `low`, readers that judge on BALANCED; `workers` off: the session implements; on: workers do file-disjoint steps, the session decides; STRONG and EXPERT only on a named trigger, one agent at a time, never a fleet on the top tier; a failed thinking task is never retried on a cheaper model.
 - On compaction keep decisions and their reasons, rejected options, exact paths and names, failed attempts with the error text, open questions and the latest instruction verbatim; trust `.ai/state/handoff.md` and the guard's "Session state before compaction" over the summary.
 <!-- riskrails:end -->
 == routing.md (on demand): <HOME>/.claude/riskrails/routing.md
@@ -337,7 +338,7 @@ Facts are collected cheaply; thinking is paid for. Session model Opus 5 in plan 
 - Five or more parallel agents never run on `opus`. Escalate one task at a time on a stated trigger, never the whole fleet; never retry a failed thinking task on a cheaper model.
 - Raise to `high` only for architecture, root-cause analysis and adversarial verification, and say that you are raising it.
 - Planning, the weight, the test run and the release are the session's work, not an agent's: `/rr-plan`, `state.py weight`, `state.py verify`, `/rr-ship`.
-- Implement in the main session. Delegate reading: logs and test output to `log-reader`, wide searches to `Explore` — both on `haiku`. Nothing below T4 runs on `opus`. The conclusion a human reads is written here, never delegated.
+- Who implements follows the project's `workers` setting or the task's pick: off, the main session implements; on, workers implement file-disjoint steps and the session decides (plans, collects the results, reviews). Delegate reading: logs and test output to `log-reader`, wide searches to `Explore` — both on `haiku`. Nothing below T4 runs on `opus`. The conclusion a human reads is written here, never delegated.
 - Split code reading by how many hops it needs. A lookup — where X is, one route, service id, config key or template — goes to `Explore` on `haiku`. A trace of how the *installed* third-party code behaves (`vendor/`, `node_modules/`: decorators, compiler passes, service or template overrides, event subscribers) goes to a BALANCED reader at `low` — `ai-discovery`, or `Explore` spawned with `model: sonnet` where there is no `.ai/` — because a FAST reader stops at the first plausible match, and there a wrong answer reads like a right one.
 
 # Context hygiene
@@ -447,7 +448,7 @@ Facts are collected cheaply; thinking is paid for. Session model Opus 5 in plan 
    skills:  ai-audit,ai-init,ai-task,project-init,project-update,rr-build,rr-build-all,rr-plan,rr-review,rr-setup,rr-ship,rr-spec,rr-status,usage-report
    retire:  skills/{status,ai-status,sdlc-intent,sdlc-plan,sdlc-spec}, into backups/<date>/ if present
    retire:  hooks/ai-git-guard.sh, hooks/ai-path-guard.sh, hooks/ai-scope-guard.sh and their settings.json entries (ai-guard.py runs all three), into backups/<date>/ if present
-   shared:  riskrails/ai (26 files), riskrails/ai-path
+   shared:  riskrails/ai (27 files), riskrails/ai-path
    config:  ai-git-guard.json (only if absent)
    routing: riskrails/routing.md
    profile: riskrails/profile.json
@@ -489,13 +490,14 @@ installed: hooks/guard/scope.py
 installed: hooks/ai-path-guard-defaults.json
 installed: hooks/ai-git-guard-defaults.json
 installed: hooks/ai-git-guard.json (edit this one; it is never overwritten)
-installed: riskrails/ai (26 files)
+installed: riskrails/ai (27 files)
 installed: riskrails/ai-path
 installed: riskrails/profiles/balanced-max.json
 installed: riskrails/profiles/codex-balanced-max.json
 installed: riskrails/profiles/codex-business.json
 installed: riskrails/profiles/codex-free.json
 installed: riskrails/profiles/codex-go.json
+installed: riskrails/profiles/codex-models.json
 installed: riskrails/profiles/codex-plus.json
 installed: riskrails/profiles/codex-pro-100.json
 installed: riskrails/profiles/codex-pro-200.json
@@ -522,7 +524,7 @@ merged: settings.json
 statusline: added the plugin's statusline (the model, effort and context line and the prompt line), which also records the quota
 CLAUDE.md: appended
 installed: riskrails/routing.md
-CLAUDE.md: managed block 2 021 B (budget 2 560), file 2 022 B — the rest is yours
+CLAUDE.md: managed block 2 093 B (budget 2 560), file 2 094 B — the rest is yours
 
 Done (Claude Code).
   target          <HOME>/.claude
@@ -588,13 +590,14 @@ installed: hooks/lib/ai-hook-common.sh
 installed: hooks/ai-path-guard-defaults.json
 installed: hooks/ai-git-guard-defaults.json
 installed: hooks/ai-git-guard.json (edit this one; it is never overwritten)
-installed: riskrails/ai (26 files)
+installed: riskrails/ai (27 files)
 installed: riskrails/ai-path
 installed: riskrails/profiles/balanced-max.json
 installed: riskrails/profiles/codex-balanced-max.json
 installed: riskrails/profiles/codex-business.json
 installed: riskrails/profiles/codex-free.json
 installed: riskrails/profiles/codex-go.json
+installed: riskrails/profiles/codex-models.json
 installed: riskrails/profiles/codex-plus.json
 installed: riskrails/profiles/codex-pro-100.json
 installed: riskrails/profiles/codex-pro-200.json
@@ -619,27 +622,27 @@ installed: skills/rr-status
 installed: skills/usage-report
 merged: hooks.json
 codex config: left [tui] status_line alone (not set: Codex's default items; add model-with-reasoning and context-used to show them)
-codex config: added model = "gpt-5.6-sol"
+codex config: added model = "gpt-6.2-sol"
 codex config: added model_reasoning_effort = "high"
 codex config: added [agents]
 codex config: added enabled = true
-codex config: added default_subagent_model = "gpt-5.6-terra"
+codex config: added default_subagent_model = "gpt-6.1-terra"
 codex config: added default_subagent_reasoning_effort = "medium"
 codex config: added max_concurrent_threads_per_session = 6
 AGENTS.md: appended
 installed: riskrails/routing.md
-AGENTS.md: managed block 2 162 B (budget 2 560), file 2 163 B — the rest is yours
+AGENTS.md: managed block 2 234 B (budget 2 560), file 2 235 B — the rest is yours
 
 Done (Codex).
   target          <HOME>/.codex
   plan            pro-200  (Pro 200)
-  session model   gpt-5.6-sol at effort high
-  subagent default gpt-5.6-terra at medium, at most 6 threads at once
-  FAST tier       gpt-5.6-terra at low (Explore, log-reader)
-  BALANCED tier   gpt-5.6-terra at medium (ai-discovery at low)
-  STRONG tier     gpt-5.6-sol at high (ai-reviewer, architect)
-  EXPERT tier     gpt-6-astra at xhigh (no agent pins it)
-  runtime gate    sends EXPERT work to gpt-5.6-sol while gpt-6-astra is rate-limited or
+  session model   gpt-6.2-sol at effort high
+  subagent default gpt-6.1-terra at medium, at most 6 threads at once
+  FAST tier       gpt-6.1-terra at low (Explore, log-reader)
+  BALANCED tier   gpt-6.1-terra at medium (ai-discovery at low)
+  STRONG tier     gpt-6.2-sol at high (ai-reviewer, architect)
+  EXPERT tier     gpt-6.2-astra at xhigh (no agent pins it)
+  runtime gate    sends EXPERT work to gpt-6.2-sol while gpt-6.2-astra is rate-limited or
                   unavailable, explains an EXPERT launch past the plan's budget, reads the quota
                   from the session rollouts; 'runtime-gate.py status' / 'quota' show it
   agents          Explore ai-discovery ai-reviewer architect log-reader

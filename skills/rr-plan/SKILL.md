@@ -83,8 +83,23 @@ own terminal, or the command they picked in the dialog. Shape the plan by it:
 | Mode | Plan | Who sees it before the first edit |
 |---|---|---|
 | light | inline: files, the test, the rollback, in one to five lines | nobody — go |
-| guarded | plan mode: numbered steps, each with its files and tests | the human accepts plan mode |
-| full | written: steps, files, tests, what stays the same, risks, rollback; `architect` on STRONG when the design is open | the human reads and accepts it |
+| guarded | plan mode: numbered steps, each with its files and tests | the human accepts the plan |
+| full | plan mode, written: steps, files, tests, what stays the same, risks, rollback; `architect` on STRONG when the design is open | the human reads and accepts it |
+
+Guarded and full are planned inside plan mode, in this order:
+
+1. Weight inline first (step 2), then under Claude Code call `EnterPlanMode`; if
+   that tool is not available, ask the human for Shift+Tab or `/plan`.
+2. Readers per the research choice:
+   `$STATE choice ask --kind research --stage plan [--topic <slug>]`; on, the
+   readers of `ai/workers.md` §Research.
+3. Draft the plan, then call `ExitPlanMode`. Approving it also switches the
+   permission mode to the one the human picked: say so in a few words.
+4. A rejected plan is revised, never started. `start` runs only after approval.
+
+Light stays inline. Under Codex one line asks the human to enter `/plan`;
+otherwise the plan is a message, read-only, accepted through the existing
+question. Never claim a plan mode you did not observe.
 
 In every mode: a bugfix's first step is its failing test (C2); a change to
 legacy behaviour without a test starts with a characterization test; the
@@ -106,8 +121,15 @@ $STATE start --goal "<one sentence>" --workflow <kind> --files "<a>,<b>" \
 
 `--plan-file` is a JSON list `[{"id": "s1", "files": [...], "tests": [...]}]`
 for a guarded or full plan with steps; a light task is one scope and needs none.
-A step may add `"after": ["s0"]`, the steps it waits for — `/rr-build-all` runs
-the rest in parallel — and `--batch --by "<name>"` (or `--no-batch`) sets that
+`--plan-doc <plan file>` stores the approved plan with the task: in full mode
+pass the file path that `ExitPlanMode`'s result gives, or `--plan-doc -` when
+there is none. When the spec or intent recorded picks, add `--from-topic <slug>`
+(every row-task of a programme plan carries it). With no topic and the answer
+from the question tool (`CHOICE_UNRECORDED`), pass `--choice workers=<on|off|every>`.
+A step may add `"after": ["s0"]`, the steps it waits for. Omitted, it means the step before it
+without the batch loop (so a plain list runs one step after another, workers or not), and nothing
+at all with `--batch` (`/rr-build-all` runs the rest in parallel); `"after": []` says it needs no
+other step. Steps that name one file are ordered by `start` in either case. `--batch --by "<name>"` (or `--no-batch`) sets that
 loop for the task; the default is `batch.default` in `weight.json`.
 `--files` lists every file of every step — the guard refuses an edit outside
 them. `--tests` names the task's own tests; a bugfix names its failing test. At

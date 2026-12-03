@@ -25,7 +25,7 @@ Facts are collected cheaply; thinking is paid for. Session model {{SESSION_MODEL
 - Five or more parallel agents never run on `{{STRONG_MODEL}}`. Escalate one task at a time on a stated trigger, never the whole fleet; never retry a failed thinking task on a cheaper model.
 - {{EFFORT_RULE}}
 - Planning, the weight, the test run and the release are the session's work, not an agent's: `/rr-plan`, `state.py weight`, `state.py verify`, `/rr-ship`.
-- Implement in the main session. Delegate reading: logs and test output to `log-reader`, wide searches to `Explore` — both on `{{FAST_MODEL}}`. Nothing below T4 runs on `{{STRONG_MODEL}}`. The conclusion a human reads is written here, never delegated.
+- Who implements follows the project's `workers` setting or the task's pick: off, the main session implements; on, workers implement file-disjoint steps and the session decides (plans, collects the results, reviews). Delegate reading: logs and test output to `log-reader`, wide searches to `Explore` — both on `{{FAST_MODEL}}`. Nothing below T4 runs on `{{STRONG_MODEL}}`. The conclusion a human reads is written here, never delegated.
 - Split code reading by how many hops it needs. A lookup — where X is, one route, service id, config key or template — goes to `Explore` on `{{FAST_MODEL}}`. A trace of how the *installed* third-party code behaves (`vendor/`, `node_modules/`: decorators, compiler passes, service or template overrides, event subscribers) goes to a BALANCED reader at `low` — `ai-discovery`, or `Explore` spawned with `model: {{BALANCED_MODEL}}` where there is no `.ai/` — because a FAST reader stops at the first plausible match, and there a wrong answer reads like a right one.
 
 <!-- stub: runtime=claude -->
@@ -89,20 +89,20 @@ The main session itself runs {{SESSION_MODEL}} at `{{SESSION_EFFORT}}` and does 
 
 <!-- stub: runtime=codex -->
 - Name the trigger when escalating ("{{STRONG_MODEL}} — root cause, second failed fix"). No trigger, no escalation: never "just in case", never the whole fleet. An agent may raise a tier; only the user lowers one.
-- One {{STRONG_MODEL}} or EXPERT agent per question, and one EXPERT agent per task unless the user asks for more. Never fan out on them: a sweep of three or more parallel agents runs on {{FAST_MODEL}}.
+- One {{STRONG_MODEL}} or EXPERT agent per question, and one EXPERT agent per task unless the user asks for more. Never fan out on them: a sweep of three or more parallel readers runs on {{FAST_MODEL}}, implementers of file-disjoint steps on {{BALANCED_MODEL}}.
 - Collect first, cheaply. {{FAST_MODEL}} gathers the facts; the expensive agent then gets a compact brief — the task's context summary, `file:line` facts, the question and the options — never "explore the repository".
 - Never retry a failed *thinking* task on a cheaper model; downgrading is for mechanical work.
 - Every subagent pays its own start-up. Spawn one to keep hundreds of lines of reading out of the main context, not for what one `rg` answers.
 - Ask for a named agent (`ai-reviewer`, `ai-discovery`, …) rather than "spawn a subagent". A spawn with no agent named resolves to `agents.default_subagent_model` — {{BALANCED_MODEL}} — never the tier the role needs.
 - Readers, scouts and runners never go above `low` effort. Final synthesis and anything the user reads stays in the main session.
 - Split code reading by how many hops it needs. A lookup — where X is, one route, service id, config key or template — goes to `Explore` on {{FAST_MODEL}}. A trace of how the *installed* third-party code behaves (`vendor/`, `node_modules/`: decorators, compiler passes, service or template overrides, event subscribers) goes to `ai-discovery`, named, which runs on {{BALANCED_MODEL}} at `low` in a read-only sandbox. A FAST reader stops at the first plausible match, and there a wrong answer reads like a right one.
-- At most {{MAX_THREADS}} agent threads run at once (`agents.max_concurrent_threads_per_session`). Write-heavy work is not fanned out: parallel agents editing the same tree create conflicts.
+- At most {{MAX_THREADS}} agent threads run at once (`agents.max_concurrent_threads_per_session`). Only file-disjoint steps are fanned out: parallel agents editing the same files create conflicts.
 
 <!-- stub: runtime=codex -->
 # Model routing (Codex)
 
 <!-- stub: runtime=codex -->
-- Session model is {{SESSION_MODEL_ID}} at `{{SESSION_EFFORT}}`. Implement code yourself in the main conversation.
+- Session model is {{SESSION_MODEL_ID}} at `{{SESSION_EFFORT}}`. Implement code yourself in the main conversation when `workers` is off; when it is on, workers implement file-disjoint steps and the session decides.
 - Do not switch a running session to a stronger model for one hard question. Send the question to `architect`, or to an EXPERT spawn, with a brief instead, and keep the session where it is.
 {{CODEX_PLAN_RULE}} Readers never go above `low`.
 - `runtime-gate` checks {{EXPERT_MODEL}} at run time. After a rate-limit or model-unavailable failure from an {{EXPERT_MODEL}} subagent, the gate sends every EXPERT launch to {{STRONG_MODEL}} until the record expires, and says so in the agent's context. `~/.codex/hooks/runtime-gate.py status` shows the gate; `clear` re-enables {{EXPERT_MODEL}} early. An ordinary low-confidence or wrong answer never activates it.

@@ -35,7 +35,7 @@ except the last section.
     ├── AGENTS.md                       the router: one row per job → the policy that answers it
     ├── VERSION                         the schema (12)
     ├── project/                        the surveyed knowledge base, every claim labelled
-    ├── policies/                       weight.json + weight.md, dialog.json, path-guard.json, testing.md, coding.md, safety.md, security.md
+    ├── policies/                       weight.json + weight.md, dialog.json, workers.json, path-guard.json, testing.md, coding.md, safety.md, security.md
     ├── rules/                          rules scoped to directories, rendered into their instruction files
     ├── state/                          state.json, handoff.md, session.json, decision.json, consent.jsonl, logs/   (not committed)
     ├── reports/<task-id>/              task.md + events.jsonl per task
@@ -68,7 +68,8 @@ stops at the human. `/rr-status` shows where a task stands at zero model cost;
 reversibility and coverage are measured from the tree; behaviour, domain and
 novelty are declared by the session with evidence; hints from the project's
 table raise an axis by one. W ≤ 2 is **light**: an inline plan, no review
-unless a fact is red, no human stop. W 3–7 is **guarded**: the plan in plan
+unless a fact is red, no stop of its own (only the `workers` and `simplify`
+questions, when their setting is `ask`). W 3–7 is **guarded**: the plan in plan
 mode, which the human accepts; one review on BALANCED; e2e runs. W ≥ 8, or
 reversibility or domain at 2, is **full**: a written plan, `architect` when
 the design is open, one review on STRONG with a security focus when domain is
@@ -76,14 +77,21 @@ the design is open, one review on STRONG with a security focus when domain is
 from the real diff at `verify` and `close`; the mode only rises during a task,
 and lowering it is the human's ([weight.md](weight.md)).
 
-**The session implements.** Reading is delegated — a lookup to `Explore`, a
+**The session implements, unless workers are on.** Reading is delegated — a lookup to `Explore`, a
 long log to `log-reader`, a trace that needs judgement to `ai-discovery` —
 because a file read into the session is paid for on every later turn and an
 agent returning twenty lines is cheaper than five tool results that stay. The
 edit itself is not delegated: the session holds the plan, the scope and the
 reason for every change, and a subagent that writes code loses all three at
-the handoff. The one exception is the batch build, where each step is small
-enough to brief completely.
+the handoff. The exceptions are the batch build and a task with `workers` on, where each
+file-disjoint step is small enough to brief completely; the session still
+plans, reads the `diff --stat` and RESULT of each worker and decides.
+Whether workers, deep research and a final simplify run is a *choice*
+(`rr_state/choices.py`, layer 4): the project's
+defaults live in `.ai/policies/workers.json` (`workers`, `research`, `simplify`
+= ask|on|off, `workers_level`), a task's own pick is recorded in `state.choices`,
+and the number of workers at once is the cap (`state.py steps --json`, `cap`):
+the level's count, clamped by the runtime's own limit.
 
 ## The state
 
@@ -104,7 +112,7 @@ tools/state-partition.py`):
 | 1 | `runtime`, `questions`, `ledger` | which runtime drives; parse and render `## Questions`; the consent ledger |
 | 2 | `journal` | the append-only `events.jsonl` |
 | 3 | `policy`, `task` | pure reads of `weight.json` / `dialog.json`, modes; load and save the task dict |
-| 4 | `dialog`, `report` | the dialog, its picks and the authority checks; the two facts and the `task.md` lines |
+| 4 | `dialog`, `report`, `choices` | the dialog, its picks and the authority checks; the two facts and the `task.md` lines; the workers, research and simplify picks |
 | 5 | `gate`, `profile`, `memory_cmd` | the approval gate, which names the dialog in its refusal; the resolved plan and its advice; `recall` and `memory` |
 | 6 | `handoff` | `handoff.md` and the resume point |
 | 7 | `questions_cmd`, `gate_cmd`, `report_cmd`, `steps`, `start`, `verify`, `review`, `close` | one module per command group |
@@ -236,7 +244,8 @@ changes. `AI_UNATTENDED=1` passes every human check and stamps the record
 **Budgets** are refusals with a printed command, and running past one is the
 human's: two whole-suite runs per task (`SUITE_BUDGET` on the third), two
 review passes (`REVIEW_BUDGET`), three review rounds and eight suite runs in a
-batch task, one EXPERT launch per task on most plans.
+batch task, one EXPERT launch per task on most plans. Past `REVIEW_BUDGET` the
+human may also lift the review limit for that task; an unattended run cannot.
 
 ## The hooks
 
