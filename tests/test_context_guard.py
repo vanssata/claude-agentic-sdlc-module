@@ -11,6 +11,7 @@ shell suite's order: test_NN_ names keep it.
 """
 import importlib.machinery
 import importlib.util
+import base64
 import json
 import os
 import re
@@ -739,7 +740,7 @@ class TestPlanDrift(unittest.TestCase):  # pylint: disable=too-many-public-metho
         self.ai()
         self.dialog_on()
         doc = json.loads(self.start())
-        self.assertIn("Max 20x", doc["systemMessage"])
+        self.assertIn("Ultra", doc["systemMessage"])
         out = doc["hookSpecificOutput"]
         self.assertEqual(out["hookEventName"], "SessionStart")
         self.assertRegex(out["additionalContext"], r"DIALOG_PENDING D1 ")
@@ -768,7 +769,7 @@ class TestPlanDrift(unittest.TestCase):  # pylint: disable=too-many-public-metho
     def test_drift_session_start_off(self):
         self.ai()                                       # no dialog.json: the switch is off
         doc = json.loads(self.start())
-        self.assertIn("profile set max20 --runtime claude", doc["hookSpecificOutput"]["additionalContext"])
+        self.assertIn("profile set ultra --runtime claude", doc["hookSpecificOutput"]["additionalContext"])
         self.assertIn("to keep Max and not be told again for this account: python3 ",
                       doc["hookSpecificOutput"]["additionalContext"])
         self.assertIn("profile ack --runtime claude", doc["hookSpecificOutput"]["additionalContext"])
@@ -784,9 +785,36 @@ class TestPlanDrift(unittest.TestCase):  # pylint: disable=too-many-public-metho
         self.assertNotIn("profile ack", doc["hookSpecificOutput"]["additionalContext"],
                          "with the dialog on, Keep is the dialog's option")
 
+    def test_codex_pro_drift_names_the_three_tiers(self):
+        """WP2 (D15): an old Codex `pro` install on a pro account is drift, and the terminal text lists pro-100, pro-200 and pro-500."""
+        def part(obj):
+            return base64.urlsafe_b64encode(json.dumps(obj).encode()).decode().rstrip("=")
+        token = ".".join([part({"alg": "none"}), part({"https://api.openai.com/auth": {"chatgpt_plan_type": "pro"}}), "sig"])
+        self.write(self.home + "/.codex/auth.json", {"auth_mode": "chatgpt", "tokens": {"id_token": token}})
+        self.write(self.home + "/.codex/riskrails/profile.json", {"plan": "pro", "plugin_version": "4.3.0", "runtime": "codex"})
+        self.env["AI_HOOK_RUNTIME"] = "codex"
+        self.ai()
+        doc = json.loads(self.start())
+        context = doc["hookSpecificOutput"]["additionalContext"]
+        for plan in ("pro-100", "pro-200", "pro-500"):
+            self.assertIn("--codex-plan %s " % plan, context)
+        self.assertIn("RiskRails is installed for Pro", doc["systemMessage"])
+        # WP2 review M3: the login says only "pro", so no text names a tier as the account's
+        self.assertIn("this account is Pro (tier not reported);", doc["systemMessage"])
+        self.assertNotIn("Pro 200", doc["systemMessage"] + context)
+
+        self.write(self.home + "/.codex/riskrails/profile.json", {
+            "plan": "pro", "plugin_version": "4.3.0", "runtime": "codex", "dialog": {"tool": "request_user_input"}})
+        self.dialog_on()
+        doc = json.loads(self.start())
+        context = doc["hookSpecificOutput"]["additionalContext"]
+        self.assertRegex(context, r"DIALOG_PENDING D1 ")
+        self.assertIn("This codex account is Pro; the login does not say which tier", context)
+        self.assertNotIn("account is pro-200", context)
+
     def test_drift_no_ai(self):
         doc = json.loads(self.start())                  # no .ai/ at all: a warning only
-        self.assertIn("profile set max20 --runtime claude", doc["hookSpecificOutput"]["additionalContext"])
+        self.assertIn("profile set ultra --runtime claude", doc["hookSpecificOutput"]["additionalContext"])
         self.assertIn("systemMessage", doc)
         self.assertFalse(os.path.exists(self.project + "/.ai"), "nothing is created")
 

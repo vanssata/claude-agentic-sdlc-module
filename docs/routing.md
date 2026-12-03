@@ -68,7 +68,7 @@ are in `policies/model-routing.md` of the shared tree.
 
 **Each plan is one file in `profiles/`**: the runtime's own settings plus a
 `riskrails` object with the tier table, the budgets and the dialog tool.
-`max20.json` inherits `max.json` with larger budgets; `balanced-max.json`
+`ultra.json` (the Max 20x plan, formerly `max20.json`) inherits `max.json` with larger budgets; `balanced-max.json`
 inherits it with the session pinned to Opus 5.5 (200k), no Fable and EXPERT at
 `high`. `scripts/resolve-profile.py` resolves the inheritance and writes
 `<home>/riskrails/profile.json`; `runtime-gate` reads the budgets from there.
@@ -79,7 +79,7 @@ inherits it with the session pinned to Opus 5.5 (200k), no Fable and EXPERT at
 |---|---|---|---|---|---|---|
 | `pro`, `team-pro` | `opusplan` at `medium`: Opus in plan mode, Sonnet when executing | haiku | sonnet | opus `high` | opus `high`, pinned, so a Sonnet session cannot weaken it | the model window; 300 000 with `--context economy` |
 | `max`, `team-max` | Opus 5.5 [1m] at `medium` | haiku | sonnet | opus `high` | opus `xhigh`; `architect` on `fable[1m]` at `xhigh` | the model window, near 967k; 800 000 with economy |
-| `max20` | as `max` | | | | EXPERT twice per task without asking | as `max` |
+| `ultra` (alias `max20`) | as `max` | | | | EXPERT twice per task without asking | as `max` |
 | `balanced-max` | Opus 5.5 (200k) | haiku | sonnet | opus `high` | opus `high`; `architect` inherits the session, no Fable | near 167k |
 
 `--fable no` on Max leaves `architect` on the Opus session. `/model opus` in a
@@ -97,13 +97,14 @@ machine, across both runtimes.
 
 | Plan | Session | Threads | FAST | BALANCED | STRONG | EXPERT |
 |---|---|---|---|---|---|---|
-| `plus` | Sol `medium` | 3 | Terra `low` | Terra `medium` | Sol `high` | Astra `high`; `xhigh` never |
-| `pro` | Sol `high` | 6 | Terra `low` | Terra `medium` | Sol `high` | Astra `xhigh`, twice per task without asking |
+| `free`, `go`, `plus` | Sol `medium` | 3 (`free`: 1) | Terra `low` | Terra `medium` | Sol `high` | Astra `high`; `xhigh` never |
+| `pro-100`, `pro-200`, `pro-500`, `business` | Sol `high` | 6 | Terra `low` | Terra `medium` | Sol `high` | Astra `xhigh`, twice per task without asking |
 | `balanced-max` | Sol `high` | 6 | Luna `low` | Terra `medium` | Sol `high` | Astra `high` |
 
 The plan is read from `chatgpt_plan_type` in `~/.codex/auth.json`;
-`--codex-plan` overrides it, and an install that cannot tell assumes Pro and
-says so. Every rendered Codex agent writes an explicit `model`,
+`--codex-plan` overrides it, and an install that cannot tell assumes `pro-200`
+(the former `pro` tables) and says so. A `pro` login does not say which Pro it is, so
+an install recorded as plain `pro` reports drift and you pick `pro-100`, `pro-200` or `pro-500`. Every rendered Codex agent writes an explicit `model`,
 `model_reasoning_effort` and `sandbox_mode = "read-only"`, because an omitted
 `model` falls back to the Terra `[agents]` default.
 

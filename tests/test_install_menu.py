@@ -22,11 +22,11 @@ from test_profile_detect import SCRUB, jwt  # noqa: E402  pylint: disable=wrong-
 CLAUDE_MAX = '{"oauthAccount":{"organizationType":"claude_max"}}'
 CLAUDE_TEAM = '{"oauthAccount":{"organizationType":"claude_team"}}'
 # The questions, verbatim (bin/riskrails.js, claudeRender and codexRender).
-PROPOSE = "plan: %s (%s) — Enter to confirm, or type pro/team-pro/team-max/max/max20/balanced-max: "
+PROPOSE = "plan: %s (%s) — Enter to confirm, or type pro/team-pro/team-max/max/ultra/balanced-max: "
 SEAT = "Team org detected (claude_team) but not the seat. Enter plan [team-pro/team-max]: "
-TYPE_PLAN = "Could not detect plan (organizationType=''). Enter plan [pro/team-pro/team-max/max/max20]: "
-CODEX_PROPOSE = "codex plan: %s (%s) — Enter to confirm, or type plus/pro/balanced-max: "
-CODEX_TYPE_PLAN = "Could not detect the ChatGPT plan (chatgpt_plan_type=''). Enter plan [plus/pro]: "
+TYPE_PLAN = "Could not detect plan (organizationType=''). Enter plan [pro/team-pro/team-max/max/ultra]: "
+CODEX_PROPOSE = "codex plan: %s (%s) — Enter to confirm, or type free/go/plus/pro-100/pro-200/pro-500/business/balanced-max: "
+CODEX_TYPE_PLAN = "Could not detect the ChatGPT plan (chatgpt_plan_type=''). Enter plan [free/go/plus/pro-100/pro-200/pro-500/business/balanced-max]: "
 ENTER = "\r"   # what a terminal sends; the line discipline turns it into the newline ask() reads up to
 
 
@@ -122,11 +122,12 @@ class TestTypedPrompt(ScratchCase):
 
     def test_claude_previous_install_is_proposed(self):
         """The plan the last install recorded is the proposal, ahead of the detected one."""
-        prompt = PROPOSE % ("max20", "recorded by the previous install")
-        home = self.home("claude-recorded", account=CLAUDE_MAX, claude_plan="max20")
-        code, out, term = self.ask(home, "claude", prompt, ENTER)
-        self.assertEqual((code, term), (0, prompt + "\n"))
-        self.assertIn("== claude: plan=max20 (Max 20x, max profile)", out)
+        prompt = PROPOSE % ("ultra", "recorded by the previous install")
+        for recorded in ("ultra", "max20"):      # WP2: an install recorded before the rename says max20
+            home = self.home("claude-recorded-" + recorded, account=CLAUDE_MAX, claude_plan=recorded)
+            code, out, term = self.ask(home, "claude", prompt, ENTER)
+            self.assertEqual((code, term), (0, prompt + "\n"))
+            self.assertIn("== claude: plan=ultra (Ultra, max profile)", out)
 
     def test_claude_team_seat_typed(self):
         code, out, term = self.ask(self.home("claude-team", account=CLAUDE_TEAM), "claude", SEAT, "team-max" + ENTER)
@@ -141,7 +142,7 @@ class TestTypedPrompt(ScratchCase):
     def test_claude_undetected_enter_exits_2(self):
         """Enter alone on an undetected plan is no plan: exit 2, nothing rendered (the baseline of the spec's B4)."""
         code, out, term = self.ask(self.home("claude-empty", account="{}"), "claude", TYPE_PLAN, ENTER)
-        self.assertEqual((code, term), (2, TYPE_PLAN + "\n--plan must be pro, team-pro, team-max, max, max20 or "
+        self.assertEqual((code, term), (2, TYPE_PLAN + "\n--plan must be pro, team-pro, team-max, max, ultra or "
                                             "balanced-max (got '')\n"))
         self.assertNotIn("== claude:", out)
 
@@ -154,16 +155,41 @@ class TestTypedPrompt(ScratchCase):
 
     def test_codex_typed_plan_wins(self):
         prompt = CODEX_PROPOSE % ("plus", "detected from chatgpt_plan_type")
-        code, out, term = self.ask(self.home("codex-typed", login="plus"), "codex", prompt, "pro" + ENTER)
-        self.assertEqual((code, term), (0, prompt + "pro\n"))
-        self.assertIn("== codex: plan=pro (Pro)", out)
+        code, out, term = self.ask(self.home("codex-typed", login="plus"), "codex", prompt, "pro-200" + ENTER)
+        self.assertEqual((code, term), (0, prompt + "pro-200\n"))
+        self.assertIn("== codex: plan=pro-200 (Pro 200)", out)
+
+    def test_codex_typed_bare_pro_is_refused(self):
+        """WP2 (D15): the name before the split is no plan; the human names the tier."""
+        prompt = CODEX_PROPOSE % ("plus", "detected from chatgpt_plan_type")
+        code, out, term = self.ask(self.home("codex-typed-pro", login="plus"), "codex", prompt, "pro" + ENTER)
+        self.assertEqual(code, 2, term)
+        self.assertIn("pro-100, pro-200 and pro-500", term)
+        self.assertNotIn("== codex:", out)
 
     def test_codex_previous_install_is_proposed(self):
         """The plan the last install recorded is the proposal, ahead of the detected one."""
-        prompt = CODEX_PROPOSE % ("pro", "recorded by the previous install")
-        code, out, term = self.ask(self.home("codex-recorded", login="plus", codex_plan="pro"), "codex", prompt, ENTER)
+        prompt = CODEX_PROPOSE % ("pro-100", "recorded by the previous install")
+        code, out, term = self.ask(self.home("codex-recorded", login="plus", codex_plan="pro-100"), "codex", prompt, ENTER)
         self.assertEqual((code, term), (0, prompt + "\n"))
-        self.assertIn("== codex: plan=pro (Pro)", out)
+        self.assertIn("== codex: plan=pro-100 (Pro 100)", out)
+
+    def test_codex_recorded_plan_wins_over_a_pro_login(self):
+        """WP2 review M1: a ChatGPT Pro login does not replace the plan the last install recorded."""
+        for plan, label in (("balanced-max", "BalancedMax"), ("plus", "Plus"), ("business", "Business")):
+            with self.subTest(plan):
+                prompt = CODEX_PROPOSE % (plan, "recorded by the previous install")
+                code, out, term = self.ask(self.home("codex-kept-" + plan, login="pro", codex_plan=plan), "codex", prompt, ENTER)
+                self.assertEqual((code, term), (0, prompt + "\n"))
+                self.assertIn("== codex: plan=%s (%s)" % (plan, label), out)
+
+    def test_codex_recorded_bare_pro_is_not_proposed(self):
+        """WP2 (D15): an install recorded as `pro` has no alias; the account's reading is proposed, with the reason."""
+        why = "the recorded plan 'pro' was split into pro-100, pro-200 and pro-500: pick yours"
+        prompt = CODEX_PROPOSE % ("pro-200", why)
+        code, out, term = self.ask(self.home("codex-legacy", login="pro", codex_plan="pro"), "codex", prompt, ENTER)
+        self.assertEqual((code, term), (0, prompt + "\n"))
+        self.assertIn("== codex: plan=pro-200 (Pro 200)", out)
 
     def test_codex_undetected_typed(self):
         code, out, term = self.ask(self.home("codex-unknown"), "codex", CODEX_TYPE_PLAN, "plus" + ENTER)
@@ -172,7 +198,7 @@ class TestTypedPrompt(ScratchCase):
 
     def test_codex_undetected_enter_exits_2(self):
         code, out, term = self.ask(self.home("codex-empty"), "codex", CODEX_TYPE_PLAN, ENTER)
-        self.assertEqual((code, term), (2, CODEX_TYPE_PLAN + "\n--codex-plan must be plus, pro or balanced-max (got '')\n"))
+        self.assertEqual((code, term), (2, CODEX_TYPE_PLAN + "\n--codex-plan must be free, go, plus, pro-100, pro-200, pro-500, business, balanced-max (got '')\n"))
         self.assertNotIn("== codex:", out)
 
     # == no question
@@ -181,7 +207,7 @@ class TestTypedPrompt(ScratchCase):
         home = self.home("flags", account=CLAUDE_MAX, login="plus")
         for args, shown, plans in (
                 (["--target", "claude", "--plan", "max"], "", ["== claude: plan=max (Max, max profile)"]),
-                (["--target", "codex", "--codex-plan", "pro"], "", ["== codex: plan=pro (Pro)"]),
+                (["--target", "codex", "--codex-plan", "pro-200"], "", ["== codex: plan=pro-200 (Pro 200)"]),
                 (["--target", "claude", "--yes"], "detected plan: max (organizationType claude_max)\n",
                  ["== claude: plan=max (Max, max profile)"]),
                 (["--target", "codex", "--yes"], "detected codex plan: plus (chatgpt_plan_type)\n",
@@ -202,12 +228,12 @@ class TestTypedPrompt(ScratchCase):
                  "detected plan: team (claude_team) — seat unknown, using team-pro (Pro's models and limits); "
                  "pass --plan team-max for a Premium seat"),
                 ("claude-recorded", "claude", {"account": "{}", "claude_plan": "max20"}, 0,
-                 "plan: max20 (recorded by the previous install; organizationType='')"),
-                ("claude-none", "claude", {"account": "{}"}, 1, "Could not detect plan; pass --plan pro|team-pro|team-max|max|max20"),
+                 "plan: ultra (recorded by the previous install; organizationType='')"),
+                ("claude-none", "claude", {"account": "{}"}, 1, "Could not detect plan; pass --plan pro|team-pro|team-max|max|ultra"),
                 ("codex-detected", "codex", {"login": "plus"}, 0, "detected codex plan: plus (chatgpt_plan_type)"),
                 ("codex-recorded", "codex", {"codex_plan": "plus"}, 0, "codex plan: plus (recorded by the previous install)"),
                 ("codex-none", "codex", {}, 0,
-                 "could not detect the ChatGPT plan; using the pro profile — pass --codex-plan plus on Plus")):
+                 "could not detect the ChatGPT plan; using the pro-200 profile (the tables of the former pro) — pass --codex-plan to pick another: free, go, plus, pro-100, pro-200, pro-500, business, balanced-max")):
             with self.subTest(name):
                 home = self.home("piped-" + name, **scene)
                 code, _out, err = install("--target", runtime, "--dry-run", env=self.env(home), merge=False)
@@ -310,13 +336,13 @@ class TestMenu(ScratchCase):
         seat), else pro (D3: Enter installs it instead of exiting) — and Enter gives the piped run's stdout."""
         for name, scene, why, plan in (
                 ("detected", {"account": CLAUDE_MAX}, "detected from organizationType claude_max", "max"),
-                ("recorded", {"account": "{}", "claude_plan": "max20"}, "recorded by the previous install", "max20"),
+                ("recorded", {"account": "{}", "claude_plan": "max20"}, "recorded by the previous install", "ultra"),
                 ("team-recorded", {"account": CLAUDE_TEAM, "claude_plan": "max"}, "recorded by the previous install", "max"),
                 ("team", {"account": CLAUDE_TEAM}, "Team org claude_team, seat unknown", "team-pro"),
                 ("undetected", {"account": "{}"}, "could not detect the plan, organizationType=''", "pro")):
             with self.subTest(name):
                 home = self.home("enter-" + name, **scene)
-                menus = [m for m in CLAUDE_MENUS if plan in ("max", "max20", "team-max") or m != "fable ("]
+                menus = [m for m in CLAUDE_MENUS if plan in ("max", "ultra", "team-max") or m != "fable ("]
                 code, out, term = on_terminal(["--target", "claude", "--dry-run"], self.env(home),
                                               [(m, ENTER) for m in menus])
                 self.assertEqual(code, 0, term)
@@ -329,16 +355,16 @@ class TestMenu(ScratchCase):
                     self.same(out, self.piped(home, "--target", "claude"))
 
     def test_plan_arrow_down(self):
-        """R3: ↓ from the detected max is max20, the six plans in the header's order."""
+        """R3: ↓ from the detected max is ultra, the six plans in the header's order."""
         home = self.home("arrow", account=CLAUDE_MAX)
         code, out, term = on_terminal(["--target", "claude", "--dry-run"], self.env(home),
                                       [("plan (", DOWN + ENTER), *[(m, ENTER) for m in CLAUDE_MENUS[1:]]])
         self.assertEqual(code, 0, term)
-        self.assertIn("plan: max20\n", term)
-        self.assertIn("== claude: plan=max20 (Max 20x, max profile)", out)
+        self.assertIn("plan: ultra\n", term)
+        self.assertIn("== claude: plan=ultra (Ultra, max profile)", out)
         rows = list(term.split("plan (")[1].splitlines()[1:7])
         self.assertEqual([r.split(". ")[1].split()[0] for r in rows],
-                         ["pro", "team-pro", "team-max", "max", "max20", "balanced-max"])
+                         ["pro", "team-pro", "team-max", "max", "ultra", "balanced-max"])
 
     def test_codex_plan(self):
         """R4: the Codex plan menu preselects the detected plan; with --target both it comes last, after
@@ -348,8 +374,8 @@ class TestMenu(ScratchCase):
                                       [("context —", ENTER), ("codex plan (", DOWN + ENTER)])
         self.assertEqual(code, 0, term)
         self.assertIn("codex plan (detected from chatgpt_plan_type) — ↑/↓", term)
-        self.assertIn("codex plan: pro\n", term)
-        self.assertIn("== codex: plan=pro (Pro)", out)
+        self.assertIn("codex plan: pro-100\n", term)
+        self.assertIn("== codex: plan=pro-100 (Pro 100)", out)
         code, out, term = on_terminal(["--target", "both", "--dry-run"], self.env(home),
                                       [(m, ENTER) for m in (*CLAUDE_MENUS, "codex plan (")])
         self.assertEqual(code, 0, term)
@@ -405,7 +431,7 @@ class TestMenu(ScratchCase):
                 ("every flag", ["--plan", "max", "--fable", "yes", "--context", "default", "--statusline", "riskrails"], ()),
                 ("pro", ["--plan", "pro"], ("context —", "statusline —")),
                 ("balanced-max", ["--plan", "balanced-max"], ("context —", "statusline —")),
-                ("fable flag", ["--plan", "max20", "--fable", "no"], ("context —", "statusline —")),
+                ("fable flag", ["--plan", "ultra", "--fable", "no"], ("context —", "statusline —")),
                 ("context flag", ["--plan", "max", "--context", "economy"], ("fable (", "statusline —"))):
             with self.subTest(name):
                 code, _out, term = on_terminal(["--target", "claude", *args, "--dry-run"], self.env(home),

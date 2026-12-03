@@ -1,0 +1,99 @@
+{
+  "_comment": "Codex routing profile. The Claude profiles (pro.json, max.json) are Claude Code settings.json fragments; this one is not — Codex is configured through ~/.codex/config.toml, so this file is the machine-readable source of truth that scripts/merge-codex-config.py and scripts/render-codex-agents.py both read. Keep the tier names identical to CLAUDE.snippet.md and AGENTS.snippet.md: the two runtimes run the same pipeline on two equivalent model ladders.",
+  "session": {
+    "model": "gpt-5.6-sol",
+    "model_reasoning_effort": "medium"
+  },
+  "agents": {
+    "enabled": true,
+    "max_concurrent_threads_per_session": 3,
+    "default_subagent_model": "gpt-5.6-terra",
+    "default_subagent_reasoning_effort": "medium"
+  },
+  "tiers": {
+    "FAST": {
+      "model": "gpt-5.6-terra",
+      "effort": "low"
+    },
+    "BALANCED": {
+      "model": "gpt-5.6-terra",
+      "effort": "medium"
+    },
+    "STRONG": {
+      "model": "gpt-5.6-sol",
+      "effort": "high"
+    },
+    "EXPERT": {
+      "model": "gpt-6-astra",
+      "effort": "high"
+    }
+  },
+  "labels": {
+    "gpt-5.6-terra": "Terra",
+    "gpt-5.6-sol": "Sol",
+    "gpt-6-astra": "Astra"
+  },
+  "_roles_comment": "One entry per rendered custom agent. `source` is the shared prompt body in agents/; when it is absent the agent is a rendered variant of another agent's body (see `variant_of`). `sandbox_mode` mirrors the Claude definition's tool surface: every agent that disallows Edit/Write is read-only.",
+  "roles": {
+    "Explore": {
+      "source": "Explore.md.tmpl",
+      "tier": "FAST",
+      "sandbox_mode": "read-only"
+    },
+    "ai-discovery": {
+      "source": "ai-discovery.md.tmpl",
+      "tier": "BALANCED",
+      "effort": "low",
+      "sandbox_mode": "read-only"
+    },
+    "log-reader": {
+      "source": "log-reader.md.tmpl",
+      "tier": "FAST",
+      "sandbox_mode": "read-only"
+    },
+    "ai-reviewer": {
+      "source": "ai-reviewer.md.tmpl",
+      "tier": "STRONG",
+      "sandbox_mode": "read-only"
+    },
+    "architect": {
+      "source": "architect.md.tmpl",
+      "tier": "STRONG",
+      "sandbox_mode": "read-only"
+    }
+  },
+  "plan": "go",
+  "plan_rule": "- On Go the usage window is smaller than Plus's, so `xhigh` stays off: an EXPERT question runs {{EXPERT_MODEL}} at `high`, the session and STRONG agents at `medium`/`high`. Plan T3+ work in one thread; a second EXPERT question in the same task waits for the first.",
+  "riskrails": {
+    "inherits": null,
+    "plan": "go",
+    "label": "Go",
+    "workers": {
+      "level": "low"
+    },
+    "runtime": "codex",
+    "budgets": {
+      "expert": {
+        "without_asking": false,
+        "max_per_task": 1
+      },
+      "tokens": {
+        "unit": "total_tokens_millions",
+        "per_task": {
+          "T0": 0.2,
+          "T1": 0.4,
+          "T2": 1,
+          "T3": 3,
+          "T4": 5,
+          "T5": 8
+        }
+      }
+    },
+    "preferred_runtime": {
+      "default": "same",
+      "by_workflow": {},
+      "quota_pct": 90,
+      "cross_vendor_review_from": "T4"
+    }
+  }
+}

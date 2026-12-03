@@ -560,9 +560,11 @@ def drift_notice(root, found, session):
     the context carries the dialog JSON; otherwise the terminal command."""
     installed = (found.get("installed") or {}).get("plan") or "unknown"
     live = (found.get("live") or {}).get("plan") or "unknown"
-    names = {"max20": "Max 20x", "max": "Max", "pro": "Pro", "team-pro": "Team Pro", "team-max": "Team Max",
-             "plus": "Plus"}
-    account = names.get(live, live)
+    names = {"ultra": "Ultra", "max20": "Ultra", "max": "Max", "pro": "Pro", "team-pro": "Team Pro", "team-max": "Team Max",
+             "free": "Free", "go": "Go", "plus": "Plus", "pro-100": "Pro 100", "pro-200": "Pro 200", "pro-500": "Pro 500",
+             "business": "Business"}
+    choices = found.get("choices") or []
+    account = "Pro (tier not reported)" if len(choices) > 1 else names.get(live, live)
     installed = names.get(installed, installed)
     decision = found.get("decision")
     if decision and root:
@@ -574,6 +576,9 @@ def drift_notice(root, found, session):
                     f"DIALOG_PENDING {decision} — call {tool} with exactly this JSON, then run the picked "
                     f"command verbatim or 'state.py decision settle --id {decision}': {payload}")
     command = found.get("command") or ""
+    if len(choices) > 1:                 # an account that says only "Pro": the human picks the tier
+        command = " — or ".join(c["command"] for c in choices)
+        command = "one of (the account does not say which Pro it is) " + command
     ack = found.get("ack")
     keep = f" — or, to keep {installed} and not be told again for this account: {ack}" if ack else ""
     return (f"RiskRails: this account is {account}; RiskRails is installed for {installed}.",

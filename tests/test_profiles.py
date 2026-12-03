@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """exec" python3 -I "$0" "$@"
 profiles/*.json and scripts/resolve-profile.py: every plan carries the plugin's
-own tables under `riskrails`, max20 is max plus budgets and nothing else,
+own tables under `riskrails`, ultra (once max20) is max plus budgets and nothing else,
 and the budgets carry no fan-out and no direct-mode cap since redesign 2.4 —
 what is left is the EXPERT rule and the token table.
 
@@ -25,7 +25,7 @@ TWIN_OF = "test-profiles.sh"
 RESOLVE = os.path.join(PLUGIN, "scripts", "resolve-profile.py")
 PROFILES = os.path.join(PLUGIN, "profiles")
 TIERS = ("FAST", "BALANCED", "STRONG", "EXPERT")
-CODEX = ("codex-plus", "codex-pro")
+CODEX = ("codex-plus", "codex-go", "codex-free", "codex-pro-100", "codex-pro-200", "codex-pro-500", "codex-business")
 
 
 def lbl(template, **values):
@@ -87,21 +87,48 @@ class Profiles(ScratchCase):
             self.check(lbl("$name has the four tiers with model and effort", name=name), n == 4,
                        lbl("$name: $n of 4 tiers complete", name=name, n=n))
 
-        max20 = read_json(os.path.join(PROFILES, "max20.json"))
-        keys = ",".join(sorted(max20))
-        self.check("max20.json holds only riskrails", keys == "riskrails", "max20.json top-level keys: " + keys)
-        self.check("max20 inherits max", max20["riskrails"].get("inherits") == "max", "max20 should inherit max")
+        ultra = read_json(os.path.join(PROFILES, "ultra.json"))
+        keys = ",".join(sorted(ultra))
+        self.check("ultra.json holds only riskrails", keys == "riskrails", "ultra.json top-level keys: " + keys)
+        self.check("ultra inherits max", ultra["riskrails"].get("inherits") == "max", "ultra should inherit max")
+        self.check("max20.json is gone (the plan is an alias of ultra)", not os.path.exists(os.path.join(PROFILES, "max20.json")))
 
-        settings20 = json.loads(resolve("max20", "--print", "settings")[1])
+        settings_ultra = json.loads(resolve("ultra", "--print", "settings")[1])
         settings = json.loads(resolve("max", "--print", "settings")[1])
         raw = read_json(os.path.join(PROFILES, "max.json"))
         raw.pop("riskrails", None)
-        self.check("resolved(max20) minus riskrails equals max.json minus it", settings20 == settings and settings == raw,
-                   "max20 settings differ from max")
-        doc20, doc = self.resolved("max20"), self.resolved("max")
-        self.check("max20: own plan and label, max's tiers",
-                   doc20["plan"] == "max20" and doc20["label"] == "Max 20x" and doc20["tiers"] == doc["tiers"],
-                   "max20 plan/label/tiers wrong")
+        self.check("resolved(ultra) minus riskrails equals max.json minus it", settings_ultra == settings and settings == raw,
+                   "ultra settings differ from max")
+        doc_ultra, doc = self.resolved("ultra"), self.resolved("max")
+        self.check("ultra: own plan and label, max's tiers",
+                   doc_ultra["plan"] == "ultra" and doc_ultra["label"] == "Ultra" and doc_ultra["tiers"] == doc["tiers"],
+                   "ultra plan/label/tiers wrong")
+        for alias in ("max20", "max-20x", "max_20x"):
+            via = json.loads(resolve(alias, "--print", "agentic")[1])
+            self.check("%s as a profile name resolves to ultra" % alias, via["plan"] == "ultra" and via["label"] == "Ultra", json.dumps(via["plan"]))
+            via = json.loads(resolve("max", "--plan", alias, "--print", "agentic")[1])
+            self.check("--plan %s records ultra" % alias, via["plan"] == "ultra", json.dumps(via["plan"]))
+
+    def test_01b_workers_level_and_codex_plan_tables(self):
+        want = {"pro": "low", "max": "medium", "ultra": "xhigh", "balanced-max": "medium",
+                "codex-go": "low", "codex-plus": "low", "codex-pro-100": "medium", "codex-business": "medium",
+                "codex-pro-200": "xhigh", "codex-pro-500": "xhigh", "codex-free": "off"}
+        for name, level in want.items():
+            self.check("%s: riskrails.workers.level is %s" % (name, level),
+                       (self.resolved(name).get("workers") or {}).get("level") == level, json.dumps(self.resolved(name).get("workers")))
+        self.check("no codex-pro.json: Codex pro was split, not aliased", not os.path.exists(os.path.join(PROFILES, "codex-pro.json")))
+        base = read_json(os.path.join(PROFILES, "codex-pro-200.json"))
+        for name in ("codex-pro-100", "codex-pro-500", "codex-business"):
+            other = read_json(os.path.join(PROFILES, name + ".json"))
+            for key in ("session", "agents", "tiers", "roles", "labels"):
+                self.check("%s keeps pro-200's %s" % (name, key), other[key] == base[key], key)
+            self.check("%s keeps pro-200's token budgets" % name, other["riskrails"]["budgets"] == base["riskrails"]["budgets"])
+        for name, plan, label in (("codex-pro-100", "pro-100", "Pro 100"), ("codex-pro-200", "pro-200", "Pro 200"),
+                                  ("codex-pro-500", "pro-500", "Pro 500"), ("codex-go", "go", "Go"),
+                                  ("codex-free", "free", "Free"), ("codex-business", "business", "Business")):
+            doc = self.resolved(name)
+            self.check("%s: plan %s, label %s" % (name, plan, label), doc["plan"] == plan and doc["label"] == label, json.dumps([doc["plan"], doc["label"]]))
+        self.check("codex free runs one thread", read_json(os.path.join(PROFILES, "codex-free.json"))["agents"]["max_concurrent_threads_per_session"] == 1)
 
     def test_02_resolver_overrides(self):
         doc = self.resolved("pro", "--plan", "team-pro", "--label", "Team Pro", key="team-pro")
@@ -126,7 +153,7 @@ class Profiles(ScratchCase):
 
     def test_03_R2_R29_budgets_carry_no_fan_out_and_no_direct_mode(self):
         self.resolved("pro", "--plan", "team-pro", key="team-pro")
-        for name in ("pro", "team-pro", "max", "max20", "balanced-max", "codex-plus", "codex-pro", "codex-balanced-max"):
+        for name in ("pro", "team-pro", "max", "ultra", "balanced-max", "codex-plus", "codex-go", "codex-free", "codex-pro-100", "codex-pro-200", "codex-pro-500", "codex-business", "codex-balanced-max"):
             doc = self.resolved(name, *(("--plan", "team-pro") if name == "team-pro" else ()))
             budgets = doc["budgets"] if doc else {}
             self.check(lbl("$name: budgets.fan_out and budgets.direct_mode are gone", name=name),
@@ -151,7 +178,7 @@ class Profiles(ScratchCase):
             want = {k: {"model": v.get("model"), "effort": v.get("effort")} for k, v in profile["tiers"].items()}
             self.check(lbl("$name: tiers read from the Codex profile", name=name), got == want,
                        lbl("$name: tiers differ from the top-level tiers", name=name))
-        for name in ("pro", "max", "max20"):
+        for name in ("pro", "max", "ultra"):
             doc = self.resolved(name)
             self.check(lbl("$name: refactoring prefers codex", name=name),
                        doc["preferred_runtime"].get("by_workflow") == {"refactoring": "codex"} and doc.get("runtime") == "claude",
@@ -191,7 +218,7 @@ class Profiles(ScratchCase):
                        rc == 0 and "askUserQuestionTimeout" not in out, out)
 
     def test_06_context_default_leaves_compaction_to_the_runtime_economy_restores_the_window(self):
-        for name, window in (("max", 800000), ("pro", 300000), ("max20", 800000), ("balanced-max", 800000)):
+        for name, window in (("max", 800000), ("pro", 300000), ("ultra", 800000), ("balanced-max", 800000)):
             raw = read_json(os.path.join(PROFILES, name + ".json"))
             self.check(lbl("$name.json sets no top-level autoCompactWindow", name=name), "autoCompactWindow" not in raw)
             settings = json.loads(resolve(name, "--print", "settings")[1])
@@ -206,7 +233,7 @@ class Profiles(ScratchCase):
             doc = json.loads(resolve(name, "--context", "economy", "--print", "agentic")[1])
             self.check(lbl("$name economy: context window $w", name=name, w=window),
                        doc["context"] == {"mode": "economy", "window": window}, json.dumps(doc["context"]))
-        doc = json.loads(resolve("codex-pro", "--context", "economy", "--print", "agentic")[1])
+        doc = json.loads(resolve("codex-pro-200", "--context", "economy", "--print", "agentic")[1])
         self.check("a Codex profile without economy: window null", doc["context"] == {"mode": "economy", "window": None},
                    json.dumps(doc["context"]))
         rc = resolve("max", "--context", "huge")[0]

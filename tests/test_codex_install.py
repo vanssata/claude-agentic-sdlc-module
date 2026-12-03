@@ -187,8 +187,14 @@ class CodexInstall(ScratchCase):  # pylint: disable=too-many-public-methods  # o
         self.check("the AGENTS.md block renders completely", not has("{{", out),
                    "an unrendered placeholder reached the output")
         self.check("the managed block is shown", has("riskrails:start", out), "the managed block should be printed")
-        self.check("with no ChatGPT login the pro profile is assumed", has("plan=pro (Pro)", out), out)
-        self.check("the fallback says how to pick plus", has("--codex-plan plus", out), out)
+        self.check("with no ChatGPT login the pro-200 profile (the former pro's tables) is assumed", has("plan=pro-200 (Pro 200)", out), out)
+        self.check("the fallback says how to pick another plan", has("--codex-plan to pick another", out), out)
+        for plan, label in (("free", "Free"), ("go", "Go"), ("pro-100", "Pro 100"), ("pro-500", "Pro 500"), ("business", "Business")):
+            rc, out = self.codex(probe, "--codex-plan", plan, "--dry-run")
+            self.check("--codex-plan %s renders its own profile" % plan, rc == 0 and has("plan=%s (%s)" % (plan, label), out), out)
+        rc, out = self.codex(probe, "--codex-plan", "pro", "--dry-run")
+        self.check("--codex-plan pro is refused: the human names the tier (D15)",
+                   rc == 2 and has("pro-100, pro-200 and pro-500", out), out)
 
     def test_02_the_plus_plan_renders_its_own_profile(self):
         probe = self.path("probe")
@@ -350,7 +356,7 @@ class CodexInstall(ScratchCase):  # pylint: disable=too-many-public-methods  # o
             "PreToolUse": [{"matcher": "Agent", "hooks": [dict(entry)]}],
             "PostToolUse": [{"matcher": "Agent", "hooks": [dict(entry)]}],
             "SubagentStop": [{"hooks": [dict(entry)]}, {"hooks": [{"type": "command", "command": "my-stop.sh"}]}]}}))
-        _rc, out = self.codex(up, "--codex-plan", "pro")
+        _rc, out = self.codex(up, "--codex-plan", "pro-200")
         data = read_json(os.path.join(up, "hooks.json"))
         self.check("an upgrade replaces every codex-model-gate command",
                    len([c for c in all_commands(data) if re.search("codex-model-gate", c)]) == 0,
@@ -359,7 +365,7 @@ class CodexInstall(ScratchCase):  # pylint: disable=too-many-public-methods  # o
             for ev in ("PreToolUse", "PostToolUse", "SubagentStart", "SubagentStop"):
                 n = len([c for c in commands(data, ev) if re.search(r"/hooks/runtime-gate\.py", c)])
                 self.assertEqual(n, 1, "%s has %s gate commands after the upgrade" % (ev, n))
-        self.codex(up, "--codex-plan", "pro")
+        self.codex(up, "--codex-plan", "pro-200")
         data = read_json(os.path.join(up, "hooks.json"))
         self.check("a second install changes nothing",
                    len([c for c in all_commands(data) if re.search(r"(runtime|model)-gate\.py", c)]) == 4,
@@ -417,7 +423,7 @@ class CodexInstall(ScratchCase):  # pylint: disable=too-many-public-methods  # o
 
     def test_09_profile_json_r4(self):
         prof = read_json(os.path.join(self.dir, "riskrails", "profile.json"))
-        ok = (prof.get("runtime") == "codex" and prof.get("plan") in ("plus", "pro") and prof.get("fable") is False
+        ok = (prof.get("runtime") == "codex" and prof.get("plan") in ("plus", "pro-200") and prof.get("fable") is False
               and len(((prof.get("tiers") or {}).get("STRONG") or {}).get("model") or "") > 0)
         self.check("profile.json written for the Codex install, tiers read from the Codex profile", ok,
                    "codex profile.json missing or wrong")
@@ -625,7 +631,7 @@ class CodexInstall(ScratchCase):  # pylint: disable=too-many-public-methods  # o
                     write(os.path.join(fake, "codex"), "#!/bin/sh\necho '%s'\n" % version)
                     os.chmod(os.path.join(fake, "codex"), 0o755)
                 codex_dir = os.path.join(home, ".codex")
-                rc, out = install("--target", "codex", "--codex-plan", "pro",
+                rc, out = install("--target", "codex", "--codex-plan", "pro-200",
                                   env=env_with(HOME=home, CODEX_DIR=codex_dir, PATH=fake + os.pathsep + bare))
                 self.assertEqual(rc, 0, out)
                 prof = read_json(os.path.join(codex_dir, "riskrails", "profile.json"))

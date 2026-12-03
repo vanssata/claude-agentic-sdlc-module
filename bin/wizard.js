@@ -4,10 +4,12 @@
 'use strict';
 
 const CLAUDE_PLANS = [['pro', 'Pro'], ['team-pro', 'Team Standard seat'], ['team-max', 'Team Premium seat'],
-  ['max', 'Max'], ['max20', "Max 20x: max's settings, larger budgets"],
+  ['max', 'Max'], ['ultra', "Ultra: max's settings, larger budgets"],
   ['balanced-max', 'Max account, only the session runs Opus 5.5 (200k window)']];
-const CODEX_PLANS = [['plus', 'ChatGPT Plus'], ['pro', 'ChatGPT Pro'], ['balanced-max', 'only the session runs the strong model']];
-const FABLE_PLANS = ['max', 'max20', 'team-max'];
+const CODEX_PLANS = [['free', 'ChatGPT Free'], ['go', 'ChatGPT Go'], ['plus', 'ChatGPT Plus'], ['pro-100', 'ChatGPT Pro, the 100 tier'],
+  ['pro-200', 'ChatGPT Pro, the 200 tier'], ['pro-500', 'ChatGPT Pro, the 500 tier'], ['business', 'ChatGPT Business, Enterprise or Edu'],
+  ['balanced-max', 'only the session runs the strong model']];
+const FABLE_PLANS = ['max', 'ultra', 'team-max'];
 
 const items = (rows, checked) => rows.map(([value, note]) => ({ value, label: value, note,
   ...(checked ? { checked: checked.includes(value) } : {}) }));

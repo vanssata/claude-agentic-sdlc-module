@@ -4,11 +4,19 @@
     {"name": "chatgpt_plan_type plus", "auth": {"auth_mode": "chatgpt", "tokens": {"id_token": "<jwt:plus>"}},
      "installed": {"plan": "plus"}, "expect": {"status": "same", "plan": "plus", "from": "chatgpt_plan_type", "raw": "plus"}},
     {"name": "chatgpt_plan_type pro in the access token", "auth": {"auth_mode": "chatgpt", "tokens": {"id_token": "not-a-jwt", "access_token": "<jwt:Pro>"}},
-     "installed": {"plan": "pro"}, "expect": {"status": "same", "plan": "pro", "from": "chatgpt_plan_type", "raw": "pro"}},
-    {"name": "a team workspace uses the pro profile", "auth": {"auth_mode": "chatgpt", "tokens": {"id_token": "<jwt:team>"}},
-     "installed": {"plan": "pro"}, "expect": {"status": "same", "plan": "pro", "from": "chatgpt_plan_type team, uses the pro profile", "raw": "team"}},
-    {"name": "an unknown plan type", "auth": {"auth_mode": "chatgpt", "tokens": {"id_token": "<jwt:free>"}},
-     "installed": {"plan": "pro"}, "expect": {"status": "unknown", "plan": null, "raw": "free"}},
+     "installed": {"plan": "pro-200"}, "expect": {"status": "same", "plan": "pro-200", "from": "chatgpt_plan_type", "raw": "pro"}},
+    {"name": "an old pro install on a pro account reports drift and offers three tiers", "auth": {"auth_mode": "chatgpt", "tokens": {"id_token": "<jwt:pro>"}},
+     "installed": {"plan": "pro", "plugin_version": "4.3.0"}, "expect": {"status": "drift", "plan": "pro-200", "raw": "pro", "render": "installer", "choices": ["pro-200", "pro-100", "pro-500"], "command_has": "--codex-plan pro-200 "}},
+    {"name": "a pro-100 install on a pro account is the account's tier", "auth": {"auth_mode": "chatgpt", "tokens": {"id_token": "<jwt:pro>"}},
+     "installed": {"plan": "pro-100"}, "expect": {"status": "same", "plan": "pro-200", "raw": "pro"}},
+    {"name": "go", "auth": {"auth_mode": "chatgpt", "tokens": {"id_token": "<jwt:go>"}},
+     "installed": {"plan": "go"}, "expect": {"status": "same", "plan": "go", "from": "chatgpt_plan_type", "raw": "go"}},
+    {"name": "free", "auth": {"auth_mode": "chatgpt", "tokens": {"id_token": "<jwt:free>"}},
+     "installed": {"plan": "free"}, "expect": {"status": "same", "plan": "free", "from": "chatgpt_plan_type", "raw": "free"}},
+    {"name": "a team workspace uses the business profile", "auth": {"auth_mode": "chatgpt", "tokens": {"id_token": "<jwt:team>"}},
+     "installed": {"plan": "business"}, "expect": {"status": "same", "plan": "business", "from": "chatgpt_plan_type team, uses the business profile", "raw": "team"}},
+    {"name": "an unknown plan type", "auth": {"auth_mode": "chatgpt", "tokens": {"id_token": "<jwt:galaxy>"}},
+     "installed": {"plan": "pro-200"}, "expect": {"status": "unknown", "plan": null, "raw": "galaxy"}},
     {"name": "no auth.json", "auth": null,
      "installed": {"plan": "pro"}, "expect": {"status": "unknown", "plan": null, "raw": ""}},
     {"name": "an API key and no tokens", "auth": {"OPENAI_API_KEY": "sk-test-not-a-key"},
@@ -19,6 +27,6 @@
      "installed": null, "expect": {"status": "no_profile", "plan": "plus"}},
     {"name": "plus installed, pro account", "auth": {"auth_mode": "chatgpt", "tokens": {"id_token": "<jwt:pro>"}},
      "installed": {"plan": "plus", "plugin_version": "3.1.0"},
-     "expect": {"status": "drift", "plan": "pro"}}
+     "expect": {"status": "drift", "plan": "pro-200"}}
   ]
 }

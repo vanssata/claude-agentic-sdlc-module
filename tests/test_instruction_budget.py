@@ -364,7 +364,7 @@ class TestInstructionBudget(unittest.TestCase):  # pylint: disable=too-many-publ
                                     ("team-max", "claude", ["--plan", "team-max", "--fable", "yes"]),
                                     ("team-pro", "claude", ["--plan", "team-pro"]),
                                     ("codex-plus", "codex", ["--codex-plan", "plus"]),
-                                    ("codex-pro", "codex", ["--codex-plan", "pro"])):
+                                    ("codex-pro", "codex", ["--codex-plan", "pro-200"])):
             d = os.path.join(self.space, label)
             os.makedirs(d)
             if target == "claude":
@@ -410,11 +410,11 @@ class TestInstructionBudget(unittest.TestCase):  # pylint: disable=too-many-publ
         write(os.path.join(big, "AGENTS.md"), USER_TEXT)
         os.makedirs(small)
         with self.subTest("a 20 KiB AGENTS.md gets the advisory"):
-            out = self.sh(["node", INSTALL, "--target", "codex", "--codex-plan", "pro"], CODEX_DIR=big,
+            out = self.sh(["node", INSTALL, "--target", "codex", "--codex-plan", "pro-200"], CODEX_DIR=big,
                           CLAUDE_DIR=os.path.join(big, "claude"))[1]
             self.assertIn("Codex reads at most 32 KiB", out, "no advisory for a 20 KiB AGENTS.md")
         with self.subTest("a fresh AGENTS.md is left alone about the limit"):
-            out = self.sh(["node", INSTALL, "--target", "codex", "--codex-plan", "pro"], CODEX_DIR=small,
+            out = self.sh(["node", INSTALL, "--target", "codex", "--codex-plan", "pro-200"], CODEX_DIR=small,
                           CLAUDE_DIR=os.path.join(small, "claude"))[1]
             self.assertNotIn("Codex reads at most 32 KiB", out, "a fresh AGENTS.md got the advisory")
 

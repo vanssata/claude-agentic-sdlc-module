@@ -1896,7 +1896,7 @@ class TestWP5(Ported):
         self.homes = {"CLAUDE_CONFIG_DIR": os.path.join(homes, "claude"), "CODEX_HOME": os.path.join(homes, "codex")}
         resolve = os.path.join(ROOT, "scripts", "resolve-profile.py")
         for home, plan in ((self.homes["CLAUDE_CONFIG_DIR"], ["max", "--fable", "yes"]),
-                           (self.homes["CODEX_HOME"], ["codex-pro", "--fable", "no"])):
+                           (self.homes["CODEX_HOME"], ["codex-pro-200", "--fable", "no"])):
             os.makedirs(os.path.join(home, "skills", "ai-task"))
             os.makedirs(os.path.join(home, "riskrails"))
             open(os.path.join(home, "skills", "ai-task", "state.py"), "w", encoding="utf-8").close()  # pylint: disable=consider-using-with

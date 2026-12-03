@@ -4,6 +4,12 @@ Notable changes to RiskRails (npm package `riskrails`). Format: [Keep a Changelo
 
 ## [Unreleased]
 
+### Changed
+- Plan ids follow the current plan names. Claude: `pro | team-pro | team-max | max | ultra | balanced-max`; the Max 20x plan is now `ultra` (label "Ultra"), and `max20`, `max-20x` and `max_20x` stay as aliases wherever a plan is given or read — `--plan`, `profile.json`, `drift-ack.json`, `state.py profile set`. An install recorded as `max20` on an Ultra account reports `same`, not drift. `profiles/max20.json` is now `profiles/ultra.json`.
+- Codex: `free | go | plus | pro-100 | pro-200 | pro-500 | business | balanced-max`. `profiles/codex-pro.json` is now `profiles/codex-pro-200.json`, with `codex-pro-100.json` and `codex-pro-500.json` on the same token budgets, and new `codex-go.json`, `codex-free.json` and `codex-business.json` (the team, business, enterprise and edu logins, which used the Pro profile before). `--codex-plan pro` is refused — the account's login does not say which Pro it is — and an install recorded as `pro` reports drift: `state.py profile detect`, the installer and the drift dialog offer pro-100, pro-200 and pro-500, and the tables stay today's until you pick. A Codex `free` or `go` login is recognised instead of reading as unknown.
+- Every profile carries `riskrails.workers.level` (Claude pro low, max medium, ultra xhigh; Codex go and plus low, pro-100 and business medium, pro-200 and pro-500 xhigh, free off). Nothing reads it yet.
+- **Upgrade:** run `npx riskrails` again; on Codex pick your Pro tier.
+
 ## [4.5.0] — 2026-12-02
 
 A project chooses where its riskrails record lives and what of it git sees: files as before, or one SQLite database, kept local or shared through PostgreSQL. A project with no `.ai/policies/storage.json` behaves byte for byte as in 4.4.0.

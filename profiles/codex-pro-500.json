@@ -62,12 +62,15 @@
       "sandbox_mode": "read-only"
     }
   },
-  "plan": "pro",
+  "plan": "pro-500",
   "plan_rule": "- On Pro, `xhigh` is allowed only for an EXPERT question and verify/judge stages on {{EXPERT_MODEL}}; `max` and `ultra` stay off.",
   "riskrails": {
     "inherits": null,
-    "plan": "pro",
-    "label": "Pro",
+    "plan": "pro-500",
+    "label": "Pro 500",
+    "workers": {
+      "level": "xhigh"
+    },
     "runtime": "codex",
     "budgets": {
       "expert": {

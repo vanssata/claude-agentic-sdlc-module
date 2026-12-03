@@ -249,16 +249,19 @@ class InstallDryRun(ScratchCase):  # pylint: disable=too-many-public-methods  # 
         _rc, o = self.dry("--target", "claude", "--plan", "balanced-max", "--fable", "yes")
         self.ok("--fable yes is refused on balanced-max", "fable=no" in o, o)
 
-    # == max20: Max 20x, detected from organizationRateLimitTier (R3)
-    def test_07_max20(self):
+    # == ultra (once max20): Max 20x, detected from organizationRateLimitTier (R3, WP2)
+    def test_07_ultra(self):
         home = self.home_t()
         claude_json = os.path.join(home, ".claude.json")
-        _rc, out20 = self.dry("--target", "claude", "--plan", "max20")
+        _rc, out20 = self.dry("--target", "claude", "--plan", "ultra")
         _rc, outmax = self.dry("--target", "claude", "--plan", "max")
-        self.ok("--plan max20 is Max 20x on the max profile", "plan=max20 (Max 20x, max profile) fable=yes" in out20, out20)
-        self.ok("max20's settings snippet equals max's",
-                "\n".join(snippet(out20)).rstrip("\n") == "\n".join(snippet(outmax)).rstrip("\n"), "max20 snippet differs from max")
-        for plan in ("pro", "team-pro", "team-max", "max", "max20"):
+        self.ok("--plan ultra is Ultra on the max profile", "plan=ultra (Ultra, max profile) fable=yes" in out20, out20)
+        for alias in ("max20", "max-20x", "max_20x"):
+            _rc, via = self.dry("--target", "claude", "--plan", alias)
+            self.ok("--plan %s is the alias of ultra" % alias, "plan=ultra (Ultra, max profile) fable=yes" in via, via)
+        self.ok("ultra's settings snippet equals max's",
+                "\n".join(snippet(out20)).rstrip("\n") == "\n".join(snippet(outmax)).rstrip("\n"), "ultra snippet differs from max")
+        for plan in ("pro", "team-pro", "team-max", "max", "ultra"):
             subs = {"$plan": plan}
             _rc, o = self.dry("--target", "claude", "--plan", plan)
             try:
@@ -272,18 +275,18 @@ class InstallDryRun(ScratchCase):  # pylint: disable=too-many-public-methods  # 
                     "profile.json not listed", subs)
         try:
             prof = json.loads("\n".join(sed_range(out20, r"^== profile.json", r"^== would install")[1:-1]))
-            good = (prof.get("plan") == "max20" and prof.get("label") == "Max 20x" and prof.get("runtime") == "claude"
+            good = (prof.get("plan") == "ultra" and prof.get("label") == "Ultra" and prof.get("runtime") == "claude"
                     and prof.get("fable") is True and jv(prof, "budgets", "expert", "max_per_task") == 2
                     and "fan_out" not in prof["budgets"] and len(prof["plugin_version"]) > 0 and len(prof["written_at"]) > 0)
         except (ValueError, KeyError, TypeError):
             good = False
-        self.ok("max20 profile.json carries plan, runtime, fable and the max20 budgets", good, "max20 profile.json content")
+        self.ok("ultra profile.json carries plan, runtime, fable and the ultra budgets", good, "ultra profile.json content")
         write(claude_json, '{"oauthAccount":{"organizationType":"claude_max","organizationRateLimitTier":"default_claude_max_20x"}}')
         _rc, out = self.dry(HOME=home)
-        self.ok("default_claude_max_20x is detected as max20", "plan=max20 (Max 20x" in out, out)
+        self.ok("default_claude_max_20x is detected as ultra", "plan=ultra (Ultra" in out, out)
         _rc, o, err = self.dry(HOME=home, merge=False)
         self.ok("without a terminal the detection is printed on stderr",
-                "detected plan: max20 (organizationRateLimitTier default_claude_max_20x)" in err, err)
+                "detected plan: ultra (organizationRateLimitTier default_claude_max_20x)" in err, err)
         write(claude_json, '{"oauthAccount":{"organizationType":"claude_max","organizationRateLimitTier":"default_claude_max_5x"}}')
         _rc, out = self.dry(HOME=home)
         self.ok("default_claude_max_5x stays max", "plan=max (Max" in out, out)
@@ -291,12 +294,12 @@ class InstallDryRun(ScratchCase):  # pylint: disable=too-many-public-methods  # 
         write(os.path.join(prev, "riskrails", "profile.json"), '{"plan":"max20"}')
         write(claude_json, "{}")
         _rc, out = self.dry(HOME=home, CLAUDE_DIR=prev)
-        self.ok("an undetectable account falls back to the plan the last install recorded", "plan=max20" in out, out)
+        self.ok("an undetectable account falls back to the plan the last install recorded (max20 reads as ultra)", "plan=ultra" in out, out)
         # The pre-3.4b claude-agentic/ profile is no longer read (R21 C).
         old = self.path("prev-old")
         write(os.path.join(old, "claude-agentic", "profile.json"), '{"plan":"max20"}')
         _rc, out = self.dry(HOME=home, CLAUDE_DIR=old)
-        self.ok("a plan recorded under claude-agentic/ is not read", "plan=max20" not in out, out)
+        self.ok("a plan recorded under claude-agentic/ is not read", "plan=ultra" not in out, out)
 
     # == R16/R18: every installed agent's model and effort, per plan
     def test_08_agent_model_and_effort_per_plan(self):
@@ -309,7 +312,7 @@ class InstallDryRun(ScratchCase):  # pylint: disable=too-many-public-methods  # 
                                        ("max", "no", "architect - high"),
                                        ("team-max", "yes", "architect fable[1m] xhigh"),
                                        ("team-max", "no", "architect - high"),
-                                       ("max20", "yes", "architect fable[1m] xhigh")]:
+                                       ("ultra", "yes", "architect fable[1m] xhigh")]:
             subs = {"$1": plan, "$2": fable}
             d = self.path("fm-%s-%s" % (plan, fable))
             os.makedirs(d, exist_ok=True)
@@ -832,7 +835,7 @@ class InstallDryRun(ScratchCase):  # pylint: disable=too-many-public-methods  # 
     # == R36.20: no dialog timeout on any plan
     def test_23_no_ask_timeout(self):
         for plan, fable in (("pro", "no"), ("team-pro", "no"), ("team-max", "yes"), ("max", "yes"), ("max", "no"),
-                            ("max20", "yes"), ("balanced-max", "no")):
+                            ("ultra", "yes"), ("balanced-max", "no")):
             rc, out = self.dry("--target", "claude", "--plan", plan, "--fable", fable)
             subs = {"$1": plan, "$2": fable}
             self.ok("--plan $1 --fable $2 renders no askUserQuestionTimeout",

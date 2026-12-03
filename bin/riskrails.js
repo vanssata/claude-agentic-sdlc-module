@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 // RiskRails installer (Claude Code and/or Codex). Node 18+, stdlib only.
-//   npx riskrails [--target auto|claude|codex|both] [--plan pro|team-pro|team-max|max|max20|balanced-max]
-//                 [--fable auto|yes|no] [--codex-plan plus|pro|balanced-max] [--dry-run]
+//   npx riskrails [--target auto|claude|codex|both] [--plan pro|team-pro|team-max|max|ultra|balanced-max]
+//                 [--fable auto|yes|no] [--codex-plan free|go|plus|pro-100|pro-200|pro-500|business|balanced-max] [--dry-run]
 //                 [--context default|economy] [--statusline-context yes|no]
 //                 [--statusline riskrails|own] [--home DIR] [--codex-home DIR] [--yes] [--version]
 //   npx riskrails --uninstall [--target T] [--home DIR] [--codex-home DIR] [--dry-run] [--yes]
 // --target defaults to auto: each runtime is installed only if its executable is on PATH.
 // --plan   Claude only: pro, team-pro (Team Standard seat), team-max (Team Premium seat), max
-//          or max20 (Max 20x: max's settings, larger budgets). Defaults to auto-detect from
+//          or ultra (max's settings, larger budgets; max20, max-20x and max_20x are aliases
+//          of ultra, here and in an earlier install's record). Defaults to auto-detect from
 //          ~/.claude.json (organizationType, organizationRateLimitTier, the seat tiers for a
 //          Team org). On a terminal the detected plan is proposed and Enter confirms it (a plan
 //          recorded by an earlier install is the proposal); without one, or with --yes, the
@@ -15,9 +16,12 @@
 //          balanced-max is never detected, only chosen: a Max account where only the session
 //          runs Opus 5.5 (200k window). It also selects the Codex balanced-max profile unless
 //          --codex-plan is given.
-// --fable  Claude only. auto = yes on max, max20 and team-max, no on pro and team-pro.
-// --codex-plan  Codex only: plus, pro or balanced-max. Defaults to auto-detect from the ChatGPT
-//          login in ~/.codex/auth.json (chatgpt_plan_type); assumes pro when it cannot tell.
+// --fable  Claude only. auto = yes on max, ultra and team-max, no on pro and team-pro.
+// --codex-plan  Codex only: free, go, plus, pro-100, pro-200, pro-500, business or balanced-max.
+//          Defaults to auto-detect from the ChatGPT login in ~/.codex/auth.json
+//          (chatgpt_plan_type); a pro login does not say which Pro it is, so pro-200 is proposed
+//          (an earlier install's pro-100 or pro-500 is kept); assumes pro-200 when it cannot tell.
+//          `pro` alone, the name before the split, is refused: the human names the tier.
 // --context  default leaves each runtime its own context window and compaction, and
 //          context-guard only warns. economy writes the plan's autoCompactWindow (800 000 on
 //          Max, 300 000 on Pro) and the guard also holds a prompt back past 120% of it.
@@ -47,7 +51,7 @@
 // A run's backups go to backups/<YYYY-MM-DD>/ in each home; when that exists already, to
 // backups/<YYYY-MM-DD>T<HHMMSS>/, then the same with -2, -3: a backup never overwrites another.
 // On a terminal each choice no flag names is an arrow-key menu, in this order: runtime (only
-//          without --target, --home and --codex-home), plan, fable (max, max20, team-max),
+//          without --target, --home and --codex-home), plan, fable (max, ultra, team-max),
 //          context, statusline, codex plan. The proposal above is highlighted and Enter
 //          confirms it (an undetected plan proposes pro); ↑/↓ or k/j, Home/End and 1-9 move;
 //          Esc, q or Ctrl-C stop with nothing written (exit 130). RISKRAILS_MENU=off or 0, or
@@ -79,6 +83,12 @@ let CLAUDE_DIR_GIVEN = !!env.CLAUDE_DIR, CODEX_DIR_GIVEN = !!env.CODEX_DIR;
 let CLAUDE_DIR = env.CLAUDE_DIR || path.join(os.homedir(), '.claude');
 let CODEX_DIR = env.CODEX_DIR || path.join(os.homedir(), '.codex');
 const HOME = env.HOME || os.homedir();
+// One alias map for a plan given or read: Max 20x is Ultra. It mirrors ALIASES in
+// scripts/resolve-profile.py and PLAN_ALIASES in skills/ai-task/rr_state/profile.py. Codex `pro`
+// has no alias on purpose (the human picks pro-100, pro-200 or pro-500).
+const PLAN_ALIASES = { max20: 'ultra', 'max-20x': 'ultra', max_20x: 'ultra' };
+const CODEX_PRO_SPLIT = "the recorded plan 'pro' was split into pro-100, pro-200 and pro-500: pick yours";
+
 let PLAN = '', FABLE = 'auto', DRY = false, TARGET = 'auto', PLAN_GIVEN = false;
 let CODEX_PLAN = '', CODEX_PLAN_GIVEN = false, YES = false;
 let CONTEXT = 'default', STATUSLINE_CONTEXT = 'yes', STATUSLINE = 'riskrails', STATUSLINE_GIVEN = false;
@@ -414,9 +424,9 @@ function runWizard() {
   } catch (e) { /* none yet */ }
   if (STATUSLINE_GIVEN) picks.statusline = STATUSLINE;
   const detected = () => ({ claude: picks.claude, codex: picks.codex,
-    plan: picks.plan || (PLAN_GIVEN ? PLAN : picks.claude ? prevPlan(CLAUDE_DIR) || live('claude').plan || (live('claude').from === 'team' ? 'team-pro' : 'pro') : ''),
+    plan: PLAN_ALIASES[picks.plan] || picks.plan || (PLAN_GIVEN ? PLAN_ALIASES[PLAN] || PLAN : picks.claude ? prevPlan(CLAUDE_DIR) || live('claude').plan || (live('claude').from === 'team' ? 'team-pro' : 'pro') : ''),
     codexPlan: picks.codexPlan || (CODEX_PLAN_GIVEN ? CODEX_PLAN : (picks.plan || PLAN) === 'balanced-max' ? 'balanced-max'
-      : picks.codex ? prevPlan(CODEX_DIR) || live('codex').plan || 'pro' : '') });
+      : picks.codex ? codexProposal(prevPlan(CODEX_DIR), live('codex')) : '') });
   const choices = () => {
     const d = detected(), has = (id) => wizard.steps(d).some((s) => s.id === id);
     return { target: d.claude && d.codex ? 'both' : d.claude ? 'claude' : 'codex', plan: d.claude ? d.plan : undefined,
@@ -439,6 +449,7 @@ function runWizard() {
       id = history.pop();
       continue;
     }
+    if (id === 'codex plan' && !CODEX_PLAN_GIVEN && prevPlan(CODEX_DIR) === 'pro') err(CODEX_PRO_SPLIT);
     const r = wizardPick(spec);
     if (r.back) { id = history.pop(); continue; }
     if (id === 'runtimes') {
@@ -462,7 +473,10 @@ function runWizard() {
   if (DO_CODEX) { CODEX_PLAN = c.codexPlan; CODEX_PLAN_GIVEN = true; }
 }
 let RUNTIME_PICKED = false;
-if (!UNINSTALL && !DRY && !menuOff()) { runWizard(); RUNTIME_PICKED = true; }
+if (!UNINSTALL && !DRY && !menuOff()) {
+  if (CODEX_PLAN) CODEX_PLAN = codexPlanOf(CODEX_PLAN);
+  runWizard(); RUNTIME_PICKED = true;
+}
 
 // On a terminal, with nothing naming the runtime, the detected set is the menu's first proposal.
 if (!RUNTIME_PICKED && !UNINSTALL && TARGET === 'auto' && !TARGET_GIVEN && !CLAUDE_DIR_GIVEN && !CODEX_DIR_GIVEN) {
@@ -544,9 +558,25 @@ function writeProfile(home, profile) {
 function prevPlan(home) {
   try {
     const plan = readJSON(path.join(home, 'riskrails', 'profile.json')).plan;
-    return plan === null || plan === undefined || plan === false ? '' : String(plan);
+    return plan === null || plan === undefined || plan === false ? '' : (PLAN_ALIASES[String(plan)] || String(plan));
   } catch (e) { /* none */ }
   return '';
+}
+
+// The Codex plan proposed when none was given: an earlier install's plan, else the detected one.
+// A recorded `pro` is the name before the split into pro-100, pro-200 and pro-500: it is never
+// proposed again, the account's reading is (an account that says only `pro` proposes pro-200).
+function codexProposal(prev, live) {
+  return prev && prev !== 'pro' ? prev : (live && live.plan) || 'pro-200';
+}
+
+// --codex-plan as given, its spellings of BalancedMax resolved; anything that is no plan exits 2.
+function codexPlanOf(plan) {
+  if (['balanced_max', 'balancedmax'].includes(plan)) return 'balanced-max';
+  if (plan === 'pro') die("--codex-plan pro was split into pro-100, pro-200 and pro-500: pass the tier of the account (pro-200 keeps the former pro's tables)", 2);
+  const known = wizard.steps({ codex: true }).find((s) => s.id === 'codex plan').items.map((it) => it.value);
+  if (!known.includes(plan)) die(`--codex-plan must be ${known.join(', ')} (got '${plan}')`, 2);
+  return plan;
 }
 
 // ================================================================= Claude Code
@@ -578,9 +608,9 @@ function detectPlan(runtime) {
 // one, is proposed and Enter confirms it; a Team seat, or a plan nothing detected, is typed.
 // On a terminal with the menu on, the six plans are a menu instead: the proposal is the same,
 // and without one it is team-pro for a Team org, else pro (Enter installs it rather than exiting).
-const CLAUDE_PLANS = ['pro', 'team-pro', 'team-max', 'max', 'max20', 'balanced-max'];
+const CLAUDE_PLANS = ['pro', 'team-pro', 'team-max', 'max', 'ultra', 'balanced-max'];
 const CLAUDE_PLAN_NOTES = ['Pro', 'Team Standard seat', 'Team Premium seat', 'Max',
-  "Max 20x: max's settings, larger budgets", 'Max account, only the session runs Opus 5.5 (200k window)'];
+  "Ultra: max's settings, larger budgets", 'Max account, only the session runs Opus 5.5 (200k window)'];
 function pickClaudePlan(prev, detected, from, org) {
   const proposed = prev || detected;
   const first = proposed || (from === 'team' ? 'team-pro' : 'pro');
@@ -590,11 +620,11 @@ function pickClaudePlan(prev, detected, from, org) {
   if (picked !== null) return picked;
   if (proposed) {
     const why = prev ? 'recorded by the previous install' : `detected from ${from}`;
-    return ask(`plan: ${proposed} (${why}) — Enter to confirm, or type pro/team-pro/team-max/max/max20/balanced-max: `) || proposed;
+    return ask(`plan: ${proposed} (${why}) — Enter to confirm, or type pro/team-pro/team-max/max/ultra/balanced-max: `) || proposed;
   } else if (from === 'team') {
     return ask(`Team org detected (${org}) but not the seat. Enter plan [team-pro/team-max]: `);
   } else {
-    return ask(`Could not detect plan (organizationType='${org}'). Enter plan [pro/team-pro/team-max/max/max20]: `);
+    return ask(`Could not detect plan (organizationType='${org}'). Enter plan [pro/team-pro/team-max/max/ultra]: `);
   }
 }
 
@@ -613,18 +643,18 @@ function claudeRender() {
     } else if (PREV_PLAN) {
       PLAN = PREV_PLAN; err(`plan: ${PLAN} (recorded by the previous install; organizationType='${org}')`);
     } else {
-      die('Could not detect plan; pass --plan pro|team-pro|team-max|max|max20', 1);
+      die('Could not detect plan; pass --plan pro|team-pro|team-max|max|ultra', 1);
     }
   }
   PLAN = { 'team-standard': 'team-pro', team_standard: 'team-pro', team: 'team-pro', 'team-premium': 'team-max',
     team_premium: 'team-max', team_pro: 'team-pro', team_max: 'team-max' }[PLAN] || PLAN;
   const plans = {
     pro: ['pro', 'pro', 'Pro'], 'team-pro': ['pro', 'pro', 'Team Pro'], 'team-max': ['max', 'max', 'Team Max'],
-    max: ['max', 'max', 'Max'], max20: ['max', 'max20', 'Max 20x'], 'balanced-max': ['max', 'balanced-max', 'BalancedMax'],
+    max: ['max', 'max', 'Max'], ultra: ['max', 'ultra', 'Ultra'], 'balanced-max': ['max', 'balanced-max', 'BalancedMax'],
   };
-  if (['max-20x', 'max_20x'].includes(PLAN)) PLAN = 'max20';
+  PLAN = PLAN_ALIASES[PLAN] || PLAN;
   if (['balanced_max', 'balancedmax'].includes(PLAN)) PLAN = 'balanced-max';
-  if (!plans[PLAN]) die(`--plan must be pro, team-pro, team-max, max, max20 or balanced-max (got '${PLAN}')`, 2);
+  if (!plans[PLAN]) die(`--plan must be pro, team-pro, team-max, max, ultra or balanced-max (got '${PLAN}')`, 2);
   const [TIER, PROFILE_NAME, PLAN_LABEL] = plans[PLAN];
   // The option menus on a terminal, each skipped by its own flag: fable, context, statusline.
   if (!FABLE_GIVEN && TIER === 'max' && PLAN !== 'balanced-max') {
@@ -1469,25 +1499,31 @@ function claudeSummary() {
 }
 
 // ======================================================================= Codex
-// Two ChatGPT plans, two profiles. The plan is read from the ChatGPT login: the JWT in
+// One profile per ChatGPT plan. The plan is read from the ChatGPT login: the JWT in
 // ~/.codex/auth.json carries chatgpt_plan_type.
 const X = {};   // the Codex branch's rendered values
 
 // The Codex plan question on a terminal: the previous install's plan, else the detected one,
 // is proposed and Enter confirms it; without either the plan is typed.
-const CODEX_PLANS = ['plus', 'pro', 'balanced-max'];
-const CODEX_PLAN_NOTES = ['ChatGPT Plus', 'ChatGPT Pro', 'only the session runs the strong model'];
-function pickCodexPlan(prev, det, why, detected) {
-  const proposed = prev || det;
-  const menuWhy = prev ? 'recorded by the previous install' : det ? `detected from ${why}`
+const CODEX_LABELS = { free: 'Free', go: 'Go', plus: 'Plus', 'pro-100': 'Pro 100', 'pro-200': 'Pro 200', 'pro-500': 'Pro 500',
+  business: 'Business', 'balanced-max': 'BalancedMax' };
+const CODEX_PLANS = Object.keys(CODEX_LABELS);
+const CODEX_PLAN_NOTES = ['ChatGPT Free', 'ChatGPT Go', 'ChatGPT Plus', 'ChatGPT Pro, the 100 tier', 'ChatGPT Pro, the 200 tier',
+  'ChatGPT Pro, the 500 tier', 'ChatGPT Business, Enterprise or Edu', 'only the session runs the strong model'];
+function pickCodexPlan(prev, live, why, detected) {
+  const proposed = codexProposal(prev, live);
+  const split = prev === 'pro';
+  const known = prev && prev !== 'pro' && proposed === prev;
+  const menuWhy = split ? CODEX_PRO_SPLIT
+    : known ? 'recorded by the previous install' : live.plan ? `detected from ${why}`
     : `could not detect the ChatGPT plan, chatgpt_plan_type='${detected}'`;
-  const picked = choose('codex plan', pick(CODEX_PLANS, CODEX_PLAN_NOTES), CODEX_PLANS.indexOf(proposed || 'pro'), menuWhy);
+  const picked = choose('codex plan', pick(CODEX_PLANS, CODEX_PLAN_NOTES), CODEX_PLANS.indexOf(proposed), menuWhy);
   if (picked !== null) return picked;
-  if (proposed) {
-    const w = prev ? 'recorded by the previous install' : `detected from ${why}`;
-    return ask(`codex plan: ${proposed} (${w}) — Enter to confirm, or type plus/pro/balanced-max: `) || proposed;
+  const typed = CODEX_PLANS.join('/');
+  if (live.plan || prev) {
+    return ask(`codex plan: ${proposed} (${menuWhy}) — Enter to confirm, or type ${typed}: `) || proposed;
   } else {
-    return ask(`Could not detect the ChatGPT plan (chatgpt_plan_type='${detected}'). Enter plan [plus/pro]: `);
+    return ask(`Could not detect the ChatGPT plan (chatgpt_plan_type='${detected}'). Enter plan [${typed}]: `);
   }
 }
 
@@ -1497,25 +1533,33 @@ function codexRender() {
   // balanced-max profile too, unless --codex-plan says otherwise.
   if (!CODEX_PLAN && PLAN === 'balanced-max') CODEX_PLAN = 'balanced-max';
   askContext();
+  // A recorded `pro` (the name before the split) that nobody is here to resolve stays recorded as
+  // `pro`, on the tables it already had: the drift keeps asking until the human picks a tier.
+  let unpicked = false;
   if (!CODEX_PLAN) {
     const live = detectPlan('codex');
     const detected = live.raw || '', det = live.plan || '', why = live.from || '';
+    const tiers = Array.isArray(live.choices) ? live.choices : [];
     if (interactive()) {
-      CODEX_PLAN = pickCodexPlan(prev, det, why, detected);
+      CODEX_PLAN = pickCodexPlan(prev, live, why, detected);
+    } else if (prev === 'pro' && (tiers.length || !det)) {
+      CODEX_PLAN = 'pro-200'; unpicked = true;
+      err("codex plan: the recorded 'pro' was split into pro-100, pro-200 and pro-500; its tables stay until you pick one with --codex-plan");
     } else if (det) {
-      CODEX_PLAN = det; err(`detected codex plan: ${CODEX_PLAN} (${why})`);
+      CODEX_PLAN = prev && tiers.includes(prev) ? prev : det;
+      err(`detected codex plan: ${CODEX_PLAN} (${why})`);
+      if (tiers.length) err(`a ChatGPT Pro login does not say which Pro it is (${tiers.slice().sort().join(', ')}); pass --codex-plan to pick`);
     } else if (prev) {
       CODEX_PLAN = prev; err(`codex plan: ${CODEX_PLAN} (recorded by the previous install)`);
     } else {
-      CODEX_PLAN = 'pro';
-      err('could not detect the ChatGPT plan; using the pro profile — pass --codex-plan plus on Plus');
+      CODEX_PLAN = 'pro-200';
+      err('could not detect the ChatGPT plan; using the pro-200 profile (the tables of the former pro) — pass --codex-plan to pick another: ' + CODEX_PLANS.join(', '));
     }
   }
-  if (['balanced_max', 'balancedmax'].includes(CODEX_PLAN)) CODEX_PLAN = 'balanced-max';
-  const label = { plus: 'Plus', pro: 'Pro', 'balanced-max': 'BalancedMax' }[CODEX_PLAN];
-  if (!label) die(`--codex-plan must be plus, pro or balanced-max (got '${CODEX_PLAN}')`, 2);
+  CODEX_PLAN = codexPlanOf(CODEX_PLAN);
+  const label = unpicked ? 'Pro' : CODEX_LABELS[CODEX_PLAN];
   const profileFile = path.join(SRC, `profiles/codex-${CODEX_PLAN}.json`);
-  const codexProfile = agenticProfile('codex', `codex-${CODEX_PLAN}`, CODEX_PLAN, label, 'no');
+  const codexProfile = agenticProfile('codex', `codex-${CODEX_PLAN}`, unpicked ? 'pro' : CODEX_PLAN, label, 'no');
   const P = readJSON(profileFile);
   const s = (v) => (v === null || v === undefined ? 'null' : String(v));
   const codexLabel = (m) => s((P.labels && P.labels[m] !== undefined && P.labels[m] !== null && P.labels[m] !== false) ? P.labels[m] : m);

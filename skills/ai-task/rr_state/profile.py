@@ -1,7 +1,7 @@
 """profile: the plan profile, the live plan detection for both runtimes, the drift acknowledgement and the profile resolver.
 
-core: js_number, js_str, js_truthy, jwt_plan_type, SAME_TIER, context_mode, installer_command, PLAN_PROFILES, DIRECT_MODE_CAP
-shell: profile_file, read_profile, read_quota, preferred_runtime, advisory_line, advise, read_json_object, detect_claude, detect_codex, profile_detect, acknowledged, drift_ack_path, read_drift_ack, write_drift_ack, open_drift, load_resolver
+core: js_number, js_str, js_truthy, jwt_plan_type, CODEX_PRO_TIERS, CODEX_PLAN_TYPES, PLAN_ALIASES, canonical_plan, SAME_TIER, context_mode, NEW_PLAN_IDS, newer_release, PLAN_PROFILES, DIRECT_MODE_CAP
+shell: profile_file, read_profile, read_quota, preferred_runtime, advisory_line, advise, read_json_object, detect_claude, detect_codex, running_release, installer_command, profile_detect, acknowledged, drift_ack_path, read_drift_ack, write_drift_ack, open_drift, load_resolver
 """
 import base64
 import decimal
@@ -148,7 +148,7 @@ def detect_claude():
     plan, why = None, ""
     if re.search(r"^claude_max|max", org):
         if "max_20x" in ratelimit:
-            plan, why = "max20", "organizationRateLimitTier %s" % ratelimit
+            plan, why = "ultra", "organizationRateLimitTier %s" % ratelimit
         else:
             plan, why = "max", "organizationType %s%s" % (org, ", " + ratelimit if ratelimit else "")
     elif re.search(r"pro", org):
@@ -207,23 +207,44 @@ def detect_codex():
                 break
         if raw:
             break
-    plan, why = None, ""
-    if raw in ("plus", "pro"):
-        plan, why = raw, "chatgpt_plan_type"
+    plan, why, choices = None, "", None
+    if raw in CODEX_PLAN_TYPES:
+        plan, why = CODEX_PLAN_TYPES[raw], "chatgpt_plan_type"
+        choices = CODEX_PRO_TIERS if raw == "pro" else None
     elif re.search(r"^(team|business|enterprise|edu)", raw):
-        plan, why = "pro", "chatgpt_plan_type %s, uses the pro profile" % raw
+        plan, why = "business", "chatgpt_plan_type %s, uses the business profile" % raw
     first = first or {}
     mode = first.get("auth_mode")
     api = (bool(first.get("OPENAI_API_KEY")) and not first.get("tokens")) or \
         (mode is not None and mode != "chatgpt")
     fields = {"chatgpt_plan_type": raw, "auth_mode": js_str(mode), "api": api}
-    return {"plan": plan, "from": why or None, "raw": raw}, api, fields
+    live = {"plan": plan, "from": why or None, "raw": raw}
+    if choices:
+        live["choices"] = list(choices)
+    return live, api, fields
+
+
+# chatgpt_plan_type -> the profile's plan. `pro` does not say which Pro it is: the account
+# is any of the CODEX_PRO_TIERS, the first one is the plan reported, and an installed plan
+# among them is `same`. An old installed `pro` is none of them and has no alias (WP2, D15): it
+# reports drift and the human picks one of the three.
+CODEX_PRO_TIERS = ("pro-200", "pro-100", "pro-500")
+CODEX_PLAN_TYPES = {"free": "free", "go": "go", "plus": "plus", "pro": CODEX_PRO_TIERS[0]}
+
+# The Max 20x plan is Ultra: this map mirrors ALIASES in scripts/resolve-profile.py and in
+# bin/riskrails.js. A plan read from profile.json, drift-ack.json or the command line is
+# passed through canonical_plan before it is compared. Codex has no alias.
+PLAN_ALIASES = {"max20": "ultra", "max-20x": "ultra", "max_20x": "ultra"}
+
+
+def canonical_plan(runtime, plan):
+    return PLAN_ALIASES.get(plan, plan) if runtime == "claude" and isinstance(plan, str) else plan
 
 
 # Pairs whose profiles differ only in profile.json (R36.17), so `profile set` fixes a
-# drift; any other pair needs the installer. Codex plus and pro differ in tiers, session
+# drift; any other pair needs the installer. Codex plans differ in tiers, session
 # and agents, so every Codex change is the installer's.
-SAME_TIER = {"claude": ({"max", "max20"}, {"pro", "team-pro"}, {"max", "team-max"}), "codex": ()}
+SAME_TIER = {"claude": ({"max", "ultra"}, {"pro", "team-pro"}, {"max", "team-max"}), "codex": ()}
 
 
 def context_mode(prof):
@@ -232,7 +253,30 @@ def context_mode(prof):
     return "economy" if isinstance(context, dict) and context.get("mode") == "economy" else None
 
 
+# The plan ids WP2 introduced: a release older than this code refuses them.
+NEW_PLAN_IDS = {"claude": ("ultra",), "codex": ("free", "go", "business") + CODEX_PRO_TIERS}
+
+
+def newer_release(recorded, running):
+    """The later of two X.Y.Z releases; the recorded one when either is not a plain release."""
+    both = [re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", v) if isinstance(v, str) else None for v in (recorded, running)]
+    if not both[1]:
+        return recorded
+    if not both[0]:
+        return running
+    return max((recorded, running), key=lambda v: tuple(int(n) for n in v.split(".")))
+
+
+def running_release(runtime):
+    """The version in the plugin manifest beside this code, or None: an npx install has no
+    manifest there, and its profile.json records the release of this very code."""
+    root = os.path.dirname(os.path.dirname(os.path.dirname(fs.ENTRY)))
+    return (read_json_object(os.path.join(root, ".%s-plugin" % runtime, "plugin.json")) or {}).get("version")
+
+
 def installer_command(runtime, plan, version, context=None):
+    if plan in NEW_PLAN_IDS[runtime]:    # the plugin route updates this code and leaves the record behind
+        version = newer_release(version, running_release(runtime))
     return "npx riskrails%s --target %s %s %s%s --yes" % (
         "@%s" % version if version else "", runtime, "--plan" if runtime == "claude" else "--codex-plan", plan,
         " --context %s" % context if context else "")
@@ -244,15 +288,17 @@ def profile_detect(runtime, rt=rr_runtime.Runtime()):
         json.dumps(fields, sort_keys=True).encode("utf-8")).hexdigest()
     prof = read_profile(runtime, rt=rt)
     installed = {k: prof.get(k) for k in ("plan", "profile", "plugin_version")} if prof else None
-    have = (installed or {}).get("plan")
+    have = canonical_plan(runtime, (installed or {}).get("plan"))
     render = command = ack = None
+    choices = live.get("choices") or ()
     if api:
         status = "unsupported"
     elif not live["plan"]:
         status = "unknown"
     elif not installed:
         status = "no_profile"
-    elif have == live["plan"] or (runtime == "claude" and have == "balanced-max" and live["plan"] in ("max", "max20")):
+    elif have == live["plan"] or have in choices or (
+            runtime == "claude" and have == "balanced-max" and live["plan"] in ("max", "ultra")):
         status = "same"
     elif acknowledged(runtime, live["fingerprint"], have):
         status = "acknowledged"           # the human kept this very plan for this very account (R36.18)
@@ -267,15 +313,20 @@ def profile_detect(runtime, rt=rr_runtime.Runtime()):
             command = installer_command(runtime, live["plan"], installed.get("plugin_version"),
                                         context_mode(prof))
         ack = "python3 %s profile ack --runtime %s" % (shlex.quote(fs.ENTRY), runtime)
-    return {"runtime": runtime, "status": status, "installed": installed, "live": live,
-            "render": render, "command": command, "ack": ack, "decision": None}
+    result = {"runtime": runtime, "status": status, "installed": installed, "live": live,
+              "render": render, "command": command, "ack": ack, "decision": None}
+    if status == "drift" and choices:
+        # one command per Pro tier the account may be; the first is `command`
+        result["choices"] = [{"plan": c, "command": installer_command(
+            runtime, c, installed.get("plugin_version"), context_mode(prof))} for c in choices]
+    return result
 
 
 def acknowledged(runtime, fingerprint, installed_plan):
     """True when drift-ack.json holds this fingerprint AND the plan kept is the installed one."""
     entry = read_drift_ack(runtime).get(runtime)
     return isinstance(entry, dict) and entry.get("fingerprint") == fingerprint and \
-        entry.get("kept") == installed_plan
+        canonical_plan(runtime, entry.get("kept")) == canonical_plan(runtime, installed_plan)
 
 
 def drift_ack_path(runtime):
@@ -332,10 +383,14 @@ def open_drift(root, found, rt=rr_runtime.Runtime()):
     live = found["live"]
     question = "This %s account is %s (%s); RiskRails is installed for %s.\nKeep %s, or run the command below?" % (
         runtime, live["plan"], live["from"] or "no detail", kept, kept)
+    if found.get("choices"):
+        question = "This %s account is Pro; the login does not say which tier. RiskRails is installed for %s.\n" \
+            "Keep %s, or run the command that names your tier?" % (runtime, kept, kept)
     state = task.load(root, required=False, claim=False, rt=rt)
     state = state if state and task.is_v7(state) else None
-    options = [{"kind": "choice", "effect": "ack", "label": "Keep %s — do not ask again for this account" % kept},
-               {"kind": "command", "label": found["command"]}]
+    commands = [c["command"] for c in found.get("choices") or ()] or [found["command"]]
+    options = [{"kind": "choice", "effect": "ack", "label": "Keep %s — do not ask again for this account" % kept}]
+    options += [{"kind": "command", "label": command} for command in commands]
     decision, why = dialog.open_decision(root, state, "plan_drift", "Plan drift", question, options, "profile detect",
                                   drift={"runtime": runtime, "fingerprint": fingerprint, "kept": kept}, rt=rt)
     if decision is None:
@@ -348,19 +403,23 @@ def open_drift(root, found, rt=rr_runtime.Runtime()):
 # installer and `profile set` must resolve a plan to the same profile.json.
 PLAN_PROFILES = {
     "claude": {"pro": ("pro", "Pro"), "team-pro": ("pro", "Team Pro"), "team-max": ("max", "Team Max"),
-               "max": ("max", "Max"), "max20": ("max20", "Max 20x"), "balanced-max": ("balanced-max", "BalancedMax")},
-    "codex": {"plus": ("codex-plus", "Plus"), "pro": ("codex-pro", "Pro"),
+               "max": ("max", "Max"), "ultra": ("ultra", "Ultra"), "balanced-max": ("balanced-max", "BalancedMax")},
+    "codex": {"free": ("codex-free", "Free"), "go": ("codex-go", "Go"), "plus": ("codex-plus", "Plus"),
+              "pro-100": ("codex-pro-100", "Pro 100"), "pro-200": ("codex-pro-200", "Pro 200"),
+              "pro-500": ("codex-pro-500", "Pro 500"), "business": ("codex-business", "Business"),
               "balanced-max": ("codex-balanced-max", "BalancedMax")},
 }
 
 
-def load_resolver(runtime):
+def load_resolver(runtime, names=()):
     """The installed scripts/resolve-profile.py beside its profiles/ (the installer copies
-    both to <home>/riskrails/), else the plugin's, else this checkout's; None when none."""
+    both to <home>/riskrails/), else the plugin's, else this checkout's; None when none. The
+    first that has every profile in `names`: an older install lacks the renamed ones."""
     here = os.path.dirname(os.path.dirname(os.path.dirname(fs.ENTRY)))
     for base in (os.path.join(rr_runtime.runtime_home(runtime), "riskrails"), os.environ.get("CLAUDE_PLUGIN_ROOT"), here):
         path = os.path.join(base, "scripts", "resolve-profile.py") if base else ""
-        if path and os.path.isfile(path) and os.path.isdir(os.path.join(base, "profiles")):
+        if path and os.path.isfile(path) and os.path.isdir(os.path.join(base, "profiles")) and all(
+                os.path.isfile(os.path.join(base, "profiles", name + ".json")) for name in names):
             spec = importlib.util.spec_from_file_location("resolve_profile", path)
             module = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(module)

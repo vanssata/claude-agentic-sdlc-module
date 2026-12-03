@@ -10,13 +10,15 @@ the installer, the gate and ``state.py profile`` all agree on what a plan means.
 
 Resolution:
 
-* ``riskrails.inherits`` names another profile (``max20`` inherits ``max``).
+* ``riskrails.inherits`` names another profile (``ultra`` inherits ``max``).
   The parent is resolved first and the child deep-merged over it: objects merge
   key by key, arrays and scalars are replaced. A file that holds only
   ``riskrails`` takes the parent's settings unchanged.
 * A Codex profile keeps its top-level ``tiers``; ``riskrails.tiers`` is
   filled from them, with each tier's ``agents`` taken from ``roles`` (the roles
   that have their own ``source`` — variants are renderings, not agents).
+* ``max20``, ``max-20x`` and ``max_20x`` are aliases of ``ultra`` (``ALIASES``), as a
+  profile name and as ``--plan``.
 * ``--plan`` and ``--label`` override ``plan``/``label`` (``team-pro`` resolves
   ``pro.json``, ``team-max`` resolves ``max.json``).
 * ``--fable yes|no`` records ``fable`` and drops ``architect_model_with_fable``
@@ -41,6 +43,16 @@ import sys
 
 KEY = "riskrails"
 
+# The one alias map for a plan or profile name given or read anywhere: the Max 20x plan is
+# Ultra (WP2). Mirrored in skills/ai-task/rr_state/profile.py and bin/riskrails.js. Codex
+# `pro` has no alias on purpose: the human picks pro-100, pro-200 or pro-500.
+ALIASES = {"max20": "ultra", "max-20x": "ultra", "max_20x": "ultra"}
+
+
+def canonical(name):
+    """The plan or profile name with its alias resolved; a path or an unknown name is unchanged."""
+    return ALIASES.get(name, name) if isinstance(name, str) else name
+
 
 def deep_merge(base, over):
     """Objects merge key by key; anything else in ``over`` replaces ``base``."""
@@ -53,6 +65,7 @@ def deep_merge(base, over):
 
 
 def profile_path(src, name):
+    name = canonical(name)
     if name.endswith(".json") or os.sep in name:
         return name
     return os.path.join(src, "profiles", name + ".json")
@@ -82,6 +95,7 @@ def codex_tiers(data):
 
 
 def resolve(src, name, plan=None, label=None, fable=None, context="default"):
+    plan = canonical(plan)
     data = load(src, name)
     agentic = data.get(KEY)
     if not isinstance(agentic, dict):
@@ -107,7 +121,7 @@ def resolve(src, name, plan=None, label=None, fable=None, context="default"):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n", 1)[0])
-    ap.add_argument("profile", help="profile name under profiles/ (max, max20, codex-pro …) or a path")
+    ap.add_argument("profile", help="profile name under profiles/ (max, ultra, codex-pro-200 …; max20 is an alias of ultra) or a path")
     ap.add_argument("--src", default=os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                     help="plugin root (default: this script's repository)")
     ap.add_argument("--plan")
