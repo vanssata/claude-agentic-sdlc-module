@@ -80,6 +80,16 @@ formatting fix. Problems you find are written down, never fixed. Never read
    printed and never run them; for `db-shared` the human sets `RISKRAILS_DB_URL` or
    `.ai/local/storage.json` in their own shell — never ask for the connection string, never
    read it. In a database mode the memory option is `unavailable`.
+
+   **0e — workers** (round W, `--skip workers` leaves it out): after 0c settles page 1, run
+   the `OPTIONS_NEXT <command>` line of 0b verbatim once and send it likewise; it asks
+   `workers`, `research`, `simplify`, `workers_level` (the unset ones; all under `--options`).
+   Show `OPTIONS_NOTE …` (a plan without workers) as printed. Map the picks
+   and hold them: `workers=session` → `workers=off`, `workers=workers` → `workers=on`,
+   `ask|on|off` → the same word, `workers_level=<word>` → that word, `keep`/empty → nothing. After the last page run ONE command with every pair:
+   `$SETUP workers --set workers=on research=ask simplify=ask workers_level=medium`.
+   Exit 3 `TASK_IN_FLIGHT`: nothing is written; give the human the command to run after the
+   task closes. Exit 2: a bad value, nothing written.
 1. **Scaffold.** Both scripts are idempotent, never overwrite, and print what
    they created; note it, 0a's too. They take `--runtime auto|claude|codex|both`
    (`auto` follows `CLAUDE.md`/`.claude/` and `AGENTS.md`/`.codex/`); pass the
@@ -99,35 +109,28 @@ formatting fix. Problems you find are written down, never fixed. Never read
    Architecture from the manifests — one line per command, five sentences of
    architecture — and stop.
 2. **Stack.** `$SETUP survey` first: the project's own toolbox
-   (`.claude/{skills,commands,rules,agents,hooks}`, `.codex/*`, `bin/*.sh`,
-   Makefile targets) with each item's purpose, the guards a project hook
-   already covers, a proposed `verify_command`, and the companion-plugin list for both runtimes
-   (conflicts first; [docs/companions.md](../../docs/companions.md)). It
-   runs nothing and writes nothing. Then a handful of `ls` and `grep -n` calls,
-   not a delegation:
-   `composer.json`, `package.json`, `Makefile`, `pyproject.toml`, `go.mod`,
-   compose files, CI config, `Chart.yaml`/`argocd/`, test and lint configs
-   (`phpunit.xml*`, `phpstan.neon*`, `playwright.config.*` …). For Symfony or
-   Sylius also: bundles, entities, state machines, Messenger, event
-   subscribers, payment, shipping, tax, promotions, ERP or fiscal integrations.
-   Then write the `verify=<cmd>` pick, if any (0c).
-3. **Survey.** The depth is the `survey` pick or `--survey light|full`. `light`,
-   the default, is for a developer who knows the project: ask for a ten-minute
-   brain dump (entry points, modules that matter, integrations,
-   unwritten business rules, areas nobody dares touch), confirm
-   each claim with `grep -n`, then fan out exactly **two** `ai-discovery` agents
-   in one message: (1) legacy, risks and code that looks unused; (2) tests,
-   CI/CD, data and configuration — how secrets are supplied, never their
-   values. `full`, for a codebase new to you: one `Explore` for the
-   inventory, then six `ai-discovery` agents in one message — entry points;
-   domain modules; integrations and their failure handling; business rules and
-   legacy; tests and CI/CD; data and configuration. Hand each the slice of the
+   (`.claude/{skills,commands,rules,agents,hooks}`, `.codex/*`, `bin/*.sh`, Makefile targets) with each
+   item's purpose, the guards a project hook already covers, a proposed `verify_command`, and the
+   companion-plugin list for both runtimes (conflicts first;
+   [docs/companions.md](../../docs/companions.md)). It runs nothing and writes nothing. Then a handful
+   of `ls` and `grep -n` calls, not a delegation: `composer.json`, `package.json`, `Makefile`,
+   `pyproject.toml`, `go.mod`, compose files, CI config, `Chart.yaml`/`argocd/`, test and lint configs
+   (`phpunit.xml*`, `phpstan.neon*`, `playwright.config.*` …). For Symfony or Sylius also: bundles,
+   entities, state machines, Messenger, event subscribers, payment, shipping, tax, promotions, ERP or
+   fiscal integrations. Then write the `verify=<cmd>` pick, if any (0c).
+3. **Survey.** The depth is the `survey` pick or `--survey light|full`. `light`, the default, is for a
+   developer who knows the project: ask for a ten-minute brain dump (entry points, modules that matter,
+   integrations, unwritten business rules, areas nobody dares touch), confirm each claim with `grep -n`,
+   then fan out exactly **two** `ai-discovery` agents in one message: (1) legacy, risks and code that
+   looks unused; (2) tests, CI/CD, data and configuration — how secrets are supplied, never their
+   values. `full`, for a codebase new to you: one `Explore` for the inventory, then six `ai-discovery`
+   agents in one message — entry points; domain modules; integrations and their failure handling;
+   business rules and legacy; tests and CI/CD; data and configuration. Hand each the slice of the
    inventory it needs. Each agent runs on its own tier; do not move it.
-4. **Write `.ai/project/`.** Keep every label verbatim — KNOWN FACT with
-   `file:line`, INFERENCE with what it rests on, UNKNOWN with what would answer
-   it, RISK with what could go wrong. Where documentation and code disagree,
-   write `Documented behaviour / Observed behaviour / Evidence / Risk` and do
-   not resolve it.
+4. **Write `.ai/project/`.** Keep every label verbatim — KNOWN FACT with `file:line`, INFERENCE with
+   what it rests on, UNKNOWN with what would answer it, RISK with what could go wrong. Where
+   documentation and code disagree, write `Documented behaviour / Observed behaviour / Evidence / Risk`
+   and do not resolve it.
 5. **Policies.** Fill the project sections of `.ai/policies/coding.md` and
    `testing.md` only if 0a created them. The **Verification** block of
    `testing.md` is the feedback loop every task runs:
@@ -185,7 +188,7 @@ formatting fix. Problems you find are written down, never fixed. Never read
 ## --options
 
 Reopens every option on a set-up project: 0a, then `$SETUP options --open --all`, then
-send, settle and apply as in step 0 — a `survey` pick runs steps 3–4 at that depth, as a
+send, settle and apply as in step 0, 0e included (every key again) — a `survey` pick runs steps 3–4 at that depth, as a
 refresh (step 1), and a `verify` command is written at once. Say what changed and stop;
 no other step reruns. A project 0a just scaffolded (it listed
 `.ai/project/overview.md`) continues as the plain **Setup**.

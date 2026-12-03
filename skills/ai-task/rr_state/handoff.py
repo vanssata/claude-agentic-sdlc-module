@@ -100,6 +100,8 @@ def handoff_lines(root, state, reason, rt=rr_runtime.Runtime()):
             rr_policy.budget(policy, state, "max_suite_runs")[0]))
     elif rr_policy.lifted_note(state):
         out.append("Review: %d passes%s" % (state["review"]["passes"], rr_policy.lifted_note(state)))
+    if rr_policy.choices_note(state):
+        out.append("Choices: %s" % rr_policy.choices_note(state))
 
     notes = recent_notes(root, state)
     for kind, heading in (("decision", "Decisions"), ("rejected", "Rejected"),

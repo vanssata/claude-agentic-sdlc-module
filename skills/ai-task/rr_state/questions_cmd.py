@@ -1,6 +1,6 @@
 """questions_cmd: the question file's commands -- ask, answer, the sync of hand edits, and the gate closed from its own answer line.
 
-shell: cmd_ask, apply_answers, cmd_answer, sync_answers, cmd_questions, close_gate_from_file
+shell: append_asked, cmd_ask, default_command, announce_pick, refresh_task_md, apply_answers, cmd_answer, sync_answers, cmd_questions, close_gate_from_file, choice_context, choice_line, cmd_choice, choice_show, choice_ask, offer_choice_dialog, choice_set, set_topic_pick
 """
 import contextlib
 import json
@@ -8,9 +8,42 @@ import os
 import shlex
 import sys
 
-from rr_state import dialog, fs, gate, handoff, journal, locks, task
+from rr_state import choices, dialog, fs, gate, handoff, journal, locks, report, task
+from rr_state import policy as rr_policy
+from rr_state import profile
 from rr_state import questions as rr_questions
 from rr_state import runtime as rr_runtime
+
+
+def append_asked(root, state, path, asked, stage, by, gate_name, topic, rt=rr_runtime.Runtime()):
+    """Write `asked` (dicts of question, options, recommend, context, key) to the questions file and, for a task,
+    journal them and refresh its pending cache and handoff. Returns (the new ids, every question of the file)."""
+    new_ids = []
+    with locks.question_lock(path):
+        lines, existing = rr_questions.parse_questions(path)
+        while lines and not lines[-1].strip():
+            lines.pop()
+        lines = rr_questions.with_preamble(path, lines, topic or state["task_id"])
+        kind = "G" if gate_name else "Q"
+        number = max([q["number"] for q in existing if q["kind"] == kind] or [0])
+        for item in asked:
+            number += 1
+            item["id"] = "%s%d" % (kind, number)
+            if gate_name:
+                item["question"] = "%s (gate: %s)" % (item["question"], gate_name)
+            new_ids.append(item["id"])
+            lines.extend(rr_questions.question_block(item, stage, by))
+        rr_questions.write_questions(path, lines)
+        lines, questions = rr_questions.parse_questions(path)
+    if state is not None:
+        for item in asked:
+            journal.emit(root, state, "question_asked", "%s: %s" % (item["id"], item["question"]),
+                 {"id": item["id"], "options": [letter for letter, _ in item["options"]],
+                  "recommended": item["recommend"], "gate": gate_name}, rt=rt)
+        rr_questions.set_pending(root, state, questions, path)
+        handoff.write_handoff(root, state, "stage", rt=rt)
+        task.save(root, state)
+    return new_ids, questions
 
 
 def cmd_ask(args, root, rt=rr_runtime.Runtime()):
@@ -82,32 +115,8 @@ def cmd_ask(args, root, rt=rr_runtime.Runtime()):
             fs.die("--recommend %s is not one of the options (%s)"
                 % (item["recommend"], ", ".join(keys)))
 
-    new_ids = []
-    with locks.question_lock(path):
-        lines, existing = rr_questions.parse_questions(path)
-        while lines and not lines[-1].strip():
-            lines.pop()
-        lines = rr_questions.with_preamble(path, lines, args.topic or state["task_id"])
-        kind = "G" if args.gate else "Q"
-        number = max([q["number"] for q in existing if q["kind"] == kind] or [0])
-        for item in asked:
-            number += 1
-            item["id"] = "%s%d" % (kind, number)
-            if args.gate:
-                item["question"] = "%s (gate: %s)" % (item["question"], args.gate)
-            new_ids.append(item["id"])
-            lines.extend(rr_questions.question_block(item, stage, args.by))
-        rr_questions.write_questions(path, lines)
-        lines, questions = rr_questions.parse_questions(path)
+    new_ids, questions = append_asked(root, state, path, asked, stage, args.by, args.gate, args.topic, rt=rt)
     relative = os.path.relpath(path, root)
-    if state is not None:
-        for item in asked:
-            journal.emit(root, state, "question_asked", "%s: %s" % (item["id"], item["question"]),
-                 {"id": item["id"], "options": [letter for letter, _ in item["options"]],
-                  "recommended": item["recommend"], "gate": args.gate}, rt=rt)
-        rr_questions.set_pending(root, state, questions, path)
-        handoff.write_handoff(root, state, "stage", rt=rt)
-        task.save(root, state)
     print("%s asked → %s" % (" ".join(new_ids), relative))
     pending = [q for q in questions if rr_questions.is_pending(q)]
     for line in rr_questions.render_prose([q for q in pending if q["id"] in new_ids]):
@@ -129,6 +138,25 @@ def cmd_ask(args, root, rt=rr_runtime.Runtime()):
     if fs.ai_unattended():
         # The literal line an unattended launcher greps for (R5).
         print("WAITING_FOR_ANSWERS %s %s" % (relative, " ".join(new_ids)))
+
+
+def default_command(value):
+    """The human's command that writes the project default (rr-setup's setup.py, beside this skill)."""
+    setup = os.path.join(os.path.dirname(os.path.dirname(fs.ENTRY)), "rr-setup", "setup.py")
+    return "python3 %s workers --set workers=%s" % (shlex.quote(setup), value)
+
+
+def refresh_task_md(root, state):
+    """task.md shows the picks; it is rewritten only for a task that has any."""
+    if state.get("choices"):
+        report.write_task_md(root, state)
+
+
+def announce_pick(pick, in_flight):
+    """Option D (a project default): state.py never writes workers.json; it prints the command to run."""
+    if pick and pick[3]:
+        print("DEFAULT_REQUESTED workers=%s — %s: %s" % (pick[2], "run it after the task closes" if in_flight else "run it now",
+                                                          default_command(pick[2])))
 
 
 def apply_answers(lines, by_id, assignments, args, relative):
@@ -180,9 +208,15 @@ def cmd_answer(args, root, rt=rr_runtime.Runtime()):
             journal.emit(root, state, "question_answered", "%s = %s" % (qid, question["choice"]),
                  {"id": qid, "choice": question["choice"], "text": question["text"],
                   "via": args.via, "by": args.by}, actor="agent", rt=rt)
+            announce_pick(choices.record_answer(root, state, question, args.by, args.via, rt), True)
         rr_questions.set_pending(root, state, questions, path)
         handoff.write_handoff(root, state, "stage", rt=rt)
         task.save(root, state)
+        refresh_task_md(root, state)
+    else:
+        for qid, _, _ in assignments:        # a topic's file is the record; only the default's command is owed
+            question = by_id[qid]
+            announce_pick(choices.pick_of(question["key"], question["choice"]) if question["key"] and question["choice"] else None, False)
     pending = [q["id"] for q in questions if rr_questions.is_pending(q)]
     print("%s answered; %s" % (", ".join(qid for qid, _, _ in assignments),
                                ("still pending: " + ", ".join(pending)) if pending else "none pending"))
@@ -232,6 +266,7 @@ def sync_answers(root, state, path, lines, questions, args, rt=rr_runtime.Runtim
             journal.emit(root, state, "question_answered", "%s = %s" % (current["id"], current["choice"]),
                  {"id": current["id"], "choice": current["choice"], "text": current["text"],
                   "via": "file", "by": args.by}, actor="human", rt=rt)
+            announce_pick(choices.record_answer(root, state, current, args.by, "file", rt), True)
     return changed + gates
 
 
@@ -264,6 +299,7 @@ def cmd_questions(args, root, rt=rr_runtime.Runtime()):
             if state is not None:
                 rr_questions.set_pending(root, state, questions, path)
                 task.save(root, state)
+                refresh_task_md(root, state)
     if granted is not None:
         print("gate %s by %s via the file" % ("approved" if granted else "rejected", args.by))
     shown = [q for q in questions if rr_questions.is_pending(q)] if args.pending else questions
@@ -331,3 +367,176 @@ def close_gate_from_file(root, state, question, by, rt=rr_runtime.Runtime()):
         gate.close_gate(root, state, gate_id, question["choice"], question["text"], by, "file")
         task.save(root, state)
     return approved
+
+
+def choice_context(args, root, rt):
+    """What every `choice` action reads: the task (None with --topic or none), its questions file, the project
+    defaults, the cap with its source, and the tier names the dialog texts use."""
+    topic = getattr(args, "topic", None)
+    state = None if topic else task.load(root, required=False, claim=False, rt=rt)
+    path = fs.questions_path(root, state, topic) if topic or state else None
+    questions = rr_questions.parse_questions(path)[1] if path else []
+    prof = profile.read_profile(rt=rt)
+    cap = rr_policy.workers_cap(root, batch=bool(state and rr_policy.batch_on(state)), profile=prof,
+                                runtime=rr_runtime.own_runtime(runtime=rt.name))
+    for warning in cap.pop("warnings"):
+        print(warning, file=sys.stderr)
+    box = choices.picks_of_questions(questions) if topic else choices.box_of(state)
+    return {"topic": topic, "state": state, "path": path, "questions": questions, "cap": cap, "box": box,
+            "settings": rr_policy.read_workers(root)[0], "models": choices.tier_names(prof),
+            "free": cap["from"].startswith("profile:") and "→off" in cap["from"],
+            "slug": topic or (state or {}).get("task_id") or "this work"}
+
+
+def choice_line(root, ctx, kind, res, stage=None):
+    """The lines of a resolved pick: `CHOICE k=v source=… by=…` and what changes it. The change command carries
+    `--stage` when the pick it changes is a stage's or the kind is per stage (research)."""
+    out = ["CHOICE %s=%s source=%s by=%s" % (kind, res["value"] or "unresolved", res["source"], res["by"])]
+    if res["source"] == "plan:free":
+        out.append("no workers or research on this plan (%s)" % ctx["cap"]["from"])
+        return out
+    scoped = stage if kind == "research" or res["source"] == "pick:%s" % stage else None
+    values = "|".join(v for v in choices.SET_VALUES[kind] if not (scoped and v == "every"))
+    out.append("change: python3 %s --root %s choice set %s=%s%s%s --by <name> --why <text>" % (
+        shlex.quote(fs.ENTRY), shlex.quote(root), kind, values, " --stage %s" % scoped if scoped else "",
+        " --topic %s" % ctx["topic"] if ctx["topic"] else ""))
+    return out
+
+
+def cmd_choice(args, root, rt=rr_runtime.Runtime()):
+    {"show": choice_show, "ask": choice_ask, "set": choice_set}[args.choice_action](args, root, rt)
+
+
+def choice_show(args, root, rt):
+    ctx = choice_context(args, root, rt)
+    stage = ctx["state"].get("current_stage") if ctx["state"] else "intent"
+    stage = stage if stage in choices.STAGES else "build"
+    shown = {kind: choices.resolve(kind, stage, ctx["settings"], ctx["box"], ctx["free"]) for kind in choices.KINDS}
+    if args.json:
+        print(json.dumps(dict(shown, cap=ctx["cap"], defaults=ctx["settings"], picks=ctx["box"],
+                              legacy=bool(ctx["box"].get("upgrade"))), indent=2, ensure_ascii=False))
+        return
+    for kind, res in shown.items():
+        print("%s: %s · source %s%s" % (kind, res["value"] or "ask", res["source"],
+                                        " by %s" % res["by"] if res["by"] not in ("-", "") else ""))
+    print("cap: %d (%s)%s" % (ctx["cap"]["n"], ctx["cap"]["from"],
+                              " · clamped by %s" % ctx["cap"]["clamped_by"] if ctx["cap"]["clamped_by"] else ""))
+    if ctx["box"].get("upgrade"):
+        print("this task started before the picks existed: workers, research and simplify are off and never asked")
+
+
+def choice_ask(args, root, rt):
+    kinds = args.kind.split(",")
+    if not all(k in choices.KINDS for k in kinds) or ("simplify" in kinds and len(kinds) > 1):
+        fs.die("--kind takes workers, research, workers,research or simplify, not %r" % args.kind, 2)
+    ctx = choice_context(args, root, rt)
+    state, stage = ctx["state"], args.stage
+    pending, free = choices.open_keys(ctx["questions"])
+    results, items = [], []
+    for kind in kinds:
+        res = choices.resolve(kind, stage, ctx["settings"], ctx["box"], ctx["free"])
+        if res["source"] == "ask" and fs.ai_unattended():
+            res = dict(res, value="skip" if kind == "simplify" else "off", source="unattended", by="-", ask=None)
+        key = res["ask"]
+        if key is None:
+            lines = choice_line(root, ctx, kind, res, stage)
+            entry = (ctx["box"].get(kind) or {}) if kind == "simplify" else {}
+            if res["source"] == "unattended":
+                lines.insert(1, "unattended run: the project has no default for %s, so it is %s" % (kind, res["value"]))
+            elif kind == "simplify" and res["value"] == "run" and state is not None and not entry:
+                choices.record_pick(root, state, kind, "run", res["by"], "default", res["source"], rt)
+            elif kind == "simplify" and entry.get("value") == "run" and not entry.get("tree_after"):
+                lines.insert(1, "the simplify pass was already started: what remains is `verify --scope all` and "
+                                "`choice set simplify=done`; do not simplify again unless no edit was made")
+            results.append((lines, None))
+        elif key in pending:
+            results.append((["CHOICE_ASK %s %s" % (pending[key], kind)], None))
+        elif key in free:
+            results.append((choice_line(root, ctx, kind, dict(res, source="unresolved", by="-"), stage) +
+                            ["%s was answered in free text: record the pick with choice set" % free[key]], None))
+        elif ctx["path"] is None:
+            results.append((["CHOICE_UNRECORDED %s" % kind], None))
+        else:
+            item = {"question": choices.question_text(key, ctx["slug"], ctx["cap"]["n"], ctx["models"]),
+                    "options": choices.options_for(key), "recommend": None, "context": None, "key": key}
+            items.append(item)
+            results.append((None, item))
+    new, questions = [], []
+    if items:
+        new, questions = append_asked(root, state, ctx["path"], items, "intent" if ctx["topic"] else state["current_stage"],
+                                      "choice ask", None, ctx["topic"], rt=rt)
+    if state is not None and isinstance(state.get("choices"), dict):
+        choices.record_cap(state, ctx["cap"])
+        task.save(root, state)
+        refresh_task_md(root, state)
+    for lines, item in results:
+        for line in lines or ["CHOICE_ASK %s %s" % (item["id"], item["key"].split(".")[0])]:
+            print(line)
+    for line in rr_questions.render_prose([q for q in questions if q["id"] in new]):
+        print(line)
+    if state is not None and items:
+        offer_choice_dialog(root, state, items, rt)
+    if items and fs.ai_unattended():
+        print("WAITING_FOR_ANSWERS %s %s" % (os.path.relpath(ctx["path"], root), " ".join(new)))
+
+
+def offer_choice_dialog(root, state, items, rt):
+    """One dialog call for every question this ask created (R6): a decision each, sent together."""
+    if not dialog.dialog_on(root, runtime=rt.name):
+        return
+    decisions = []
+    for item in items:
+        options = [{"kind": "choice", "effect": "answer", "answer": key, "label": "%s — %s" % (key, fs.one_line(text, 100)),
+                    "description": fs.one_line(text, 300)} for key, text in item["options"]]
+        if len(options) < 4:
+            options.insert(0, {"kind": "choice", "effect": "defer", "label": "Not now — leave it pending"})
+        decision, why = dialog.open_decision(root, state, "question", item["id"], item["question"], options, "ask",
+                                             rt=rt, question_id=item["id"])
+        if decision is None:
+            print("state.py: no dialog — %s" % why, file=sys.stderr)
+            continue
+        decisions.append(decision)
+    if decisions:
+        dialog.print_dialog(decisions, rt=rt)
+
+
+def choice_set(args, root, rt):
+    kind, value = choices.parse_pick(args.assignment)
+    stage = args.stage
+    if stage is not None and (kind == "simplify" or value == "every" or stage not in choices.STAGES):
+        fs.die("--stage takes one of %s, for workers=on|off or research=on|off" % ", ".join(choices.STAGES), 2)
+    if not args.by.strip() or not args.why.strip():
+        fs.die("choice set needs --by <name> and --why <text>: the pick is journaled with both", 2)
+    if args.topic:
+        set_topic_pick(args, root, rt, kind, value)
+        return
+    state = task.load(root, required=False, rt=rt)
+    if state is None:
+        fs.die("no task in flight: record the pick on a topic with --topic SLUG, or start the task with "
+               "--choice %s=%s" % (kind, value))
+    choices.record_pick(root, state, kind, value, args.by, "terminal", "choice set", rt, scope=stage, why=args.why)
+    handoff.write_handoff(root, state, "stage", rt=rt)
+    task.save(root, state)
+    refresh_task_md(root, state)
+    print("CHOICE %s%s=%s source=choice set by=%s" % (kind, "." + stage if stage else "", value, args.by))
+
+
+def set_topic_pick(args, root, rt, kind, value):
+    """choice set on a topic: the keyed question of that key takes the letter; a topic that never asked it gets
+    the question, answered."""
+    if kind == "simplify" or (kind == "research" and not args.stage):
+        fs.die("a topic's pick is workers=on|off|every, workers=on|off --stage S or research=on|off --stage S", 2)
+    key = choices.key_for(kind, args.stage, per_stage=True)
+    letter = {"on": "A", "off": "B", "every": "C"}[value]
+    ctx = choice_context(args, root, rt)
+    same = [q for q in ctx["questions"] if q["key"] and q["key"].split(".")[0] == kind]
+    if not same or same[-1]["key"] != key:                       # the newest keyed question of the kind carries the pick
+        asked = {"question": choices.question_text(key, ctx["slug"], ctx["cap"]["n"], ctx["models"]),
+                 "options": choices.options_for(key), "recommend": None, "context": None, "key": key}
+        append_asked(root, None, ctx["path"], [asked], "intent", "choice set", None, args.topic, rt=rt)
+    with locks.question_lock(ctx["path"]):
+        lines, questions = rr_questions.parse_questions(ctx["path"])
+        target = [q for q in questions if q["key"] == key][-1]       # the one just asked, or the newest of the kind
+        lines[target["answer_at"]] = rr_questions.answer_line(letter, None, args.by, "self")
+        rr_questions.write_questions(ctx["path"], lines)
+    print("CHOICE %s=%s source=choice set by=%s" % (key, value, args.by))

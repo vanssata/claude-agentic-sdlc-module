@@ -33,6 +33,8 @@ EVENT_TYPES = [
     "batch_set",
     # the human lifted the review limit of one task (`review --unlimited`).
     "review_budget_lifted",
+    # a workers, research or simplify pick, from any answer route or `choice set`.
+    "choice_set",
 ]
 # The types `event` will not write: each is the record of an authorization or a
 # lifecycle decision, and is emitted by the transition that made it. `event` is
@@ -42,7 +44,7 @@ FORGEABLE_EVENTS = {"gate_requested", "gate_approved", "gate_rejected",
                     "verify_run", "review_verdict", "decision_opened", "consent_recorded",
                     "consent_used", "consent_voided", "decision_declined", "decision_settled",
                     "decision_fallback", "plan_drift", "risk_recorded", "batch_set",
-                    "review_budget_lifted"}
+                    "review_budget_lifted", "choice_set"}
 
 JOURNAL_MAX_BYTES = 4096
 DETAIL_MAX = 500

@@ -201,6 +201,8 @@ def status_lines(root, state):
                 rr_policy.budget(policy, state, "review_rounds_max")[0], rr_policy.lifted_note(state), ver["suite_runs"],
                 rr_policy.budget(policy, state, "max_suite_runs")[0],
                 ", ".join(s["id"] for s in task.ready_steps(state)) or "none"))
+        if rr_policy.choices_note(state):
+            lines.insert(3, "choices: %s" % rr_policy.choices_note(state))
     lines += ["questions: %d pending%s" % (len(pending), " — %s" % ", ".join(map(str, pending[:4])) if pending else ""),
               schema_line(root),
               "last event: %s" % (" ".join(fs.one_line(last.get(k), 80) for k in ("ts", "event", "detail")
@@ -245,6 +247,8 @@ def task_md_lines(root, state):
         batch = state["batch"]
         out.append("batch: on by %s at %s%s" % (fs.one_line(batch.get("by"), 80), batch.get("since"),
                                                 " — %s" % fs.one_line(batch["why"]) if batch.get("why") else ""))
+    if rr_policy.choices_note(state):
+        out.append("choices: %s" % rr_policy.choices_note(state))
     out += ["", "## Plan", "", "files: %s" % (", ".join(state.get("files") or []) or "none"),
             "tests: %s" % (", ".join(state.get("tests") or []) or "none")]
     for step in state.get("steps") or []:

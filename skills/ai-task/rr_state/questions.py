@@ -1,7 +1,7 @@
 """questions: the questions file — its regexes and constants, how it is parsed, rendered and written.
 
 shell: load_lines, store_text, question_lines, parse_questions, write_questions, answer_line, question_block, parse_prose, prose_id, parse_assignment, set_pending
-core: QUESTIONS_HEADER, TASK_QUESTIONS_NOTE, QUESTIONS_SECTION, OTHER_OPTION, HEADING_RE, OPTION_RE, OTHER_RE, ANSWER_RE, META_RE, CONTEXT_RE, VIA_VALUES, TRAILER_RE, CHOICE_RE, CHOICE_TEXT_RE, OTHER_TEXT_RE, LETTER_RE, PROSE_CHOICE_RE, PROSE_TEXT_RE, OPTION_INPUT_RE, OPTION_KEY_RE, OPTION_HEAD_RE, in_task_md, split_task_md, with_preamble, parse_answer_body, is_pending, render_prose, render_md, render_questions, unquote
+core: QUESTIONS_HEADER, TASK_QUESTIONS_NOTE, QUESTIONS_SECTION, OTHER_OPTION, HEADING_RE, OPTION_RE, OTHER_RE, ANSWER_RE, META_RE, CONTEXT_RE, VIA_VALUES, TRAILER_RE, KEY_RE, CHOICE_RE, CHOICE_TEXT_RE, OTHER_TEXT_RE, LETTER_RE, PROSE_CHOICE_RE, PROSE_TEXT_RE, OPTION_INPUT_RE, OPTION_KEY_RE, OPTION_HEAD_RE, in_task_md, split_task_md, with_preamble, parse_answer_body, is_pending, render_prose, render_md, render_questions, unquote
 """
 
 import json
@@ -28,6 +28,9 @@ OTHER_RE = re.compile(r"^X\. Other")
 ANSWER_RE = re.compile(r"^\[Answer\]:\s*(.*)$")
 META_RE = re.compile(r"^asked: (\S+) · stage: (\S+)(?: · by: (.+))?$")
 CONTEXT_RE = re.compile(r"^context: (.+)$")
+# A keyed question (choices.py) carries `key: workers`, `key: research.spec` after its asked line; a file
+# without one parses exactly as before.
+KEY_RE = re.compile(r"^key: ([a-z]+(\.[a-z]+)?)$")
 # The trailer must be a suffix free text cannot produce: a closed `via`
 # vocabulary, an exact timestamp, and a name that cannot span another em dash —
 # otherwise `X: we chose Adyen — by the way it is cheaper` eats its own answer.
@@ -151,7 +154,7 @@ def parse_questions(path):
             current = {
                 "id": heading.group(1) + heading.group(2), "kind": heading.group(1),
                 "number": int(heading.group(2)), "question": heading.group(3),
-                "asked": None, "stage": None, "by": None, "context": None,
+                "asked": None, "stage": None, "by": None, "context": None, "key": None,
                 "options": [], "recommend": None, "other": False,
                 "answer_at": None, "choice": None, "text": None, "invalid": None,
                 "answered_by": None, "via": None, "answered_at": None,
@@ -167,6 +170,10 @@ def parse_questions(path):
         context = CONTEXT_RE.match(line)
         if context:
             current["context"] = context.group(1)
+            continue
+        key = KEY_RE.match(line)
+        if key:
+            current["key"] = key.group(1)
             continue
         answer = ANSWER_RE.match(line)
         if answer:
@@ -223,6 +230,8 @@ def question_block(question, stage, by):
     by = fs.one_line(by)
     block = ["", "## %s. %s" % (question["id"], fs.one_line(question["question"])),
              "asked: %s · stage: %s%s" % (fs.now(), stage, " · by: " + by if by else "")]
+    if question.get("key"):
+        block.append("key: %s" % question["key"])
     if question.get("context"):
         block.append("context: %s" % fs.one_line(question["context"]))
     for letter, text in question["options"]:
@@ -275,7 +284,7 @@ def render_questions(questions, fmt):
     if fmt == "json":
         shown = []
         for question in questions:
-            item = {k: v for k, v in question.items() if k != "answer_at"}
+            item = {k: v for k, v in question.items() if k != "answer_at" and (k != "key" or v)}
             item["options"] = [{"key": k, "text": t} for k, t in question["options"]]
             item["pending"] = is_pending(question)
             shown.append(item)

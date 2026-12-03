@@ -1441,7 +1441,9 @@ class TestSetupOpener(unittest.TestCase):
         that sets a command shows it, whole, inside backticks, in its own label."""
         words = {"memory": ("off", "keep"), "runtime": ("auto", "claude", "codex", "both"),
                  "survey": ("light", "full", "keep"), "verify": ("", "other", "keep", "edit"),
-                 "storage": ("keep", "share"), "share": ("keep",)}
+                 "storage": ("keep", "share"), "share": ("keep",),
+                 "workers": ("session", "workers", "ask", "keep"), "research": ("ask", "on", "off", "keep"),
+                 "simplify": ("ask", "on", "off", "keep"), "workers_level": ("low", "medium", "xhigh", "max")}
         self.assertEqual(rr_dialog_cmd.SETUP_VALUES, words, "step C4 generates exactly this vocabulary")
         # another word, a different case, a blank or a word of another key is a bad spec (exit 2)
         index = {"memory": 0, "runtime": 1, "survey": 2}
@@ -1475,7 +1477,7 @@ class TestSetupOpener(unittest.TestCase):
         self.assertEqual([[o["value"] for o in d["options"]] for d in self.p.decisions()],
                          [["", "keep", "make test", "sh -c 'pytest -x'"]])
         self.p.ok("decision", "fallback", "--id", self.p.decisions()[0]["id"], "--why", "test")
-        for keys in (list(words)[:4], list(words)[4:]):   # one dialog call holds four decisions: storage and share are rounds of their own
+        for keys in (list(words)[:4], list(words)[4:8], list(words)[8:]):   # one dialog call holds four decisions: storage and share are rounds of their own, the workers four another
             every = {"schema": 1, "decisions": [
                 {"key": key, "header": key.title(), "question": "Which %s?" % key,
                  "options": [self.choice("%s: %s" % (key, word or "nothing"), word) for word in words[key]]}

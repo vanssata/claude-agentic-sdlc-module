@@ -1,12 +1,21 @@
-# Workers: waves and fixers
+# Workers: waves, fixers and research
 
-Moved verbatim from `/rr-build-all`; a § number below is a section of that skill.
+Two callers use this file: `/rr-build` when the workers choice is on, and `/rr-build-all`
+(which always fans out). A § number below is a section of `/rr-build-all`, and it names the
+same step for both callers. Workers change who implements; batch changes rigor. `/rr-build`
+keeps the standard budgets (`tests.max_suite_runs`, the review budget); only a batch task
+(`/rr-build-all`) takes the batch ones (`batch.max_suite_runs`, `batch.review_rounds_max`).
+
+Rules for every worker: only file-disjoint steps run together; only the session calls
+`state.py`; a light task gets one implementer. The session reads `git diff --stat` and the
+`RESULT` blocks, never a worker's diff; the reviewer reads the diff. Three or more parallel
+agents never run above BALANCED.
 
 ## Waves
 
 ```bash
 $STATE steps --ready               # the next wave: the steps whose dependencies are done, one id per line
-$STATE steps --json                # batch_policy.tier and .parallel: the implementers' tier, how many at once
+$STATE steps --json                # "cap": how many at once; batch_policy.tier: the implementers' tier
 $STATE profile --tier <that tier>  # the tier's model in this runtime (BALANCED as shipped)
 ```
 
@@ -18,7 +27,12 @@ with that partial diff to finish, or `step-done` it if its tests pass.
 Before dispatching, show the number of agents the batch will start: implementers per wave,
 the fixers, one reviewer.
 
-Dispatch one subagent per ready step, at most `batch.parallel` (shipped 3) at once — under
+`steps --ready` is a safe wave: `start` puts a step that omits `after` behind the step before it
+(without the batch loop) and orders steps that share a file, so only independent, file-disjoint
+steps are ready together.
+
+Dispatch one subagent per ready step, at most `cap.n` of `steps --json` at once (that output prints where the number comes from and
+what clamped it; it already holds the project's `batch.parallel`) — under
 Claude Code a `general-purpose` agent with `model:` set to that tier's model; under Codex a
 spawn with no agent named, on that model. Its brief is the implementer contract,
 `agents/implementer.md` in the shared tree, filled in:
@@ -74,11 +88,18 @@ failure") — each with `file:line`. Then:
 - an existing failure → one entry in `.ai/project/known-risks.md`; an environment failure →
   one more run, no code change;
 - the new regressions, grouped by the file they point at → one fixer subagent per group, in
-  parallel, at most `batch.parallel`, on the batch tier, briefed with the failures' excerpts
+  parallel, at most `cap.n`, on the tier `profile` gives (the batch tier in a batch task), briefed with the failures' excerpts
   and the files it may touch (that group's files, inside the task's). Fix the code, never the
   test; report `files_changed` and what stayed unfixed. The fixer brief of §5 applies;
 - one run: `$STATE verify --scope all --after-fix "<n> regressions: <one line each>"`.
 
-Red again → the same once more. Exit 6 `SUITE_BUDGET` — past `batch.max_suite_runs`
-(shipped 8) — is the human's run: the pick in the dialog, or the command it prints, in their
+Red again → the same once more. Exit 6 `SUITE_BUDGET` — past the budget of the task
+(`tests.max_suite_runs`, or `batch.max_suite_runs` in a batch task) — is the human's run: the pick in the dialog, or the command it prints, in their
 own terminal. **Stop.**
+
+## Research
+
+When `$STATE choice ask --kind research --stage <stage>` answers on, start up to `cap.n`
+read-only FAST readers at once (`Explore`, `ai-discovery`, a web reader), one question each.
+Each returns labelled facts with `file:line` or a URL, never a conclusion and never a patch.
+The session writes every conclusion. Off: the session reads for itself.

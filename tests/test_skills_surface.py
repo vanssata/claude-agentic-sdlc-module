@@ -308,6 +308,15 @@ class TestNewSkills(unittest.TestCase):
         self.assertIn("step-done <id> && $STATE verify --scope all", section(build_all, "## 4.", "## 5."))
         self.assertIn(chain, section(build_all, "## 6.", "## Switching"))
 
+    def test_a_review_pass_goes_through_the_simplify_question(self):
+        # H3: `pass` hands over to /rr-ship from §0 on, never straight to close.
+        review = read("rr-review")
+        pass_item = review[review.index("- **pass:**"):review.index("- **pass_with_findings:**")]
+        self.assertIn("/rr-ship", pass_item)
+        self.assertIn("§0", pass_item)
+        self.assertNotIn("directly", pass_item)
+        self.assertIn("prints `off`", pass_item)          # the one-call chain only when simplify asks nothing
+
     def test_the_checks_bite(self):
         # The two patterns must catch the forms the old text used, or a clean
         # pass above proves nothing.

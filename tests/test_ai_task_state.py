@@ -2905,7 +2905,7 @@ class TestBatch(Base):
     on plan-file steps, the next wave, the batch budgets, the switch, the lines."""
 
     PLAN = [{"id": "s1", "files": ["src/a.py"], "tests": ["tests/test_widget.py"]},
-            {"id": "s2", "files": ["src/b.py"], "tests": []},
+            {"id": "s2", "files": ["src/b.py"], "tests": [], "after": []},
             {"id": "s3", "files": ["src/c.py"], "tests": [], "after": ["s1", "s2"]},
             {"id": "s4", "files": ["src/a.py", "src/d.py"], "tests": [], "after": ["s3"]}]
     FILES = "src/a.py,src/b.py,src/c.py,src/d.py"
@@ -3004,22 +3004,42 @@ class TestBatch(Base):
         self.assertEqual((shown["ready"], shown["batch"], len(shown["steps"])), ([], False, 4))
         self.assertEqual((shown["batch_policy"]["tier"], shown["batch_policy"]["parallel"]), ("BALANCED", 3))
 
-    def test_steps_without_after_behave_as_before(self):
+    def test_steps_without_after_wait_for_the_step_before(self):
+        # B1: outside batch an omitted `after` is the step before; a step may be sent out in a wave
+        # only when it is safe, so `steps --ready` is a wave of one for a plain list.
         self._project(table=False)
         self.p.start("--steps", "s1:src/a.py;s2:src/b.py", files=self.FILES)
-        self.assertEqual(self._ready(), ["s1", "s2"])
+        self.assertEqual(self._ready(), ["s1"])
+        self.assertEqual([s["after"] for s in self.p.state()["steps"]], [[], ["s1"]])
         self.assertIn("next: s2", self.p.ok("step-done", "s1").stdout)
         self.assertEqual(self.p.state()["batch"], {"on": False, "by": None, "why": None, "since": None})
         self.assertNotIn("batch:", self.p.ok("status").stdout)
         self.assertNotIn("Batch:", self.p.ok("handoff", "--print").stdout)
-        self.assertNotIn("after", self.p.task_md(self.task_id()).split("## Plan")[1].split("## Questions")[0])
-        # Review M1: outside batch, steps that share a file are not reordered, and step-done
-        # picks the first pending step as before.
         self.p.ok("close", "--abandon")
         out = self.p.start("--steps", "s1:src/a.py;s2:src/a.py;s3:src/b.py", files=self.FILES).stdout
-        self.assertNotIn("ordered:", out)
-        self.assertEqual([s["after"] for s in self.p.state()["steps"]], [[], [], []])
-        self.assertIn("step s3 done; next: s2", self.p.ok("step-done", "s3").stdout)
+        self.assertNotIn("ordered:", out)               # the chain already implies the shared file
+        self.assertEqual([s["after"] for s in self.p.state()["steps"]], [[], ["s1"], ["s2"]])
+        self.assertIn("next: s2", self.p.ok("step-done", "s1").stdout)
+        self.assertIn("next: s3", self.p.ok("step-done", "s2").stdout)
+
+    def test_explicit_after_and_shared_files_outside_batch(self):
+        # B1: `"after": []` declares independence, but a shared file still orders the pair, at start
+        # and at an amend; a pair the chain implies stays quiet.
+        self._project(table=False)
+        plan = [{"id": "s1", "files": ["src/a.py"]}, {"id": "s2", "files": ["src/b.py"], "after": []},
+                {"id": "s3", "files": ["src/a.py"], "after": []}, {"id": "s4", "files": ["src/d.py"]}]
+        out = self._start(steps=plan).stdout
+        self.assertIn("ordered: s3 after s1 (shares src/a.py)", out)
+        self.assertEqual({s["id"]: s["after"] for s in self.p.state()["steps"]},
+                         {"s1": [], "s2": [], "s3": ["s1"], "s4": ["s3"]})
+        self.assertEqual(self._ready(), ["s1", "s2"])
+        amended = self.p.ok("start", "--amend", "--step", "s2", "--files", "+src/c.py", "--why", "w").stdout
+        self.assertNotIn("ordered:", amended)
+        self.p.ok("start", "--amend", "--step", "s4", "--files", "+src/b.py", "--why", "shares b")
+        self.assertEqual(self._ready(), ["s1", "s2"])
+        self.p.ok("start", "--amend", "--step", "s2", "--files", "+src/a.py", "--why", "shares a")
+        self.assertEqual({s["id"]: s["after"] for s in self.p.state()["steps"]}["s2"], ["s1"])
+        self.assertEqual(self._ready(), ["s1"])
 
     def test_flag_and_project_default(self):
         self._project(batch={"default": True})

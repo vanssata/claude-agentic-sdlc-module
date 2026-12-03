@@ -1,19 +1,21 @@
 """start: the `weight` and `start` commands -- the six axes and a mode from weight.json, and the task started under them with the scope guard armed.
 
-shell: cmd_weight, parse_declares, cmd_start, start_amend, amend_one_step, gained_items
+shell: cmd_weight, parse_declares, cmd_start, topic_picks, record_start_picks, read_plan_doc, store_plan_doc, start_amend, amend_one_step, gained_items
 core: WORKFLOWS, arm_scope
 """
 # pylint: disable=protected-access  # cmd_weight, cmd_start and start_amend call fs._split_files, which partition.json assigns to fs
 # pylint: disable=unused-argument  # cmd_weight takes the same arguments as every command, rt included (uniform cli dispatch)
 import contextlib
+import hashlib
 import json
 import os
 import re
 import shlex
 import sys
 
-from rr_state import fs, journal, task, dialog, labels, report, profile, handoff
+from rr_state import fs, journal, task, dialog, labels, report, profile, handoff, choices
 from rr_state import ledger as rr_ledger
+from rr_state import questions as rr_questions
 from rr_state import policy as rr_policy
 from rr_state import runtime as rr_runtime
 
@@ -107,6 +109,8 @@ def cmd_start(args, root, rt=rr_runtime.Runtime()):
     if (args.step or args.after) and not args.amend:
         fs.die("--step and --after belong to 'start --amend --step <id>': they widen one step of the task in flight")
     if args.amend:
+        if args.plan_doc:
+            fs.die("--plan-doc belongs to the start of a task: --amend only widens the task in flight")
         start_amend(args, root, rt=rt)
         return
     missing = [flag for flag, value in (("--goal", args.goal), ("--workflow", args.workflow),
@@ -125,7 +129,9 @@ def cmd_start(args, root, rt=rr_runtime.Runtime()):
         fs.die("--files must name at least one file or glob the task may touch")
     if fs.current_tree(root) is None:
         fs.die("start needs a git repository: the two facts close decides by are measured on its tree")
-    steps = task.parse_steps(args.steps, args.plan_file)
+    plan_bytes = read_plan_doc(args.plan_doc) if args.plan_doc else None
+    carried = topic_picks(root, args.from_topic) if args.from_topic else {}
+    flags = [choices.parse_choice_flag(item) for item in args.choice]
     policy = rr_policy.weight_policy(root)
     table = rr_policy.batch_policy(policy, strict=True)      # a malformed section is refused here, not at status
     if args.batch and args.no_batch:
@@ -137,9 +143,10 @@ def cmd_start(args, root, rt=rr_runtime.Runtime()):
         batch = {"on": True, "by": args.by, "why": args.why or None, "since": fs.now()}
     elif not args.no_batch and table["default"]:
         batch = {"on": True, "by": "weight.json batch.default", "why": None, "since": fs.now()}
-    # Shared files order steps only in a batch task, where steps run side by
-    # side; a standard task's steps run one after another, as before.
-    implied = task.order_shared_files(steps) if batch["on"] else []
+    # Steps may run side by side (workers, or the batch loop), so shared files order them in every
+    # task; without the batch loop a step that omits `after` waits for the step before it.
+    steps = task.parse_steps(args.steps, args.plan_file, chain=not batch["on"])
+    implied = task.order_shared_files(steps, not batch["on"])
     task.check_steps(steps, implied)
     concrete = [f for f in files if not any(c in f for c in "*?[")]
     try:
@@ -192,13 +199,14 @@ def cmd_start(args, root, rt=rr_runtime.Runtime()):
         "steps": steps, "amendments": [], "findings": [], "batch": batch,
         "diff": {"base_tree": base_tree, "base_commit": fs.safe_sensor(sensors.head_commit, root)},
         "gate": None, "owner_runtime": rt.name if rt.name in rr_runtime.RUNTIMES else None,
-        "created": fs.now(), "created_at": fs.now(), "history": [],
+        "created": fs.now(), "created_at": fs.now(), "history": [], "choices": {},
     }
     if result.documents_only is not None:
         state["weight"]["documents_only"] = result.documents_only
     if rr_ledger.ledger_exists(root):
         # The ledger is per project: a task mirrors only the lines after its start.
         state["dialog"] = {"ledger_pos": rr_ledger.ledger_size(root)}
+    state["plan_doc"] = store_plan_doc(root, task_id, args.plan_doc, plan_bytes) if plan_bytes else None
     task.apply_defaults_v7(state)
     if steps:
         # The first step whose dependencies are done — steps[0] in a plan without `after`.
@@ -206,7 +214,8 @@ def cmd_start(args, root, rt=rr_runtime.Runtime()):
     arm_scope(state)
     state["next_action"] = rr_policy.next_action_for(state)
     journal.emit(root, state, "task_started", fs.one_line(args.goal, 200),
-         {"goal": args.goal, "workflow": args.workflow, "mode": mode, "schema": task.SCHEMA}, rt=rt)
+         dict({"goal": args.goal, "workflow": args.workflow, "mode": mode, "schema": task.SCHEMA},
+              **({"plan_doc": state["plan_doc"]} if state["plan_doc"] else {})), rt=rt)
     journal.emit(root, state, "weight_set", "W %d → %s" % (result.w, result.mode),
          {"w": result.w, "mode": result.mode, "axes": result.axes, "hints": result.hints,
           "unknown": result.unknown}, rt=rt)
@@ -220,6 +229,7 @@ def cmd_start(args, root, rt=rr_runtime.Runtime()):
     if batch["on"]:
         journal.emit(root, state, "batch_set", "on by %s" % batch["by"],
              {"on": True, "by": batch["by"], "why": batch["why"], "via": None, "review_passes": 0, "suite_runs": 0}, rt=rt)
+    record_start_picks(root, state, args, carried, flags, rt)
     handoff.set_resume_point(state, rt=rt)
     handoff.write_handoff(root, state, "start", rt=rt)
     task.save(root, state)
@@ -238,8 +248,75 @@ def cmd_start(args, root, rt=rr_runtime.Runtime()):
               % (len(steps), advice))
     print("%s started: %s · %d files in scope · %s"
           % (task_id, mode, len(task.task_files(state)), os.path.relpath(fs.task_md_path(root, state), root)))
+    if state["plan_doc"]:
+        print("plan: %s (from %s, sha256 %s)" % (state["plan_doc"]["path"], state["plan_doc"]["from"],
+                                                 state["plan_doc"]["sha256"][:12]))
     print("next: %s" % state["next_action"])
     profile.advise(state, rt=rt)
+
+
+def read_plan_doc(source):
+    """The bytes of the written plan: a file anywhere (Claude Code keeps its plan under ~/.claude/plans/) or
+    stdin for '-'. Missing, unreadable, empty or non-UTF-8 is refused here, before any state is written."""
+    name = "stdin" if source == "-" else source
+    try:
+        if source == "-":
+            data = sys.stdin.buffer.read()
+        else:
+            with open(source, "rb") as fh:
+                data = fh.read()
+    except OSError as exc:
+        fs.die("--plan-doc %s: cannot be read (%s)" % (name, exc.strerror or exc))
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        fs.die("--plan-doc %s: not UTF-8 text" % name)
+    if not text.strip():
+        fs.die("--plan-doc %s: the plan is empty" % name)
+    return data
+
+
+def store_plan_doc(root, task_id, source, data):
+    """Copy the plan to .ai/reports/<task-id>/plan.md (never moving the source) and return the state entry.
+    Only task.md lives in the database; every other report, plan.md too, is a file in both storage modes."""
+    dest = os.path.join(root, ".ai", "reports", task_id, "plan.md")
+    same = source != "-" and os.path.exists(dest) and os.path.samefile(source, dest)
+    if not same:
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        tmp = "%s.%d.tmp" % (dest, os.getpid())
+        try:
+            with open(tmp, "wb") as fh:
+                fh.write(data)
+            os.replace(tmp, dest)
+        except OSError as exc:
+            with contextlib.suppress(OSError):
+                os.unlink(tmp)
+            fs.die("--plan-doc: cannot write %s (%s)" % (os.path.relpath(dest, root), exc.strerror or exc))
+    return {"path": os.path.relpath(dest, root), "sha256": hashlib.sha256(data).hexdigest(),
+            "from": "stdin" if source == "-" else source}
+
+
+def topic_picks(root, slug):
+    """The choices dict of a topic's keyed answers; a topic with no questions file is refused."""
+    path = fs.questions_path(root, None, slug)
+    if not os.path.isfile(path):
+        fs.die("--from-topic %s: there is no %s" % (slug, os.path.relpath(path, root)), 2)
+    return choices.picks_of_questions(rr_questions.parse_questions(path)[1])
+
+
+def record_start_picks(root, state, args, carried, flags, rt):
+    """The picks a task starts with: a topic's keyed answers (D13), then --choice flags, which win."""
+    by = args.by or os.environ.get("USER") or "unknown"
+    for kind in choices.START_KINDS:
+        entry = carried.get(kind) or {}
+        if entry.get("value"):
+            choices.record_pick(root, state, kind, entry["value"], entry.get("by") or by, "topic", "topic:%s" % args.from_topic,
+                           rt, default_requested=entry.get("default_requested", False), why="start --from-topic")
+        for scope, value in sorted((entry.get("stages") or {}).items()):
+            choices.record_pick(root, state, kind, value, entry.get("by") or by, "topic", "topic:%s" % args.from_topic, rt,
+                           scope=scope, why="start --from-topic")
+    for kind, value in flags:
+        choices.record_pick(root, state, kind, value, by, "start", "start --choice", rt, why="start --choice")
 
 
 def start_amend(args, root, rt=rr_runtime.Runtime()):

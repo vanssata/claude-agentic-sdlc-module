@@ -6,11 +6,15 @@ Notable changes to RiskRails (npm package `riskrails`). Format: [Keep a Changelo
 
 ### Added
 - `state.py review --unlimited --by <name>`: past `REVIEW_BUDGET` the human can lift the review limit for one task, from their own terminal or as the second question of the same dialog. Later passes are ordinary reviewer verdicts, checked against their FINDINGS block. An unattended run cannot lift it, and `SUITE_BUDGET` is unchanged. The lift is journaled as `review_budget_lifted` and shown in `status`, the handoff and `task.md`.
+- Parallel light workers, optional. `.ai/policies/workers.json` (missing = `ask`) says whether workers implement file-disjoint steps or the session does, whether research readers run before a stage, and whether a simplify pass runs before close; `setup.py workers --set …` and a new round of `/rr-setup` write it. `state.py choice show|ask|set` resolves and records the pick for a task or a topic, and `start --from-topic` / `--choice` carry it over. A task in flight at the upgrade keeps running without workers.
+- The number of workers at once comes from a level (`low` 2, `medium` 4, `xhigh` 6, `max` the runtime's limit): the project's, else the plan profile's. `steps --json` prints it as `cap`, with its source and any clamp.
+- `/rr-plan` plans guarded and full tasks, and `/rr-spec` brainstorms, in the runtime's plan mode. `start --plan-doc PATH|-` stores the approved plan with the task.
+- `/rr-ship` offers Simplify or Skip before close (`simplify: off` removes the question).
 
 ### Changed
 - Plan ids follow the current plan names. Claude: `pro | team-pro | team-max | max | ultra | balanced-max`; the Max 20x plan is now `ultra` (label "Ultra"), and `max20`, `max-20x` and `max_20x` stay as aliases wherever a plan is given or read — `--plan`, `profile.json`, `drift-ack.json`, `state.py profile set`. An install recorded as `max20` on an Ultra account reports `same`, not drift. `profiles/max20.json` is now `profiles/ultra.json`.
 - Codex: `free | go | plus | pro-100 | pro-200 | pro-500 | business | balanced-max`. `profiles/codex-pro.json` is now `profiles/codex-pro-200.json`, with `codex-pro-100.json` and `codex-pro-500.json` on the same token budgets, and new `codex-go.json`, `codex-free.json` and `codex-business.json` (the team, business, enterprise and edu logins, which used the Pro profile before). `--codex-plan pro` is refused — the account's login does not say which Pro it is — and an install recorded as `pro` reports drift: `state.py profile detect`, the installer and the drift dialog offer pro-100, pro-200 and pro-500, and the tables stay today's until you pick. A Codex `free` or `go` login is recognised instead of reading as unknown.
-- Every profile carries `riskrails.workers.level` (Claude pro low, max medium, ultra xhigh; Codex go and plus low, pro-100 and business medium, pro-200 and pro-500 xhigh, free off). Nothing reads it yet.
+- Every profile carries `riskrails.workers.level` (Claude pro low, max medium, ultra xhigh; Codex go and plus low, pro-100 and business medium, pro-200 and pro-500 xhigh, free off).
 - **Upgrade:** run `npx riskrails` again; on Codex pick your Pro tier.
 
 ## [4.5.0] — 2026-12-02

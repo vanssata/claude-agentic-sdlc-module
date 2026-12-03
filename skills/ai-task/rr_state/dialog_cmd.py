@@ -21,7 +21,10 @@ SETTLE_EFFECT = {"defer": "defer", "keep": "ack", "ack": "ack", "answer": "answe
 # in its own label), the longest value, and the most characters of a spec it reads.
 SETUP_VALUES = {"memory": ("off", "keep"), "runtime": ("auto", "claude", "codex", "both"),
                 "survey": ("light", "full", "keep"), "verify": ("", "other", "keep", "edit"),
-                "storage": ("keep", "share"), "share": ("keep",)}
+                "storage": ("keep", "share"), "share": ("keep",),
+                # the workers defaults (PLW-R2): the skill writes session as off, workers as on, ask as ask
+                "workers": ("session", "workers", "ask", "keep"), "research": ("ask", "on", "off", "keep"),
+                "simplify": ("ask", "on", "off", "keep"), "workers_level": ("low", "medium", "xhigh", "max")}
 STORAGE_KEYS = ("storage", "share")   # the decisions whose commands are `storage migrate --to <MODE> --apply`
 # The modes each round may offer: round S the local ones, round S2 (`share`, behind `SETUP_PICK storage=share`) the
 # sharing ones, so every sharing mode sits behind a second, deliberate pick.

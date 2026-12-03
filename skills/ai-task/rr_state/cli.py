@@ -16,7 +16,7 @@ BLOCKING_COMMANDS = {"step-done", "approve", "close", "verify"}
 
 # The commands that change the task. Only these take ownership of it: reading a
 # task from the other runtime, or writing a note about it, is not a handoff.
-MUTATING_COMMANDS = {"step-done", "ask", "answer", "close", "start", "verify", "review", "batch"}
+MUTATING_COMMANDS = {"step-done", "ask", "answer", "close", "start", "verify", "review", "batch", "choice"}
 # What prunes decision.json and mirrors consent.jsonl first (R36.14, R36.24):
 # every command that changes something; status and consent stay read-only.
 DIALOG_SYNC_COMMANDS = MUTATING_COMMANDS | {"approve", "reject", "decision"}
@@ -140,6 +140,19 @@ def main():
     p.add_argument("--via", choices=["picker", "prose", "self"], default="prose")
     p.add_argument("--topic"); p.set_defaults(func=questions_cmd.cmd_answer)
 
+    p = sub.add_parser("choice", help="the workers, research and simplify picks (docs/sdlc/specs/parallel-light-workers.md)")
+    p.set_defaults(func=questions_cmd.cmd_choice)
+    csub = p.add_subparsers(dest="choice_action", required=True)
+    c = csub.add_parser("show", help="what applies now: each pick with its source, and the cap")
+    c.add_argument("--json", action="store_true"); c.add_argument("--topic")
+    c = csub.add_parser("ask", help="resolve a pick at a stage: one line, or a keyed question (CHOICE_ASK Qn)")
+    c.add_argument("--kind", required=True, help="workers[,research], research or simplify")
+    c.add_argument("--stage", required=True, choices=["intent", "spec", "plan", "build", "close"])
+    c.add_argument("--topic")
+    c = csub.add_parser("set", help="record a pick: <kind>=<value> (workers on|off|every, research on|off, simplify run|skip|done)")
+    c.add_argument("assignment"); c.add_argument("--stage", choices=["intent", "spec", "plan", "build", "close"])
+    c.add_argument("--topic"); c.add_argument("--by", required=True); c.add_argument("--why", required=True)
+
     p = sub.add_parser("questions"); p.add_argument("--pending", action="store_true")
     p.add_argument("--sync", action="store_true"); p.add_argument("--topic")
     p.add_argument("--by", default=who)
@@ -198,6 +211,12 @@ def main():
     p.add_argument("--after", default="", help="with --amend --step: the steps it now waits for (\"+s9\")")
     p.add_argument("--batch", action="store_true", help="the batch loop of /rr-build-all (needs --by)")
     p.add_argument("--no-batch", dest="no_batch", action="store_true", help="opt out of weight.json batch.default")
+    p.add_argument("--from-topic", dest="from_topic", metavar="SLUG",
+                   help="copy the workers and research picks answered in docs/sdlc/intent/SLUG.questions.md")
+    p.add_argument("--choice", action="append", default=[], metavar="KIND=VALUE",
+                   help="workers=on|off|every or research=on|off; repeatable")
+    p.add_argument("--plan-doc", dest="plan_doc", metavar="PATH|-",
+                   help="copy the written plan to .ai/reports/<task-id>/plan.md ('-' reads stdin); not with --amend")
     p.set_defaults(func=start.cmd_start)
 
     p = sub.add_parser("steps"); p.add_argument("--ready", action="store_true")
@@ -236,7 +255,8 @@ def main():
 
     args = parser.parse_args()
     if getattr(args, "topic", None):
-        # Topic mode never touches .ai/: it must work where there is none (I11).
+        # Topic mode never touches .ai/: it must work where there is none (I11). The one exception is `choice`,
+        # which reads .ai/policies/workers.json and the installed profile, read-only; without them it uses defaults.
         # The runtime is named, never claimed: `answer --via self` writes it.
         docs_root = fs.find_docs_root(args.root)
         args.func(args, docs_root, rt=rr_runtime.Runtime(name=rr_runtime.detect_runtime(None, docs_root)))

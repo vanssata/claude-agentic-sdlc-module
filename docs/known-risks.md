@@ -252,3 +252,38 @@ change to a repository.
 **What to do.** `--no-cache` reports without it. Deleting
 `~/.cache/riskrails/usage-report.json` rebuilds it.
 **Source.** `skills/rr-status/SKILL.md`, the `--cost` section; the code is `skills/usage-report/usage-report.py`.
+
+## Simplify can touch lines the task did not write
+
+**Risk.** The simplify pass runs after the last green verify and review. Only
+its brief limits it to what the task added: the scope guard is per file, not per
+hunk, so it can rewrite a pre-existing line in a step's file and mix a
+refactoring into the feature (C3). Its edits land after the review, so the
+reviewer never sees them; the rerun `verify` is the only check on them.
+**Why it stays.** A per-hunk guard would need a diff parser in the hot path,
+and the pass is optional (`simplify=off`, or answer Skip).
+**What to do.** Read the simplify diff before closing; `simplify=skip` on a
+change where a stray refactoring would cost.
+**Source.** Parallel-light-workers spec, FC6 and FC7.
+
+## Topic mode reads `workers.json`
+
+**Risk.** A topic (a brainstorm or plan before a task exists) never touches
+`.ai/` state, yet its workers and research questions resolve the project
+default, so it reads `.ai/policies/workers.json`. The read is read-only and
+writes nothing; an unreadable or invalid file falls back to the defaults with a
+warning.
+**What to do.** Nothing; edit the file only through `setup.py workers --set`.
+**Source.** Parallel-light-workers spec, FC9.
+
+## The session does not read a worker's diff
+
+**Risk.** With workers on, the session "integrates and decides" from
+`diff --stat` and each worker's RESULT, not from the diff itself; a worker's
+RESULT that overstates its change is caught only by the reviewer, who reads the
+diff, and in light mode there is none unless a fact is red.
+**Limits.** The two facts (a green whole-suite verify, every changed file inside
+the task's files) are measured from the tree, not reported by a worker.
+**What to do.** Raise the weight or run `/rr-review` when a worker's result
+surprises you.
+**Source.** Parallel-light-workers spec, FC12; `skills/rr-build-all/SKILL.md`.

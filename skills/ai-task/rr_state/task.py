@@ -23,7 +23,7 @@ except ImportError:
 # The commands that work on the task in flight; a task the old surface started
 # refuses them all but close --abandon (route_surface).
 TASK_COMMANDS = {"step-done", "ask", "answer", "questions", "approve", "reject", "close", "verify",
-                 "review", "steps", "batch"}
+                 "review", "steps", "batch", "choice"}
 
 
 def apply_defaults(state):
@@ -220,6 +220,10 @@ def apply_defaults_v7(state):
             step["after"] = []                # a step from before the batch loop depends on nothing
     if not isinstance(state.get("batch"), dict):
         state["batch"] = {"on": False, "by": None, "why": None, "since": None}
+    if not isinstance(state.get("plan_doc"), dict):
+        state["plan_doc"] = None              # the written plan, copied by start --plan-doc
+    if "choices" in state and not isinstance(state["choices"], dict):
+        state["choices"] = {}                 # absent stays absent: it marks a task started before the picks
     if not isinstance(state.get("verify"), dict):
         state["verify"] = {}
     for key, default in (("status", "not_run"), ("e2e", "not_run"), ("suite_runs", 0), ("runs", [])):
@@ -247,9 +251,11 @@ def task_files(state):
     return list(dict.fromkeys(out))
 
 
-def parse_steps(text, plan_file):
+def parse_steps(text, plan_file, chain=False):
     """--steps "id:a,b:t;id2:c" or --plan-file F.json ([{id, files, tests, after}]);
-    `after` (plan-file only) names the steps this one waits for (R2)."""
+    `after` (plan-file only) names the steps this one waits for (R2). With `chain`
+    (a task without the batch loop) a step that omits `after` waits for the step
+    before it; an explicit `"after": []` or list is kept as written."""
     raw = []
     if plan_file:
         try:
@@ -264,10 +270,10 @@ def parse_steps(text, plan_file):
             if not isinstance(after, list) or not all(isinstance(a, str) and a.strip() for a in after):
                 fs.die("step %s: \"after\" is a JSON list of step ids" % (s.get("id") or "?"))
         raw = [(str(s.get("id") or ""), ",".join(s.get("files") or []), ",".join(s.get("tests") or []),
-                [fs.one_line(a, 40) for a in s.get("after") or []]) for s in raw]
+                None if "after" not in s else [fs.one_line(a, 40) for a in s.get("after") or []]) for s in raw]
     for chunk in [c for c in (text or "").split(";") if c.strip()]:
         parts = chunk.split(":")
-        raw.append((parts[0], parts[1] if len(parts) > 1 else "", parts[2] if len(parts) > 2 else "", []))
+        raw.append((parts[0], parts[1] if len(parts) > 1 else "", parts[2] if len(parts) > 2 else "", None))
     steps = []
     for step_id, files, tests, after in raw:
         step_id = fs.one_line(step_id, 40)
@@ -275,6 +281,8 @@ def parse_steps(text, plan_file):
             fs.die("a step is id:files[:tests], with at least one file: %r" % ":".join((step_id, files, tests)))
         if step_id in [s["id"] for s in steps]:
             fs.die("step id %s appears twice" % step_id)
+        if after is None:
+            after = [steps[-1]["id"]] if chain and steps else []
         steps.append({"id": step_id, "files": fs._split_files(files), "tests": fs._split_files(tests),
                       "after": list(dict.fromkeys(after)), "status": "pending", "tree_before": None,
                       "tree_after": None})
@@ -288,16 +296,24 @@ def _overlap(a, b):
     return a == b or bool(weight and (weight.match(a, [b]) or weight.match(b, [a])))
 
 
-def order_shared_files(steps):
+def order_shared_files(steps, chained=False, graph=None):
     """Two steps that name one file or pattern — among their files or their
     tests — never run side by side: the later one is put after the earlier (R2).
+    With `chained` (a task without the batch loop) an edge the `after` lists already
+    imply through other steps (`graph`: all the task's steps) is not added or printed.
     Returns the implied edges as (later, earlier, what they share)."""
     implied = []
+    by_id = {s["id"]: s for s in graph or steps}
+
+    def waits_for(step, target, seen=()):
+        return any(d == target or (d not in seen and d in by_id and waits_for(by_id[d], target, seen + (d,)))
+                   for d in step["after"])
+
     for n, later in enumerate(steps):
         for earlier in steps[:n]:
             shared = [f for f in later["files"] + later["tests"]
                       if any(_overlap(f, g) for g in earlier["files"] + earlier["tests"])]
-            if shared and earlier["id"] not in later["after"]:
+            if shared and (earlier["id"] not in later["after"] if not chained else not waits_for(later, earlier["id"])):
                 later["after"].append(earlier["id"])
                 implied.append((later["id"], earlier["id"], ", ".join(dict.fromkeys(shared))))
     return implied
@@ -339,8 +355,8 @@ def amend_step(steps, step_id, files, tests, after, batch):
     """R11: one step not yet done gains files, tests and `after` edges; nothing is removed.
     Validates everything first, and the caller saves only when this returns.
     Returns (gained, implied): what was new on the step, and the implied edges as
-    (later, earlier, what they share) — in a batch task, for pairs that include
-    this step where both are not done, the plan order deciding the direction."""
+    (later, earlier, what they share) — for pairs that include this step where
+    both are not done, the plan order deciding the direction."""
     step = next((s for s in steps if s["id"] == step_id), None)
     if step is None:
         fs.die("no step %s (have: %s)" % (step_id, ", ".join(s["id"] for s in steps)))
@@ -359,18 +375,20 @@ def amend_step(steps, step_id, files, tests, after, batch):
         step["files"] += gained["files"]
         step["tests"] += gained["tests"]
         step["after"] += gained["after"]
-        if batch:
-            at = steps.index(step)
-            for n, other in enumerate(steps):
-                if other is not step and other.get("status") != "done":
-                    implied += order_shared_files([other, step] if n < at else [step, other])
+        at = steps.index(step)
+        for n, other in enumerate(steps):
+            if other is not step and other.get("status") != "done":
+                implied += order_shared_files([other, step] if n < at else [step, other],
+                                            not batch, steps)
     check_steps(steps, implied)
     return gained, implied
 
 
 def ready_steps(state):
     """The steps not yet done whose `after` are all done, in plan order: the next
-    wave of /rr-build-all, and the step step-done starts next."""
+    wave, and the step step-done starts next. Every task orders shared files at start and
+    at an amend; a task without the batch loop also chains a step that omits `after`
+    to the step before it, so this is a safe wave whenever it is asked."""
     steps = state.get("steps") or []
     done = {s["id"] for s in steps if s.get("status") == "done"}
     return [s for s in steps if s.get("status") != "done" and all(d in done for d in s.get("after") or [])]

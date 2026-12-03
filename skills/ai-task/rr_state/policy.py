@@ -1,9 +1,10 @@
 """policy: the weight table's reads, the modes and the budgets they set, the documents rule and the weighing, the suite facts, and the next action each state asks for.
 
-core: MODES, MODE_TIER, VERDICT_STATUS, mode_for, higher_mode, mode_setting, BATCH_DEFAULTS, BATCH_TIERS, batch_on, next_action_for, full_suite, suite_green, NEVER_DOCUMENTS, is_document, DOCUMENTS_ZEROED, weigh, review_next_action
-shell: weight_policy, batch_policy, budget, lifted_note, added_lines, rescore_weight, rescore_v7, documents_cover
+core: MODES, MODE_TIER, VERDICT_STATUS, mode_for, higher_mode, mode_setting, BATCH_DEFAULTS, BATCH_TIERS, batch_on, WORKERS_DEFAULTS, WORKERS_CHOICES, WORKERS_LEVELS, CLAUDE_AGENT_LIMIT, one_line_text, next_action_for, full_suite, suite_green, NEVER_DOCUMENTS, is_document, DOCUMENTS_ZEROED, weigh, review_next_action
+shell: weight_policy, batch_policy, read_workers, overlay_parallel, codex_threads, runtime_limit, workers_cap, budget, lifted_note, stage_picks, choices_note, added_lines, rescore_weight, rescore_v7, documents_cover
 """
 import copy
+import json
 import os
 import posixpath
 import re
@@ -112,6 +113,132 @@ def batch_on(state):
     return bool((state.get("batch") or {}).get("on"))
 
 
+# The workers' defaults and cap (PLW-R1, R10, R11). batch_policy above never reads any of this.
+WORKERS_DEFAULTS = {"version": 1, "workers": "ask", "research": "ask", "simplify": "ask", "workers_level": None}
+WORKERS_CHOICES = ("ask", "on", "off")
+WORKERS_LEVELS = {"low": 2, "medium": 4, "xhigh": 6, "max": None}      # max: the runtime's own limit
+CLAUDE_AGENT_LIMIT = 20                                                # docs/plan-mode-spike.md section 3
+
+
+def read_workers(root):
+    """(settings, warnings): .ai/policies/workers.json with every key filled in. A missing file is the
+    shipped default; unreadable JSON or a bad value falls back to the default for that key and adds a
+    warning text. A reader never crashes."""
+    out, warnings = dict(WORKERS_DEFAULTS), []
+    path = os.path.join(root, ".ai", "policies", "workers.json")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+    except FileNotFoundError:
+        return out, warnings
+    except (OSError, ValueError, RecursionError) as exc:
+        return out, ["workers.json: cannot be read (%s); the defaults apply" % one_line_text(exc)]
+    if not isinstance(data, dict):
+        return out, ["workers.json: must hold one JSON object; the defaults apply"]
+    for key in ("workers", "research", "simplify"):
+        if key in data:
+            if data[key] in WORKERS_CHOICES:
+                out[key] = data[key]
+            else:
+                warnings.append("workers.json: %s must be ask, on or off, not %r; %s applies"
+                                % (key, data[key], WORKERS_DEFAULTS[key]))
+    if data.get("workers_level") is not None:
+        if data["workers_level"] in WORKERS_LEVELS:
+            out["workers_level"] = data["workers_level"]
+        else:
+            warnings.append("workers.json: workers_level must be low, medium, xhigh, max or null, not %r; "
+                            "the plan's level applies" % (data["workers_level"],))
+    return out, warnings
+
+
+def one_line_text(value):
+    return " ".join(str(value).split())[:120]
+
+
+def overlay_parallel(root):
+    """The project overlay's own batch.parallel, or None: the shipped default 3 is not an overlay."""
+    try:
+        with open(os.path.join(root, ".ai", "policies", "weight.project.json"), encoding="utf-8") as fh:
+            value = ((json.load(fh).get("batch") or {}).get("parallel"))
+    except (OSError, ValueError, RecursionError, AttributeError):
+        return None
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 1 else None
+
+
+def codex_threads(codex_home):
+    """agents.max_concurrent_threads_per_session (legacy agents.max_threads) from <codex_home>/config.toml as
+    (n, path), or None. tomllib is 3.11+, so the one key is read line by line inside [agents]."""
+    path = os.path.join(codex_home, "config.toml")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            lines = fh.read().splitlines()
+    except (OSError, UnicodeDecodeError):
+        return None
+    section, found = "", {}
+    for line in lines:
+        line = line.split("#", 1)[0].strip()
+        head = re.match(r"^\[\s*([^\]]+?)\s*\]$", line)
+        if head:
+            section = head.group(1)
+            continue
+        pair = re.match(r"^([A-Za-z0-9_.]+)\s*=\s*(\d+)$", line)
+        if pair:
+            key = pair.group(1) if section == "" else "%s.%s" % (section, pair.group(1))
+            found[key] = int(pair.group(2))
+    for key in ("agents.max_concurrent_threads_per_session", "agents.max_threads"):
+        if found.get(key, 0) >= 1:
+            return found[key], path
+    return None
+
+
+def runtime_limit(runtime, profile, codex_home=None):
+    """(n, why) the runtime allows at once, or (None, None) when nothing says. Codex: its config.toml, else the
+    installed profile's agents value; Claude: CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS, default 20."""
+    if runtime == "codex":
+        read = codex_threads(codex_home or rr_runtime.runtime_home("codex"))
+        if read:
+            return read[0], "agents.max_concurrent_threads_per_session %d (%s)" % read
+        agents = (profile or {}).get("agents")
+        value = agents.get("max_concurrent_threads_per_session") if isinstance(agents, dict) else None
+        if isinstance(value, int) and not isinstance(value, bool) and value >= 1:
+            return value, "agents.max_concurrent_threads_per_session %d (installed profile)" % value
+        return None, None
+    raw = os.environ.get("CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS", "")
+    if raw.isdigit() and int(raw) >= 1:
+        return int(raw), "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS %s" % raw
+    return CLAUDE_AGENT_LIMIT, "Claude Code's parallel-agent limit %d" % CLAUDE_AGENT_LIMIT
+
+
+def workers_cap(root, batch=False, profile=None, runtime="claude", codex_home=None):
+    """{"n", "from", "clamped_by", "warnings"}: how many workers run at once (R10). Order: workers.json
+    workers_level -> (a batch task only) the project overlay's batch.parallel -> the installed profile's
+    workers.level -> medium. `profile` is <home>/riskrails/profile.json as the installer wrote it (the
+    riskrails tables sit at its top level); the caller passes it because profile is a higher layer. Every
+    value is clamped to the runtime's limit; `clamped_by` says why when that lowered it."""
+    settings, warnings = read_workers(root)
+    limit, limit_why = runtime_limit(runtime, profile, codex_home)
+    profile = profile if isinstance(profile, dict) else {}
+    level = (profile.get("workers") or {}).get("level") if isinstance(profile.get("workers"), dict) else None
+    plan = profile.get("plan") if isinstance(profile.get("plan"), str) else "plan"
+    parallel = overlay_parallel(root) if batch else None
+    if settings["workers_level"]:
+        n, source = WORKERS_LEVELS[settings["workers_level"]], "project:" + settings["workers_level"]
+    elif parallel:
+        n, source = parallel, "project:batch.parallel"
+    elif level == "off":
+        n, source = 1, "profile:%s→off (no workers on this plan)" % plan
+    elif level in WORKERS_LEVELS:
+        n, source = WORKERS_LEVELS[level], "profile:%s→%s" % (plan, level)
+    else:
+        n, source = WORKERS_LEVELS["medium"], "default:medium"
+    if n is None:             # max: the runtime's own limit; an unreadable Codex limit counts as the top level, 6
+        n, source = limit or WORKERS_LEVELS["xhigh"], source + "→runtime"
+    clamped = None
+    if limit is not None and n > limit:
+        n, clamped = limit, limit_why
+    return {"n": n, "from": source, "clamped_by": clamped, "warnings": warnings}
+
+
 def budget(policy, state, key):
     """(limit, the table key the refusal names) for review_rounds_max or
     max_suite_runs: the batch section's while the batch loop is on, else the
@@ -127,6 +254,31 @@ def lifted_note(state):
     """What the displays add once the human lifted the task's review limit, else ""."""
     lifted = (state.get("review") or {}).get("unlimited")
     return " · limit lifted by %s at pass %s" % (fs.one_line(lifted.get("by"), 40), lifted.get("at_pass")) if lifted else ""
+
+
+def stage_picks(entry):
+    """` spec=on plan=off`: the per-stage values of a workers or research pick."""
+    return "".join(" %s=%s" % pair for pair in sorted((entry.get("stages") or {}).items()))
+
+
+def choices_note(state):
+    """The workers, research and simplify picks of a task in one line, else "": a task with no pick shows
+    nothing (PLW-R20). The cap is the snapshot `choice ask` recorded."""
+    box = state.get("choices")
+    box = box if isinstance(box, dict) else {}
+    parts, workers, research, simplify = [], box.get("workers") or {}, box.get("research") or {}, box.get("simplify") or {}
+    if workers.get("value") or workers.get("stages"):
+        parts.append("workers %s%s" % (workers.get("value") or "-", stage_picks(workers))
+                     + (" by %s" % fs.one_line(workers.get("by"), 40) if workers.get("by") else ""))
+    if research.get("value") or research.get("stages"):
+        parts.append("research %s%s" % (research.get("value") or "-", stage_picks(research)))
+    if simplify.get("value"):
+        parts.append("simplify %s%s" % (simplify["value"], " (%d files)" % len(simplify.get("files_changed") or [])
+                                        if simplify["value"] == "done" else ""))
+    cap = box.get("cap") or {}
+    if parts and cap.get("n"):
+        parts.append("cap %s (%s)" % (cap["n"], fs.one_line(cap.get("from"), 60)))
+    return " · ".join(parts)
 
 
 def added_lines(root, base_tree, rel):

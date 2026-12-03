@@ -14,7 +14,7 @@ from test_ai_task_state import ZERO, Project  # noqa: E402  pylint: disable=wron
 
 FILES = "src/a.py,src/b.py,src/c.py,src/d.py"
 PLAN = [{"id": "s1", "files": ["src/a.py"], "tests": ["tests/test_widget.py"]},
-        {"id": "s2", "files": ["src/b.py"], "tests": []},
+        {"id": "s2", "files": ["src/b.py"], "tests": [], "after": []},
         {"id": "s3", "files": ["src/c.py"], "tests": [], "after": ["s1", "s2"]}]
 
 
@@ -106,11 +106,11 @@ class TestStepAmend(unittest.TestCase):
         self.assertIn("ordered: s3 after s1 (shares src/c.py)", done.stdout)
         self.assertEqual(self.step("s3")["after"], ["s1"])
 
-    def test_no_implied_edge_outside_batch(self):
+    def test_implied_edge_outside_batch(self):
         self.begin()
         done = self.p.ok("start", "--amend", "--step", "s2", "--files", "+src/a.py", "--why", "shares a")
-        self.assertNotIn("ordered:", done.stdout)
-        self.assertEqual(self.step("s2")["after"], [])
+        self.assertIn("ordered: s2 after s1", done.stdout)
+        self.assertEqual(self.step("s2")["after"], ["s1"])
 
     def test_implied_edges_skip_done_steps(self):
         self.begin([{"id": "s1", "files": ["src/a.py"]}, {"id": "s2", "files": ["src/b.py"]}], "--batch", "--by", "ivan")

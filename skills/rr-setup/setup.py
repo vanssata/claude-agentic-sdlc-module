@@ -17,8 +17,19 @@ and which companion plugins are on (spec R9, R28, SQ5, SQ12 variant B).
                                             after `SETUP_PICK storage=share`, round S2 (the sharing modes). One decision
                                             each, outside the four; every switch is `storage migrate --to <mode> --apply`
 
---skip KEY (memory|runtime|survey|verify, repeatable) leaves that option out of what is asked, for both outputs and
-with --all; its entry in the --json facts stays. survey, check and options --json write nothing; options --open
+  setup.py options [--root DIR] [--all] [--skip KEY]… --open --workers
+                                            round W: the workers defaults (workers, research, simplify, workers_level),
+                                            at most four decisions. A page that is not the last prints, after its
+                                            dialog, `OPTIONS_NEXT <the command for the next page>`; a plan without
+                                            workers (Codex free) prints one `OPTIONS_NOTE` line saying why
+  setup.py workers [--root DIR]             the workers defaults and where each value comes from
+  setup.py workers [--root DIR] --set KEY=VALUE [KEY=VALUE…] [--set …]
+                                            write .ai/policies/workers.json: workers|research|simplify = ask|on|off,
+                                            workers_level = low|medium|xhigh|max|null; keys not named are kept. Exit 3
+                                            TASK_IN_FLIGHT while a task runs, exit 2 on a bad key or value (nothing written)
+
+--skip KEY (memory|runtime|survey|verify|workers, repeatable) leaves that option out of what is asked, for both outputs
+and with --all; its entry in the --json facts stays. survey, check and options --json write nothing; options --open
 writes only the decisions state.py opens, none in the fallback. The toolbox is production behaviour (C1): it is
 inventoried in place, never copied or moved; what to inventory is the constants
 FOREIGN_ROOTS and OWN_* below.
@@ -26,7 +37,7 @@ The enabledPlugins line is printed, never written: .claude/settings.json is the
 human's.
 
 Exit codes: 0 done; 1 VERIFY_COMMAND_MISSING; 2 usage;
-3 refused (the line is already set); 6 state.py refused to open the dialog (its message is passed through).
+3 refused (the line is already set; TASK_IN_FLIGHT); 6 state.py refused to open the dialog (its message is passed through).
 """
 import argparse
 import hashlib
@@ -55,6 +66,9 @@ SKILLS = os.path.dirname(HERE)
 AI_TASK = os.path.join(SKILLS, "ai-task")
 STATE_PY = os.path.join(AI_TASK, "state.py")
 OPTION_KEYS = ("memory", "runtime", "survey", "verify")      # the four options, in the order they are asked
+SKIP_KEYS = OPTION_KEYS + ("workers",)                       # what --skip takes: the four, and the workers round
+WORKERS_FILE = os.path.join(".ai", "policies", "workers.json")
+WORKERS_ASKED = ("workers", "research", "simplify", "workers_level")      # the order the round W asks them
 OVERVIEW = os.path.join(".ai", "project", "overview.md")
 OVERVIEW_TEMPLATE = os.path.join(SKILLS, "ai-init", "templates", OVERVIEW)
 HISTORY_INDEX = os.path.join(SKILLS, "project-update", "history", "index.json")
@@ -761,18 +775,68 @@ def storage_option(root):
             "wal": wal_usable(root), "remote_configured": remote}
 
 
+def policy_module():
+    """rr_state.policy of this install (the workers.json reader), or ImportError: skills are installed independently."""
+    return sibling(AI_TASK, "rr_state.policy")
+
+
+def plan_workers_level():
+    """(level, plan) from this runtime's <home>/riskrails/profile.json as the installer wrote it: its `workers.level`
+    (low|medium|xhigh|max|off) and its `plan`; None for what is not there."""
+    runtime = os.environ.get("AI_RUNTIME")
+    runtime = runtime if runtime in ("claude", "codex") else ("codex" if "/.codex/" in HERE else "claude")
+    data, _why = read_json(os.path.join(codex_home() if runtime == "codex" else claude_home(), "riskrails", "profile.json"))
+    data = data if isinstance(data, dict) else {}
+    workers = data.get("workers") if isinstance(data.get("workers"), dict) else {}
+    return (workers.get("level") if isinstance(workers.get("level"), str) else None,
+            data.get("plan") if isinstance(data.get("plan"), str) else None)
+
+
+def workers_option(root):
+    """The project's workers defaults (PLW-R1, R2). `keys` holds each of workers, research, simplify and workers_level
+    as {state, current}: `set` when .ai/policies/workers.json holds a valid value for it (a null workers_level is
+    unset), `unavailable` where the plan has no workers (level `off`, Codex free): only simplify is then asked.
+    `plan_level` is the profile's level, the recommendation for workers_level while none is set."""
+    try:
+        settings, warnings = policy_module().read_workers(root)
+    except ImportError as exc:
+        return {"key": "workers", "state": "unavailable", "why": "rr_state is not installed beside state.py (%s)" % exc}
+    raw, _why = read_json(os.path.join(root, WORKERS_FILE))
+    raw = raw if isinstance(raw, dict) else {}
+    level, plan = plan_workers_level()
+    keys = {}
+    for key in WORKERS_ASKED:
+        if level == "off" and key != "simplify":
+            state = "unavailable"
+        else:
+            state = "set" if raw.get(key) is not None and raw[key] == settings[key] else "unset"
+        keys[key] = {"state": state, "current": settings[key]}
+    return {"key": "workers", "state": "unset" if any(k["state"] == "unset" for k in keys.values()) else "set",
+            "keys": keys, "plan_level": level, "plan": plan, "warnings": warnings}
+
+
+def workers_asked(option, show_all, skip):
+    """The workers keys round W asks, in order: the unset ones, or every available one with --all."""
+    if "workers" in skip or option["state"] == "unavailable":
+        return []
+    return [key for key in WORKERS_ASKED if option["keys"][key]["state"] == "unset"
+            or (show_all and option["keys"][key]["state"] == "set")]
+
+
 def option_facts(root, show_all=False, skip=()):
     """What each of the four setup options is now, read-only (spec interactive-setup-options R9, R16). `ask` lists
     the unset ones in the order memory, runtime, survey, verify; `show_all` lists every one not unavailable; `skip`
     leaves keys out of it that the caller has answered another way (/rr-setup --survey). The facts of a skipped
-    option stay as computed: they are still true, and only what is asked changes."""
+    option stay as computed: they are still true, and only what is asked changes. The storage and workers options
+    are never in `ask`: they are rounds of their own (`workers_ask` lists the keys round W asks)."""
     git = in_git_tree(root)
     options = [memory_option(root, git), runtime_option(root),
                {"key": "survey", "state": "set" if surveyed(root) else "unset"}, verify_option(root)]
     ask = [o["key"] for o in options if o["key"] not in skip
            and (o["state"] == "unset" or (show_all and o["state"] == "set"))]
+    workers = workers_option(root)
     return {"schema": 1, "root": root, "git": git, "dialog": dialog_on(root), "ask": ask,
-            "options": options + [storage_option(root)]}
+            "workers_ask": workers_asked(workers, show_all, skip), "options": options + [storage_option(root), workers]}
 
 
 # ------------------------------------------------------------ options --open
@@ -915,6 +979,50 @@ def share_decision(option, root, name):
     return {"key": "share", "header": "Share", "question": question, "options": options}
 
 
+WORKERS_NAME = {"ask": "Ask at each task", "on": "On", "off": "Off"}
+WORKERS_PLAIN = {"ask": "ask at each task", "on": "on", "off": "off"}
+WORKERS_LEVEL_LABEL = {"low": "Low — 2 at once", "medium": "Medium — 4 at once", "xhigh": "Xhigh — 6 at once",
+                       "max": "Max — the runtime's own limit"}
+
+
+def workers_level_choice(level, recommended):
+    return choice_option(WORKERS_LEVEL_LABEL[level] + (" (recommended)" if level == recommended else ""), level)
+
+
+def workers_decision(key, option, name):
+    """One decision of round W. workers: single session / workers / ask (stored off / on / ask); research and simplify:
+    ask / on / off; each with `keep` while a value is set. workers_level is exactly four options, never a keep: the
+    current value, else the plan profile's level, else medium, is the one marked recommended (D22). No option is a
+    command: the picks are applied by the skill with `setup.py workers --set` (R2, D9, D14)."""
+    item = option["keys"][key]
+    now = item["current"]
+    if key == "workers_level":
+        levels = policy_module().WORKERS_LEVELS
+        recommended = now if item["state"] == "set" else option["plan_level"] if option["plan_level"] in levels else "medium"
+        why = ("your current value" if item["state"] == "set" else "the plan's level" if recommended == option["plan_level"]
+               else "the default")
+        asked = decision(key, "How many workers may %s run at once? Low 2, medium 4, xhigh 6, max the runtime's own "
+                              "limit; the runtime's limit applies to every level. Recommended: %s (%s)."
+                         % (name, recommended, why), [workers_level_choice(level, recommended) for level in levels])
+        asked["header"] = "Level"
+        return asked
+    if key == "workers":
+        options = [choice_option("Ask at each task", "ask"), choice_option("Workers — on for every task", "workers"),
+                   choice_option("Single session — no workers", "session")]
+        now_word = {"off": "single session", "on": "workers", "ask": "ask at each task"}[now]
+        keep = "Keep — %s" % now_word
+        question = ("Parallel workers for %s: run every task in a single session, with workers, or ask at each task's "
+                    "first stage? Now: %s." % (name, now_word))
+    else:
+        options = [choice_option(WORKERS_NAME[word], word) for word in ("ask", "on", "off")]
+        keep = "Keep — %s" % WORKERS_PLAIN[now]
+        question = ("%s with workers for %s: on, off, or ask at each task? Now: %s."
+                    % (key.capitalize(), name, WORKERS_PLAIN[now]))
+    if item["state"] == "set":
+        options.append(choice_option(keep, "keep"))
+    return decision(key, question, options)
+
+
 def decision_for(option, root, name):
     if option["key"] == "memory":
         return memory_decision(option, root, name)
@@ -1054,53 +1162,131 @@ def cmd_options(root, show_all, skip):
     return 0
 
 
+def workers_note(option, skip):
+    """The one line that says why round W leaves workers, research and workers_level out: the plan has no workers."""
+    if "workers" in skip or option["state"] == "unavailable" or option["keys"]["workers"]["state"] != "unavailable":
+        return []
+    return ["OPTIONS_NOTE workers, research and workers_level are not asked: the %s plan has no workers "
+            "(profile workers.level off)" % (option["plan"] or "installed")]
+
+
 def cmd_options_open(root, show_all, skip, round_=None):
     """R10, R17: nothing to ask → OPTIONS_NONE; the dialog on → the questions opened through state.py; else the
-    questions as prose. Memory is only ever in `ask` inside a git work tree (R16). `round_` is "storage" (round S) or
-    "share" (round S2): that one decision alone, whatever `ask` holds; OPTIONS_NONE where storage is unavailable."""
+    questions as prose. Memory is only ever in `ask` inside a git work tree (R16). `round_` is "storage" (round S),
+    "share" (round S2) or "workers" (round W): that one round alone, whatever `ask` holds; OPTIONS_NONE where
+    storage is unavailable. Without a round the four options are the first page; what round W asks is the next
+    page (`OPTIONS_NEXT <command>` after the first page's lines), or the only page when the four are all answered:
+    one dialog call carries four decisions."""
     facts = option_facts(root, show_all, skip)
     name = os.path.basename(root) or root
     by_key = {o["key"]: o for o in facts["options"]}
-    if round_:
-        if by_key["storage"]["state"] == "unavailable":
-            print("OPTIONS_NONE")
-            return 0
-        decisions = [(storage_decision if round_ == "storage" else share_decision)(by_key["storage"], root, name)]
-    elif not facts["ask"]:
-        print("OPTIONS_NONE")
-        return 0
+    later = [workers_decision(key, by_key["workers"], name) for key in facts["workers_ask"]]
+    after = workers_note(by_key["workers"], skip) if round_ in (None, "workers") else []
+    if round_ in ("storage", "share"):
+        decisions = [] if by_key["storage"]["state"] == "unavailable" else \
+            [(storage_decision if round_ == "storage" else share_decision)(by_key["storage"], root, name)]
+        later = []
+    elif round_ == "workers":
+        decisions, later = later, []
     else:
         decisions = [decision_for(by_key[key], root, name) for key in facts["ask"]]
+        if not decisions:
+            decisions, later = later, []
+    if not decisions:
+        print("\n".join(["OPTIONS_NONE"] + after))
+        return 0
+    if later:
+        after.append("OPTIONS_NEXT " + shlex.join(["python3", os.path.join(HERE, "setup.py"), "options", "--open",
+                                                   "--root", root] + (["--all"] if show_all else []) + ["--workers"]))
     if facts["dialog"]:
         code, why = open_dialog(root, decisions)
         if code is not None:
+            if code == 0 and after:
+                print("\n".join(after))
             return code
     else:
         why = dialog_off_why(root)
-    print("\n".join(fallback_lines(root, why, decisions)))
+    print("\n".join(fallback_lines(root, why, decisions) + after))
+    return 0
+
+
+def workers_values(pairs):
+    """{key: value} from the KEY=VALUE words of every --set, or die (exit 2) naming the first bad one: nothing is
+    written then. A later word for the same key wins. workers_level null is JSON null."""
+    policy = policy_module()
+    allowed = {key: policy.WORKERS_CHOICES for key in ("workers", "research", "simplify")}
+    allowed["workers_level"] = tuple(policy.WORKERS_LEVELS) + ("null",)
+    values = {}
+    for pair in pairs:
+        key, equals, value = pair.partition("=")
+        if key not in allowed:
+            die("workers --set takes %s, not %r" % (", ".join(allowed), key))
+        if not equals or value not in allowed[key]:
+            die("workers --set %s=… takes %s, not %r" % (key, " | ".join(allowed[key]), value if equals else pair))
+        values[key] = None if value == "null" else value
+    return values
+
+
+def cmd_workers(root, pairs):
+    """No --set: the current values and where each comes from. --set: write them into workers.json, keeping every
+    key that is not named; TASK_IN_FLIGHT (exit 3) while a task runs here, because a running task has resolved its
+    own picks already (R21)."""
+    policy = policy_module()
+    path = os.path.join(root, WORKERS_FILE)
+    raw, why = read_json(path) if os.path.exists(path) else ({}, None)
+    if pairs:
+        values = workers_values(pairs)
+        if not isinstance(raw, dict):
+            die("%s is not a JSON object (%s): fix or remove it first" % (WORKERS_FILE, why or "found another type"))
+        running = sibling(AI_TASK, "rr_state.task").in_flight(root)
+        if running:
+            print("TASK_IN_FLIGHT: task %s is running; its workers choices are resolved — finish or abandon it, then "
+                  "run setup.py workers --set again" % running["task_id"])
+            return 3
+        data = dict(raw)
+        for key, value in dict(policy.WORKERS_DEFAULTS, **values).items():
+            if key in values or key not in data:
+                data[key] = value
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        write(path, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+        raw = data
+        print("workers.json written: %s" % WORKERS_FILE)
+    settings, warnings = policy.read_workers(root)
+    raw = raw if isinstance(raw, dict) else {}
+    level, _plan = plan_workers_level()
+    for key in WORKERS_ASKED:
+        source = WORKERS_FILE if key in raw and settings[key] == raw[key] else "default"
+        if key == "workers_level" and settings[key] is None:
+            source = "default: the plan's level applies, %s" % (level or "medium, no plan profile")
+        print("%s: %s (%s)" % (key, "null" if settings[key] is None else settings[key], source))
+    for warning in warnings:
+        print("warning: %s" % warning)
     return 0
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="setup.py", description=__doc__.split("\n\n", 1)[0])
     sub = parser.add_subparsers(dest="cmd", required=True)
-    for name in ("survey", "check", "verify", "options"):
+    for name in ("survey", "check", "verify", "options", "workers"):
         p = sub.add_parser(name)
         p.add_argument("--root", default=".")
+        if name == "workers":
+            p.add_argument("--set", dest="pairs", nargs="+", action="extend", default=[], metavar="KEY=VALUE")
         if name == "verify":
             p.add_argument("--set", dest="command", required=True)
         if name == "options":
             p.add_argument("--all", action="store_true")
-            p.add_argument("--skip", action="append", default=[], choices=OPTION_KEYS)
+            p.add_argument("--skip", action="append", default=[], choices=SKIP_KEYS)
             output = p.add_mutually_exclusive_group(required=True)
             output.add_argument("--json", action="store_true")
             output.add_argument("--open", action="store_true")
             rounds = p.add_mutually_exclusive_group()
             rounds.add_argument("--storage", action="store_true", help="with --open: round S alone")
             rounds.add_argument("--share", action="store_true", help="with --open: round S2 alone")
+            rounds.add_argument("--workers", action="store_true", help="with --open: round W alone")
     args = parser.parse_args(argv)
-    if args.cmd == "options" and (args.storage or args.share) and not args.open:
-        parser.error("--storage and --share go with --open")
+    if args.cmd == "options" and (args.storage or args.share or args.workers) and not args.open:
+        parser.error("--storage, --share and --workers go with --open")
     root = os.path.abspath(args.root)
     if not os.path.isdir(root):
         die("%s is not a directory" % root)
@@ -1111,7 +1297,10 @@ def main(argv=None):
     if args.cmd == "options":
         if args.json:
             return cmd_options(root, args.all, args.skip)
-        return cmd_options_open(root, args.all, args.skip, "storage" if args.storage else "share" if args.share else None)
+        return cmd_options_open(root, args.all, args.skip, "storage" if args.storage else "share" if args.share
+                                else "workers" if args.workers else None)
+    if args.cmd == "workers":
+        return cmd_workers(root, args.pairs)
     return cmd_verify(root, args.command)
 
 

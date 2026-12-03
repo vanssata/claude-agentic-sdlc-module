@@ -8,7 +8,7 @@ import json
 import shlex
 import sys
 
-from rr_state import dialog, fs, handoff, journal, labels, report, task
+from rr_state import dialog, fs, handoff, journal, labels, profile, report, task
 from rr_state import policy as rr_policy   # cmd_batch binds a local `policy`
 from rr_state import runtime as rr_runtime
 
@@ -76,8 +76,13 @@ def cmd_steps(args, root, rt=rr_runtime.Runtime()):
     steps = state.get("steps") or []
     ready = [s["id"] for s in task.ready_steps(state)]
     if args.json:
+        cap = rr_policy.workers_cap(root, batch=rr_policy.batch_on(state), profile=profile.read_profile(rt=rt),
+                                    runtime=rr_runtime.own_runtime(runtime=rt.name))
+        for warning in cap.pop("warnings"):
+            print(warning, file=sys.stderr)
         print(json.dumps({"task_id": state["task_id"], "batch": rr_policy.batch_on(state), "ready": ready, "steps": steps,
-                          "batch_policy": rr_policy.batch_policy(rr_policy.weight_policy(root))}, indent=2, ensure_ascii=False))
+                          "batch_policy": rr_policy.batch_policy(rr_policy.weight_policy(root)), "cap": cap},
+                         indent=2, ensure_ascii=False))
         return
     if args.ready:
         for step_id in ready:

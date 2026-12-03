@@ -99,9 +99,11 @@ Continue from the verdict §3 recorded; do not record it again. Whatever the
 verdict, each MEDIUM and LOW is one `$STATE memory risk add`
 (`.ai/project/known-risks.md` amended into the task if missing), not a fix.
 
-- **pass:** `/rr-ship`, i.e. `$STATE close` directly: the verdict is already
-  recorded. (To record and close in one call, §3's `review --verdict pass … <<'EOF' && $STATE close`;
-  `review` exits 0 for every verdict, so that chain is for `pass` only.)
+- **pass:** `/rr-ship`, starting at its §0 (Simplify: the question is asked in every
+  mode before close); the verdict is already recorded. Never `$STATE close` straight from here. Only
+  when `choice ask --kind simplify --stage close` prints `off`, or the pick is already recorded, may
+  §3's `review --verdict pass … <<'EOF' && $STATE close` record and close in one call
+  (`review` exits 0 for every verdict, so that chain is for `pass` only); otherwise it would skip the question.
 - **pass_with_findings:** fix every in-scope HIGH in one batch, then
   `$STATE verify --scope all --after-fix "H1,H2: <one line>"` and
   `$STATE review --closes "H1,H2"`. The findings close on that green run, on a

@@ -20,7 +20,15 @@ Usage:
                   [--mode M --by WHO [--why TEXT]] [--steps "id:a,b:t;..." | --plan-file F.json]
                   [--batch --by WHO | --no-batch]  the batch loop of /rr-build-all (weight.json batch.*);
                                          a plan-file step may name "after": ["s1", ...]
+                  [--plan-doc PATH|-]  copy the written plan to .ai/reports/<task-id>/plan.md, state plan_doc
+                  [--from-topic SLUG] [--choice workers=on|off|every]... [--choice research=on|off]...
+                                         the picks a topic's keyed questions recorded, and flags of your own
   state.py start  --amend --files "+c,+d" --why TEXT     widen the task in place (R25)
+  state.py choice show [--json] [--topic SLUG]           each pick with its source, and the workers cap
+  state.py choice ask --kind workers[,research]|research|simplify --stage intent|spec|plan|build|close [--topic SLUG]
+                                         CHOICE k=v source=… by=… | CHOICE_ASK Q<n> <kind> | CHOICE_UNRECORDED <kind>
+  state.py choice set <kind>=<value> [--stage S] [--topic SLUG] --by NAME --why TEXT
+                                         workers on|off|every, research on|off, simplify run|skip|done
   state.py verify --scope step|suite|e2e|all [--files a,b] [--expect fail]
                   [--e2e not-applicable WHY] [--after-fix WHAT] [--by WHO]
   state.py review --verdict pass|pass_with_findings|blockers_open --tier BALANCED|STRONG
