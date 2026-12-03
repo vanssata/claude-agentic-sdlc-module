@@ -1,7 +1,7 @@
 """labels: the consent labels a decision may offer as commands -- the one-simple-command rule, the state.py command a label runs, and the absolute command the agent and the human share.
 
 shell: validate_label, human_name, state_label
-core: BATCH_ON, DESCRIPTIONS, describe, LABEL_MAX, LABEL_FORBIDDEN, INTERPRETER_RE, PUSH_REF_RE, INTERPRETER_FLAG_RE, NPX_PACKAGE_RE, label_argv, subcommand, state_label_ok, subcommand_prefix
+core: BATCH_ON, DESCRIPTIONS, STORAGE_MODES, describe, LABEL_MAX, LABEL_FORBIDDEN, INTERPRETER_RE, PUSH_REF_RE, INTERPRETER_FLAG_RE, NPX_PACKAGE_RE, label_argv, subcommand, state_label_ok, subcommand_prefix
 """
 
 import os
@@ -26,7 +26,9 @@ DESCRIPTIONS = {   # what each offered command does, in words a person without a
     ("start",): "Start the task in the mode the command names instead of the one its weight gives.",
     ("memory", "enable"): "Turn on the project's compact record of tasks.",
     ("batch", "on"): "Turn the batch loop on for this task: more test runs and review passes before you are asked.",
+    ("storage", "migrate"): "Switch where the project's task record is kept, and what of it git sees.",
 }
+STORAGE_MODES = ("files-local", "files-shared-light", "files-shared-full", "db-local", "db-shared")   # rr_store.MODES; hooks/guard/dialog.py keeps a copy, tests/test_dialog_contract.py pins all three equal
 
 
 def label_argv(label):
@@ -56,9 +58,12 @@ def subcommand(argv):
 def state_label_ok(argv):
     """approve | reject | profile set | verify --by | review --by | start --mode … --by |
     batch on --by S [--why S] | memory enable [--author S] [--period month|quarter|year] [--index none|sqlite]: each option at most
-    once, as two words, in any order, and no other memory verb. hooks/guard/dialog.py keeps the same
+    once, as two words, in any order, and no other memory verb; storage migrate --to <MODE> --apply, exactly (a
+    dry run, --resume, --abort and `storage set` are not labels). hooks/guard/dialog.py keeps the same
     rule; tests/test_dialog_contract.py pins the two equal."""
     rest = subcommand(argv)
+    if rest[:2] == ["storage", "migrate"]:
+        return len(rest) == 5 and rest[2] == "--to" and rest[3] in STORAGE_MODES and rest[4] == "--apply"
     if rest[:2] == ["batch", "on"]:
         names, values = rest[2::2], rest[3::2]
         return (len(names) == len(values) == len(set(names)) and set(names) <= set(BATCH_ON)
@@ -106,7 +111,7 @@ def validate_label(label):
         return None
     return ("a label starts with git commit, git push <remote> <branch>, state.py approve|reject|"
             "profile set|verify --by|review --by|start --mode --by|batch on --by S [--why S]|memory enable "
-            "[--author S] [--period P] [--index none|sqlite], or npx riskrails@<v> … --yes")
+            "[--author S] [--period P] [--index none|sqlite]|storage migrate --to <mode> --apply, or npx riskrails@<v> … --yes")
 
 
 def human_name(root):

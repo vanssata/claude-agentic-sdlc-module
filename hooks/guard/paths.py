@@ -18,8 +18,8 @@ The rule groups live in the sibling modules paths_base, paths_fs, paths_shell, p
 paths_classify, paths_movers and paths_bash, imported as guard.<name>; this file binds their methods.
 """
 from guard import paths_bash, paths_classify, paths_human, paths_interp, paths_movers
-from guard.common import (Deny, chomp_all, env_b, find_ai_root, is_dir, is_file, jq_tostring,
-                          load_json_file, strip1)
+from guard.common import (Deny, b_bytes, chomp_all, env_b, find_ai_root, is_dir, is_file, jq_tostring,
+                          load_json_file, parse_stream, strip1)
 from guard.paths_base import T, WHY_WORK_CAP
 from guard.paths_fs import cd_physical, lexnorm
 
@@ -70,6 +70,15 @@ class PathGuard:                            # pylint: disable=too-many-instance-
 
     def _task_line(self):
         loaded = load_json_file(self._state_file())
+        if loaded is None and not is_file(self._state_file()):
+            # No state file: the `state` slot of the database, when there is one (R19: the file wins).
+            if not is_file(self.root + "/.ai/local/riskrails.sqlite3"):
+                return None
+            from guard import decision  # pylint: disable=import-outside-toplevel
+            row = decision.hot(b_bytes(self.root).decode("utf-8", "surrogateescape"), "state")
+            if row is None:
+                return None
+            loaded = parse_stream(row[0].decode("utf-8", "replace"))
         out = []
         if loaded is not None:
             for doc in loaded[0]:
@@ -87,8 +96,8 @@ class PathGuard:                            # pylint: disable=too-many-instance-
         answer the guard already had is used, a new one is not kept."""
         if self.task_active is None:
             active, task_id = "no", self.task_id
-            if is_file(self._state_file()):
-                line = self._task_line()
+            line = self._task_line()
+            if line is not None:
                 if line.split("\t", 1)[0] != "done":
                     active = "yes"
                 if line:

@@ -52,7 +52,7 @@ CREATE_ONLY_DIRS = (".ai/project/",)
 NOT_COPIED = (VERSION_FILE, WEIGHT_JSON, WEIGHT_MD, ".ai/policies/dialog.json")
 KEPT = (".ai/project/", ".ai/reports/", ".ai/memory/", ".ai/state/", "docs/sdlc/", ".ai/local/memory/",
         WEIGHT_PROJECT, VERIFICATION_MD, ".ai/policies/dialog.json", ".ai/policies/memory.json",
-        ".claude/settings.json", ".codex/config.toml", ".gitignore")
+        ".ai/policies/storage.json", ".claude/settings.json", ".codex/config.toml", ".gitignore")
 
 
 def is_kept(path):

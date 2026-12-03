@@ -82,8 +82,7 @@ def open_approval_id(root, rt=rr_runtime.Runtime()):
     if not dialog_on(root, runtime=rt.name):
         return None
     try:
-        with open(fs.decision_path(root), encoding="utf-8") as fh:
-            return next((d["id"] for d in json.load(fh)["open"] if d.get("kind") == "approval"), None)
+        return next((d["id"] for d in rr_ledger.load_decision_doc(root)["open"] if d.get("kind") == "approval"), None)
     except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
         return None                       # an unreadable decision.json names no decision: the refusal stays today's
 
@@ -371,8 +370,7 @@ def prune_decisions(root):
     command picks are all used, leaves decision.json (R36.14); with the
     project's dialog switch off, every open one falls back (R36.15)."""
     try:
-        with open(fs.decision_path(root), encoding="utf-8") as fh:
-            data = json.load(fh)
+        data = rr_ledger.load_decision_doc(root)
         keep = list(data["open"])
     except (OSError, ValueError, KeyError, TypeError, RecursionError):
         return                            # loud in the decision commands, not in every command
@@ -409,15 +407,12 @@ def mirror_ledger(root, rt=rr_runtime.Runtime()):
     """New ledger lines into the journal of the task in flight (R36.24); the
     byte cursor is the state's, so each line is mirrored once."""
     state = task.load(root, required=False, claim=False, rt=rt)
-    path = fs.ledger_path(root)
-    if state is None or not task.is_v7(state) or not os.path.exists(path):
+    if state is None or not task.is_v7(state) or not rr_ledger.ledger_exists(root):
         return
     dialog = state.setdefault("dialog", {})
     position = dialog.get("ledger_pos", 0)
     try:
-        with open(path, "rb") as fh:
-            fh.seek(position)
-            chunk = fh.read()
+        chunk = rr_ledger.read_ledger_from(root, position)
     except OSError:
         return
     end = chunk.rfind(b"\n") + 1
@@ -443,9 +438,9 @@ def mirror_ledger(root, rt=rr_runtime.Runtime()):
 
 def sync_dialog(root, rt=rr_runtime.Runtime()):
     """Prune, then mirror: what every state-changing run does first."""
-    if os.path.exists(fs.decision_path(root)):
+    if rr_ledger.decisions_exist(root):
         prune_decisions(root)
-    if os.path.exists(fs.ledger_path(root)):
+    if rr_ledger.ledger_exists(root):
         mirror_ledger(root, rt=rt)
 
 
@@ -485,8 +480,7 @@ def valid_decisions(root, rt=rr_runtime.Runtime()):
     """The ids of the open decisions a pick may still count for: every open
     one, except an approval whose gate or tree is no longer the one in force."""
     try:
-        with open(fs.decision_path(root), encoding="utf-8") as fh:
-            decisions = [d for d in json.load(fh)["open"] if isinstance(d, dict)]
+        decisions = [d for d in rr_ledger.load_decision_doc(root)["open"] if isinstance(d, dict)]
     except (OSError, ValueError, KeyError, TypeError, RecursionError):
         return set()
     state = task.load(root, required=False, claim=False, rt=rt) if any(d.get("kind") == "approval" for d in decisions) else None
@@ -500,7 +494,7 @@ def valid_decisions(root, rt=rr_runtime.Runtime()):
 def retire_approvals(root, task_id, effect):
     """Settle the task's open approval decisions: the gate they were offered for
     was granted, rejected or asked again (H1)."""
-    if not os.path.exists(fs.decision_path(root)):
+    if not rr_ledger.decisions_exist(root):
         return
     for decision in rr_ledger.read_decisions(root)["open"]:
         if decision.get("kind") == "approval" and decision.get("task") == task_id:

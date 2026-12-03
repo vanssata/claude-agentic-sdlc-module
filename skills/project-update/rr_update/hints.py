@@ -1,6 +1,6 @@
 """The hints of a run: budget offenders and hints, the .gitignore rows, the constitution and verification hints.
 
-shell: budget_offenders, gitignore_update, budget_hints, constitution_hint, verification_hints
+shell: budget_offenders, gitignore_update, storage_block, budget_hints, constitution_hint, verification_hints
 """
 
 import contextlib
@@ -12,6 +12,7 @@ import render_instructions  # next to the entry, whose directory the entry puts 
 
 from rr_update import files as files_mod
 from rr_update import paths
+from rr_update import siblings
 
 
 def budget_offenders(root, files, caps, block_of):
@@ -41,6 +42,8 @@ RECORD_HINT = (".ai/memory/ and .ai/reports/ are local now. Files git already tr
 
 
 GITIGNORE_NOTE = "entries appended: "
+STORAGE_FILE = ".ai/policies/storage.json"
+BLOCK_HEAD = "# riskrails storage "
 
 
 def gitignore_update(plan, snippet_path):
@@ -50,6 +53,7 @@ def gitignore_update(plan, snippet_path):
     missing = [l for l in snippet if l.strip() and not l.startswith("#") and l not in have
                and "!" + l not in have]
     if not missing:
+        storage_block(plan, False)
         return
     header = [l for l in snippet if l.startswith("#") and l not in have]
     add = "\n".join(header + missing) + "\n"
@@ -62,6 +66,61 @@ def gitignore_update(plan, snippet_path):
     plan.add("regenerate", ".gitignore", GITIGNORE_NOTE + ", ".join(earlier + missing), content=new)
     if {".ai/memory/", ".ai/reports/"} & set(missing) and RECORD_HINT not in plan.hints:
         plan.hints.append(RECORD_HINT)
+    storage_block(plan, True)
+
+
+def storage_block(plan, appended):
+    """Storage modes R2/R15: a project with .ai/policies/storage.json gets the managed storage block of its
+    mode in .gitignore, after every riskrails line; one without it is left as it is. The mode file is never
+    written. The block is read and written as plan.read/plan.add see it, so it follows the snippet lines of
+    this run. `appended` is True when this run just added lines at the end: a block above them moves below.
+    A hand-edited block or a symlinked .gitignore is refused with a hint that names the expected block."""
+    if not os.path.isfile(os.path.join(plan.root, STORAGE_FILE)):
+        return
+    store = siblings.sibling("rr_store", "ai-task", "rr_store.py")
+    info = store.mode(plan.root)
+    if info["problem"]:
+        plan.hints.append("%s: %s — the .gitignore storage block was not touched" % (STORAGE_FILE, info["problem"]))
+        return
+    expected = store.gitignore_block(info["mode"])
+    if not expected:
+        return
+    if os.path.islink(os.path.join(plan.root, ".gitignore")):
+        plan.hints.append(".gitignore is a symlink: the storage block for %s was not written; replace it with a "
+                          "regular file. The block is:\n%s" % (info["mode"], "\n".join(expected)))
+        return
+    current = plan.read(".gitignore") or b""
+    eol = "\r\n" if b"\r\n" in current else "\n"
+    lines = current.decode("utf-8", "surrogateescape").split("\n")
+    if lines[-1] == "":
+        lines.pop()
+    lines = [line[:-1] if line.endswith("\r") else line for line in lines]
+    starts = [i for i, line in enumerate(lines) if line.startswith(BLOCK_HEAD)]
+    ends = [i for i, line in enumerate(lines) if line == store.BLOCK_END]
+    moved = False
+    if starts or ends:
+        head = lines[starts[0]][len(BLOCK_HEAD):].split(" ", 1)[0] if starts else None
+        if (len(starts) != 1 or len(ends) != 1 or ends[0] < starts[0] or head not in store.MODES
+                or lines[starts[0]:ends[0] + 1] != store.gitignore_block(head)):
+            plan.hints.append(".gitignore: the storage block was edited by hand, so it was not rewritten. The "
+                              "block for %s is:\n%s\nRestore it, or remove it and run again" % (info["mode"], "\n".join(expected)))
+            return
+        moved = appended and ends[0] != len(lines) - 1
+        if lines[starts[0]:ends[0] + 1] == expected and not moved:
+            return
+        if not moved:
+            lines[starts[0]:ends[0] + 1] = expected
+        else:
+            del lines[starts[0]:ends[0] + 1]
+    if not starts or moved:
+        lines += ([""] if lines and lines[-1] != "" else []) + expected
+    new = (eol.join(lines) + eol).encode("utf-8", "surrogateescape")
+    if new == current:
+        return
+    earlier = [i["note"] for i in plan.items if i["target"] == ".gitignore" and i["note"]]
+    plan.items = [i for i in plan.items if i["target"] != ".gitignore"]
+    plan.add("regenerate" if plan.exists(".gitignore") else "create", ".gitignore",
+             "; ".join(earlier + ["storage block %s" % info["mode"]]), content=new)
 
 
 def budget_hints(plan, runtimes):

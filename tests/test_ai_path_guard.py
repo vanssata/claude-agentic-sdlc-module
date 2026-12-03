@@ -1306,6 +1306,119 @@ class TestAiPathGuard(HookAsserts, unittest.TestCase):  # pylint: disable=too-ma
         self.timed("4 KB of wrapper words and a perl -i after them is denied", "deny",
                    self.b("env " + "a " * 1500 + "perl -pi -e x" + notes), 500)
 
+    def test_22_the_dsn_file_is_a_secret(self):
+        """R11: .ai/local/storage.json holds the DSN; no tool, shell reader or interpreter reads it."""
+        path = self.root + "/.ai/local/storage.json"
+        self.decide("Read of storage.json is denied", "deny", tool(self.root, "Read", path))
+        self.says("and says it is sensitive", "sensitive", tool(self.root, "Read", path))
+        self.decide("Write of storage.json is denied", "deny", tool(self.root, "Write", path))
+        self.decide("Edit of a sibling under .ai/local that is no secret is allowed", "allow",
+                    tool(self.root, "Edit", self.root + "/.ai/local/notes.txt"))
+        for label, command in (
+                ("cat", "cat .ai/local/storage.json"),
+                ("head -c", "head -c200 .ai/local/storage.json"),
+                ("input redirect", "wc -c < .ai/local/storage.json"),
+                ("cp out of it", "cp .ai/local/storage.json /tmp/x"),
+                ("an absolute path", "cat %s/.ai/local/storage.json" % self.root),
+                ("a relative path from a subdirectory", "cd src && cat ../.ai/local/storage.json")):
+            self.decide("shell: " + label + " is denied", "deny", self.b(command))
+        for label, command in (
+                ("python -c", "python3 -c \"print(open('.ai/local/storage.json').read())\""),
+                ("perl -e", "perl -e 'open F, \".ai/local/storage.json\"; print <F>'"),
+                ("eval", "eval 'cat .ai/local/storage.json'")):
+            self.decide("interpreter: " + label + " is denied", "deny", self.b(command))
+        self.decide("naming it in a grep pattern for the DSN's word is allowed", "allow", self.b("grep -rn dsn src"))
+        self.decide("state.py storage show does not name the file", "allow",
+                    self.b("python3 skills/ai-task/state.py storage show"))
+
+    def test_22b_the_store_is_written_by_state_py_only(self):
+        """The database is a control file: no tool, redirect, remover or sqlite3 writes it; sqlite3 -readonly reads."""
+        db = ".ai/local/riskrails.sqlite3"
+        for name in (db, db + "-wal", db + "-shm", db + "-journal"):
+            self.decide("Write %s is denied" % name, "deny", tool(self.root, "Write", self.root + "/" + name))
+        self.says("and says it is a control file", "RiskRails control file",
+                  tool(self.root, "Edit", self.root + "/" + db))
+        self.decide("Read of the database is allowed (a control file is read freely)", "allow",
+                    tool(self.root, "Read", self.root + "/" + db))
+        for label, command in (
+                ("sqlite3 with an UPDATE", "sqlite3 %s \"UPDATE hot SET body=''\"" % db),
+                ("sqlite3 with .dump, no -readonly", "sqlite3 %s .dump" % db),
+                ("sqlite3 -batch is not read-only", "sqlite3 -batch %s 'DELETE FROM hot'" % db),
+                ("sqlite3 -cmd with options before the file", "sqlite3 -cmd '.timeout 5' -batch %s .tables" % db),
+                ("an absolute sqlite3", "/usr/bin/sqlite3 %s 'DROP TABLE hot'" % db),
+                ("an absolute path to the file", "sqlite3 %s/%s 'DELETE FROM hot'" % (self.root, db)),
+                ("after a pipe", "echo x | sqlite3 %s" % db),
+                ("redirect into it", "echo x > %s" % db),
+                ("redirect into the wal", "echo x >> %s-wal" % db),
+                ("rm", "rm -f %s" % db),
+                ("mv over it", "mv /tmp/x %s" % db),
+                ("cp over it", "cp /tmp/x %s" % db),
+                ("truncate", "truncate %s" % db),
+                ("dd of=", "dd if=/dev/zero of=%s" % db)):
+            self.decide("shell: " + label + " is denied", "deny", self.b(command))
+        self.says("sqlite3 says to pass -readonly", "-readonly", self.b("sqlite3 %s .dump" % db))
+        for label, command in (
+                ("sqlite3 -readonly .dump", "sqlite3 -readonly %s .dump" % db),
+                ("sqlite3 -readonly with a query", "sqlite3 -readonly %s 'SELECT slot FROM hot'" % db),
+                ("options around -readonly", "sqlite3 -batch -readonly -json %s 'SELECT 1'" % db),
+                ("an absolute sqlite3 -readonly", "/usr/bin/sqlite3 -readonly %s .tables" % db),
+                ("sqlite3 on a file that is no guarded path", "sqlite3 /tmp/other.db 'DELETE FROM t'"),
+                ("sqlite3 -readonly after a cd", "cd src && sqlite3 -readonly ../%s .dump" % db),
+                ("cat of the database", "cat %s" % db)):
+            self.decide("shell: " + label + " is allowed", "allow", self.b(command))
+        for label, command in (
+                ("python -c with an UPDATE", "python3 -c \"import sqlite3;"
+                                              "sqlite3.connect('%s').execute('UPDATE hot SET rev=0')\"" % db),
+                ("python -c with a lower-case delete", "python3 -c \"import sqlite3;"
+                                                       "sqlite3.connect('%s').execute('delete from hot')\"" % db),
+                ("python -c removing it", "python3 -c \"import os; os.remove('%s')\"" % db),
+                ("python -c opening it for writing", "python3 -c \"open('%s','wb').write(b'')\"" % db),
+                ("perl -e unlink", "perl -e 'unlink \"%s\"'" % db),
+                ("node -e writeFileSync", "node -e \"require('fs').writeFileSync('%s','')\"" % db),
+                ("eval of a sqlite3 command", "eval \"sqlite3 %s 'DELETE FROM hot'\"" % db),
+                ("perl -i over it", "perl -pi -e 's/a/b/' %s" % db)):
+            self.decide("interpreter: " + label + " is denied", "deny", self.b(command))
+        self.says("the one-liner says what is refused", "RiskRails store",
+                  self.b("python3 -c \"import sqlite3;sqlite3.connect('%s').execute('DELETE FROM hot')\"" % db))
+        self.decide("interpreter: a read-only SELECT through a mode=ro URI is allowed", "allow",
+                    self.b("python3 -c \"import sqlite3;print(sqlite3.connect('file:%s?mode=ro',uri=True)"
+                           ".execute('select slot from hot').fetchall())\"" % db))
+        self.decide("interpreter: a one-liner that does not name the store is as before", "allow",
+                    self.b("python3 -c \"import sqlite3;sqlite3.connect(':memory:').execute('DELETE FROM t')\""))
+
+    def test_22c_the_store_patterns_are_timed(self):
+        """Every pattern of the store rules on a padded line, one second: a new pattern over command text
+        gets its own timed case (CLAUDE.md, the blockers of T-2026-10-20-003)."""
+        db = ".ai/local/riskrails.sqlite3"
+        opts = " -a" * 1200                                   # under LONG_CMD: the patterns run
+        self.timed("sqlite3 behind 1200 options and no -readonly is denied", "deny",
+                   self.b("sqlite3%s %s 'x'" % (opts, db)), 1000)
+        self.timed("sqlite3 with -readonly after 1200 options is allowed", "allow",
+                   self.b("sqlite3%s -readonly %s 'x'" % (opts, db)), 1000)
+        self.timed("sqlite3 with -readonly after 1200 options and a path that is no store is allowed", "allow",
+                   self.b("sqlite3%s -readonly /tmp/x 'x'" % opts), 1000)
+        self.timed("sqlite3 behind 400 -readonly and no file at all is allowed", "allow",
+                   self.b("sqlite3" + " -readonly" * 400 + " ;"), 1000)
+        self.timed("60 segments of sqlite3 -readonly db are allowed", "allow",
+                   self.b("; ".join(["sqlite3 -readonly %s .tables" % db] * 60)), 1000)
+        self.timed("a one-liner of 3000 padding characters naming the store and a DELETE is denied", "deny",
+                   self.b("python3 -c \"x='%s'; import sqlite3; sqlite3.connect('%s').execute('DELETE FROM hot')\""
+                          % (pad_a(3000), db)), 1000)
+        self.timed("a one-liner of 3000 padding characters naming the store and a SELECT is allowed", "allow",
+                   self.b("python3 -c \"x='%s'; sqlite3.connect('file:%s?mode=ro',uri=True).execute('select 1')\""
+                          % (pad_a(3000), db)), 1000)
+        self.timed("a one-liner full of words that nearly are SQL verbs and names the store is allowed", "allow",
+                   self.b("python3 -c \"print('%s'); print('file:%s?mode=ro')\"" % ("updated deleted " * 150, db)), 1000)
+        self.timed("a one-liner naming storage.json after 3000 padding characters is denied", "deny",
+                   self.b("python3 -c \"x='%s'; open('.ai/local/storage.json')\"" % pad_a(3000)), 1000)
+        # R22: past 4096 characters the guard refuses a command naming a guarded path unread, fast.
+        self.timed("a 20 KB sh -c string naming the store is denied by the 4 KB rule", "deny",
+                   self.b("sh -c '%s; sqlite3 %s'" % (pad_a(20000), db)), 100)
+        self.timed("a 200 KB echo naming storage.json is denied by the 4 KB rule", "deny",
+                   self.b("echo %s; cat .ai/local/storage.json" % pad_a(200000)), 1000)
+        self.timed("500 words and sqlite3 on the store without -readonly is denied", "deny",
+                   self.b("echo%s; sqlite3 %s .dump" % (words(500), db)), 1000)
+
     def test_19_project_without_ai_every_guard_is_inert(self):
         bare = self.tmp + "/bare"
         os.makedirs(bare)

@@ -18,6 +18,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FIXTURES = os.path.join(ROOT, "tests", "fixtures", "dialog", "ledger")
 sys.path.insert(0, os.path.join(ROOT, "skills", "ai-task"))
 sys.path.insert(0, os.path.join(ROOT, "hooks"))
+import rr_store  # noqa: E402  pylint: disable=wrong-import-position
 import state as state_mod  # noqa: E402  pylint: disable=wrong-import-position
 from guard import dialog  # noqa: E402  pylint: disable=wrong-import-position
 from rr_state import dialog as rr_dialog, labels as rr_labels, ledger as rr_ledger, locks as rr_locks, profile as rr_profile  # noqa: E402  pylint: disable=wrong-import-position
@@ -219,12 +220,50 @@ class TestLedgerContract(unittest.TestCase):
         for message in (dialog.validate_label("git status"), rr_labels.validate_label("git status")):
             self.assertIn("batch on", message)
 
+    def test_storage_migrate_rule_is_exactly_one_command_in_both_twins(self):
+        """WP8 (docs/sdlc/specs/storage-modes.md, Setup option): `storage migrate --to <MODE> --apply` is a label, and
+        no other storage argv is; the mode list is rr_store's in both twins; every argv over the rule's words is taken
+        or refused alike by the two twins."""
+        self.assertEqual(dialog.STORAGE_MODES, rr_labels.STORAGE_MODES)
+        self.assertEqual(rr_labels.STORAGE_MODES, rr_store.MODES)
+
+        def reference(rest):
+            return len(rest) == 5 and rest[:3] == ["storage", "migrate", "--to"] and rest[3] in rr_store.MODES \
+                and rest[4] == "--apply"
+
+        words = ["storage", "migrate", "--to", "--apply", "--resume", "--abort", "set", "show", "db-local", "db-shared",
+                 "files-shared-full", "nowhere", "--to=db-local", "--force"]
+        argvs = [list(t) for n in range(6) for t in itertools.product(words, repeat=n)]
+        wrong = []
+        for rest in argvs:
+            want = reference(rest)
+            got = (rr_labels.state_label_ok(["--root", "/p", "--runtime", "claude"] + rest),
+                   dialog.state_label_ok(["python3", "-I", "/h/state.py", "--root", "/p"] + rest))
+            if got != (want, want):
+                wrong.append((rest, want, got))
+        self.assertEqual(wrong[:5], [])
+        for mode in rr_store.MODES:    # not vacuous: every mode is taken
+            self.assertTrue(rr_labels.state_label_ok(["storage", "migrate", "--to", mode, "--apply"]), mode)
+            self.assertTrue(dialog.state_label_ok(["python3", "/h/state.py", "storage", "migrate", "--to", mode, "--apply"]), mode)
+        here = os.path.abspath(state_mod.__file__)
+        for tail, ok in (("--to db-local --apply", True), ("--to db-local", False), ("--apply", False), ("--resume", False),
+                         ("--abort", False), ("--to db-local --apply --force", False), ("--to nowhere --apply", False),
+                         ("--to db-local --apply; ls", False)):
+            label = "python3 %s --root /p storage migrate %s" % (here, tail)
+            with self.subTest(label=label):
+                self.assertEqual((dialog.validate_label(label) is None, rr_labels.validate_label(label) is None), (ok, ok))
+        self.assertEqual(rr_labels.describe(shlex.split("python3 %s --root /p storage migrate --to db-local --apply" % here)),
+                         "Switch where the project's task record is kept, and what of it git sees.")
+        for message in (dialog.validate_label("git status"), rr_labels.validate_label("git status")):
+            self.assertIn("storage migrate", message)
+
     def test_describe_is_plain_words_for_every_offered_command(self):
         here = os.path.abspath(state_mod.__file__)
         labels = ["python3 %s --root /p approve --by me" % here, "python3 %s reject --by me" % here,
                   "python3 %s profile set max20" % here, "python3 %s verify --scope all --by me" % here,
                   "python3 %s review --verdict pass --by me" % here, "python3 %s start --mode full --by me" % here,
                   "python3 %s memory enable" % here, "python3 %s --root /p batch on --by me" % here,
+                  "python3 %s --root /p storage migrate --to db-local --apply" % here,
                   "git commit -m x -- a.py", "git push origin main", "npx riskrails@3.1.0 --yes"]
         lines = [rr_labels.describe(shlex.split(label)) for label in labels]
         self.assertEqual(len(set(lines)), len(labels))

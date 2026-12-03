@@ -54,6 +54,13 @@ def risk_data(title, where, label, what, likely, fix, status, why=None, supersed
 
 def standalone_risk(root, cfg, data, runtime="unknown", by=None):
     """A risk with no task in flight: one entry, straight into the open batch."""
+    entry = risk_entry(data, runtime, by)
+    append_entries(root, cfg, [entry])
+    return entry
+
+
+def risk_entry(data, runtime="unknown", by=None):
+    """The entry of a risk with no task, rid included."""
     entry = {"v": mf.FORMAT, "task": None, "inst": 1, "seq": 0, "kind": "risk", "ts": mio.now(), "actor": "agent",
              "by": by, "runtime": runtime if runtime in mf.RUNTIMES else "unknown", "src": ["state.py memory risk"]}
     entry.update({k: data.get(k) for k in ("rkey", "title", "where", "label", "what", "likelihood", "fix",
@@ -61,8 +68,13 @@ def standalone_risk(root, cfg, data, runtime="unknown", by=None):
     entry.update(found_by=None, text=None)
     if data.get("supersedes"):
         entry["supersedes"] = data["supersedes"]
-    entry = mf.with_rid(entry)
-    append_entries(root, cfg, [entry])
+    return mf.with_rid(entry)
+
+
+def standalone_risk_db(history, data, runtime="unknown", by=None):
+    """db modes: a risk with no task in flight, one entry in the entries table (rids make a repeat one row)."""
+    entry = risk_entry(data, runtime, by)
+    history.append([entry])
     return entry
 
 

@@ -132,7 +132,7 @@ $STATE verify --scope all
 $STATE verify --scope all --e2e not-applicable "<why the change reaches no e2e flow>"
 ```
 
-Green: §5. **Red:** a FAST `log-reader` reads the log by path and returns every failure
+Green: §5. **Red:** a FAST `log-reader` reads the log by path (in a database storage mode, with `storage export --task <task> --log <name>`) and returns every failure
 classified — new regression, existing failure, environment, unknown (`testing.md`, "Reading a
 failure") — each with `file:line`. Then:
 

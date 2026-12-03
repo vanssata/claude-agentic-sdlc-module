@@ -4,7 +4,8 @@ MultiEdit, NotebookEdit and Codex's apply_patch.
 During the implementation stage the approved plan names the files a step may
 touch; an edit outside them is refused with SCOPE_CHANGE_REQUIRED. Inert unless
 .ai/state/state.json exists and
-its stage is "implementation".
+its stage is "implementation"; with no such file, the same bytes in the `state` slot
+of .ai/local/riskrails.sqlite3 (guard/decision.py `hot`: the files win, R19).
 
 Bash semantics kept: a plan glob is matched as `[[ $rel == $pattern ]]` — "*"
 crosses "/", extglob is on inside [[ ]] — and the deny lists the allowed globs
@@ -16,7 +17,7 @@ import os
 
 from guard.common import (Deny, JqError, abs_path, b_bytes, bytes_b, chomp_all, find_ai_root,
                           herestring_lines, is_file, is_jq_string, jq_iter, jq_raw, jq_tostring,
-                          load_json_file, read_lines, text_to_b)
+                          load_json_file, parse_stream, read_lines, text_to_b)
 
 _SPACES = set(" \t\n\x0b\x0c\r        "
               "      　")
@@ -296,9 +297,10 @@ def jq_index_safe(value, key):
     raise JqError(key)
 
 
-def read_state(path):
-    """(step id, task id, allowed, forbidden, reason) as the guard read them."""
-    loaded = load_json_file(path)
+def read_state(path, body=None):
+    """(step id, task id, allowed, forbidden, reason) as the guard read them: from the file at `path`, or
+    from `body`, the bytes of the database's `state` slot."""
+    loaded = load_json_file(path) if body is None else parse_stream(body.decode("utf-8", "replace"))
     text = []
     if loaded is not None:
         for doc in loaded[0]:
@@ -334,9 +336,17 @@ def check(ctx):
     if root is None:
         return
     state = root + "/.ai/state/state.json"
+    body = None
     if not is_file(state):
-        return
-    step_id, task_id, allowed, forbidden, reason = read_state(state)
+        # The file first (R19). Without it, a database holds the task, or nothing does.
+        if not is_file(root + "/.ai/local/riskrails.sqlite3"):
+            return
+        from guard import decision      # pylint: disable=import-outside-toplevel
+        row = decision.hot(os.fsdecode(b_bytes(root)), "state")
+        if row is None:
+            return
+        body = row[0]
+    step_id, task_id, allowed, forbidden, reason = read_state(state, body)
     if not step_id:
         return
     glob = Glob(ctx.loc)

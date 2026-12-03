@@ -14,6 +14,11 @@ import re
 import memory_compact as mc
 import memory_format as mf
 
+try:
+    import rr_store                       # beside this file; the entry puts skills/ai-task on sys.path
+except ImportError:                       # an install without the database store: files modes only
+    rr_store = None
+
 STATE_FILE = "state.json"
 
 
@@ -135,8 +140,16 @@ class History:
     def index_name(self):
         return "none"
 
+    def in_flight(self):
+        """The task in flight, or None."""
+        return current_task(self.root)
+
+    def reader(self):
+        """Where a task's raw sources are read from."""
+        return mc.FsReader(self.root)
+
     def recall(self, files, budget=1500, max_items=40, kinds=None, all_risks=False, offset=0, exclude=None):
-        exclude = exclude if exclude is not None else current_task(self.root)
+        exclude = exclude if exclude is not None else self.in_flight()
         entries = [e for e in self.all_entries() if not (exclude and e.get("task") == exclude)]
         items, _ = mf.candidate_items(entries, self.seals(), self.superseded(), all_risks)
         if kinds:
@@ -262,9 +275,12 @@ def live_risks(root):
     """risk_recorded lines of the task in flight: `memory risks` shows them
     before close compacts them (§D9)."""
     task = current_task(root)
-    if not task:
-        return []
-    data = mc.FsReader(root).read(".ai/reports/%s/events.jsonl" % task)
+    return live_risks_of(mc.FsReader(root), task) if task else []
+
+
+def live_risks_of(reader, task):
+    """The risk_recorded lines of one task's journal, read through `reader`."""
+    data = reader.read(".ai/reports/%s/events.jsonl" % task)
     out = []
     for number, event in mc.parse_journal(data):
         if not event or event.get("event") != "risk_recorded":
@@ -282,8 +298,11 @@ def live_risks(root):
     return out
 
 
-def open_history(root, cfg=None):
-    """The index when the developer chose it and it answers; FileHistory otherwise."""
+def open_history(root, cfg=None, read=False):
+    """DbHistory in a db mode; else the index when the developer chose it and it answers; FileHistory otherwise.
+    A `read` never creates the database: a db mode with no file yet reads the files sources."""
+    if db_store(root, read=read):
+        return DbHistory(root, cfg)
     if cfg is not None and getattr(cfg, "index", "none") == "sqlite":
         try:
             history = SqliteHistory(root, cfg)
@@ -524,4 +543,224 @@ class SqliteHistory(History):
         finally:
             con.close()
         live = {e["rid"] for e in live_risks(self.root)}
+        return [e for e in self.all_entries() if e["rid"] in rids or e["rid"] in live]
+
+
+# ------------------------------------------------------------------ the record in the database (db modes)
+PACKAGE_META = "memory.pkg:"
+ENTRY_COLUMNS = ("rid, key, seq, kind, ts, actor, by, runtime, status, superseded, text, json, author, period, "
+                 "origin")
+
+
+def db_store(root, read=False):
+    """True when memory answers from the database: the same rule as state.py (rr_store.task_db, R19). A
+    task in flight finishes in the store it began in (the state file means files; a hot `state` row means
+    the database, whatever storage.json says now); with none in flight storage.json decides. A READ
+    (`read=True`) never creates the database: with no file there it answers from the files sources."""
+    if rr_store is None:
+        return False
+    if os.path.exists(os.path.join(root, rr_store.STATE_REL)):
+        return False
+    if rr_store.mode(root)["store"] != "db" and not rr_store.has_hot_state(root):
+        return False
+    return rr_store.has_db(root) if read else True
+
+
+def fts_table(con):
+    return bool(con.execute("SELECT 1 FROM sqlite_master WHERE name='entries_fts'").fetchone())
+
+
+def ensure_fts(con):
+    """True when entries_fts exists (made now when FTS5 is there and the table is not); call inside a write."""
+    if fts_table(con):
+        return True
+    if not fts5_available():
+        return False
+    con.execute(FTS_DDL)
+    con.execute("INSERT INTO entries_fts(entries_fts) VALUES('rebuild')")
+    return True
+
+
+def db_append(con, entries, origin="local", author=None, period=None):
+    """The entries into the database, in the caller's write transaction or one of its own. A rid already
+    there is skipped (rids are content hashes: the same entry twice is one row); returns how many were new."""
+    added = 0
+    with rr_store.write_txn(con):
+        fts = ensure_fts(con)
+        for e in entries:
+            e = mf.strip_private(e)
+            cur = con.execute(
+                "INSERT OR IGNORE INTO entries(%s) VALUES(?,?,?,?,?,?,?,?,?,0,?,?,?,?,?)" % ENTRY_COLUMNS,
+                (e["rid"], mf.key_of(e), e.get("seq"), e.get("kind"), e.get("ts") or "", e.get("actor"), e.get("by"),
+                 e.get("runtime"), e.get("status") or e.get("decision") or e.get("result"), mf.search_text(e),
+                 mf.canonical(e).decode("utf-8"), author, period, origin))
+            if not cur.rowcount:
+                continue
+            added += 1
+            if fts:
+                con.execute("INSERT INTO entries_fts(rowid, text) SELECT rowid, text FROM entries WHERE rid=?",
+                            (e["rid"],))
+            for path in mf.own_paths(e):
+                con.execute("INSERT OR IGNORE INTO entry_files(rid, path, own) VALUES(?,?,1)", (e["rid"], path))
+            if e.get("supersedes"):
+                con.execute("UPDATE entries SET superseded=1 WHERE rid=?", (e["supersedes"],))
+            if e.get("kind") == "task":
+                db_seal(con, e)
+    return added
+
+
+def db_seal(con, seal):
+    """The seals row of a key. A second, different seal for it (not a successor of the first) is a conflicts
+    row, recorded side by side and never merged (R9)."""
+    key = mf.key_of(seal)
+    have = con.execute("SELECT seal_rid FROM seals WHERE key=?", (key,)).fetchone()
+    if have and have[0] == seal["rid"]:
+        return
+    if have and seal.get("supersedes") != have[0]:
+        a, b = sorted((have[0], seal["rid"]))
+        con.execute("INSERT OR IGNORE INTO conflicts(key, rid_a, rid_b, reason) VALUES(?,?,?,?)",
+                    (key, a, b, "two different seals for one key — kept side by side, never merged"))
+        return
+    con.execute("INSERT OR REPLACE INTO seals(key, task_id, inst, started_at, closed_at, result, mode, w, workflow, "
+                "goal, seal_rid) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                (key, seal.get("task"), seal.get("inst"), seal.get("started_at"), seal.get("closed_at"),
+                 seal.get("result"), seal.get("mode"), seal.get("w"), seal.get("workflow"), seal.get("goal"),
+                 seal["rid"]))
+
+
+def import_packages(con, root, origin="migrated"):
+    """The .ai/memory/*.jsonl packages into the database, idempotently by rid. A package with a problem is
+    left out whole (its name and the problems come back), so nothing is imported half. Each imported
+    package's header and entry order are kept, so export_packages gives its bytes back.
+    Returns (packages imported, entries added, [(name, line, problem)])."""
+    imported, added, problems = 0, 0, []
+    with rr_store.write_txn(con):
+        for name in package_files(root):
+            with open(os.path.join(root, ".ai", "memory", name), "rb") as fh:
+                header, entries, found = mf.parse_package(fh.read(), name)
+            if found or header is None:
+                problems += [(name, line, what) for line, what in found] or [(name, 1, "empty package")]
+                continue
+            added += db_append(con, entries, origin, header.get("author"), header.get("period"))
+            con.execute("INSERT OR REPLACE INTO meta(key, value) VALUES(?, ?)",
+                        (PACKAGE_META + name, json.dumps({"header": header, "rids": [e["rid"] for e in entries]},
+                                                         sort_keys=True)))
+            imported += 1
+    return imported, added, problems
+
+
+def export_packages(con):
+    """{package name: bytes} of every package import_packages kept, byte-identical to the file it read."""
+    by_rid = {rid: json.loads(text) for rid, text in con.execute("SELECT rid, json FROM entries")}
+    out = {}
+    for key, value in con.execute("SELECT key, value FROM meta WHERE key LIKE ?", (PACKAGE_META + "%",)):
+        kept = json.loads(value)
+        out[key[len(PACKAGE_META):]] = mf.render_package(kept["header"], [by_rid[r] for r in kept["rids"]
+                                                                          if r in by_rid])
+    return out
+
+
+class DbHistory(History):
+    """db modes: the entries table is the record, authoritative (spec §Design 5). Reads and writes go through
+    the project's one connection (rr_store.shared); the Python ranker and matcher decide every answer."""
+
+    def __init__(self, root, cfg=None, con=None):
+        super().__init__(root, cfg)
+        self._con = con
+
+    def con(self):
+        if self._con is None:
+            with rr_store.exit_on_failure():
+                self._con = rr_store.shared(self.root)
+        return self._con
+
+    def index_name(self):
+        return "db"
+
+    def source(self):
+        out = super().source()
+        out["fts5"] = fts_table(self.con())
+        return out
+
+    def reader(self):
+        return mc.DbReader(self.con())
+
+    def in_flight(self):
+        body = rr_store.hot_get(self.con(), "state")
+        try:
+            state = json.loads(body.decode("utf-8")) if body else None
+        except ValueError:
+            return None
+        if isinstance(state, dict) and state.get("current_stage") != "done" and state.get("task_id"):
+            return state["task_id"]
+        return None
+
+    def live(self):
+        task = self.in_flight()
+        return live_risks_of(self.reader(), task) if task else []
+
+    def unsealed(self):
+        """Closed tasks of the database without a seal, compacted on the fly from their own rows exactly as
+        legacy_entries compacts a report directory (the 'tracked' sources, so every clone gets the same rids):
+        a project migrated from files has its closed tasks here and no entries for them. Returns
+        ({task id: entries}, [task ids whose rows compact to nothing])."""
+        reader = self.reader()
+        excerpt_max = getattr(self.cfg, "excerpt_max_bytes", 1024)
+        found, empty = {}, []
+        for task_id in self.unsealed_ids():
+            entries = legacy_dir_entries(reader, task_id, excerpt_max)
+            if entries:
+                found[task_id] = entries
+            else:
+                empty.append(task_id)
+        return found, empty
+
+    def unsealed_ids(self):
+        return [r[0] for r in self.con().execute(
+            "SELECT task_id FROM tasks WHERE result IN ('closed','abandoned') "
+            "AND task_id NOT IN (SELECT task_id FROM seals) ORDER BY task_id")]
+
+    def load(self):
+        entries = [mf.strip_private(json.loads(text)) for (text,) in
+                   self.con().execute("SELECT json FROM entries ORDER BY rowid")]
+        rids = {e["rid"] for e in entries}
+        found, _ = self.unsealed()
+        entries += [e for task_entries in found.values() for e in task_entries if e["rid"] not in rids]
+        text = read_text(os.path.join(self.root, ".ai", "project", "known-risks.md"))
+        md_risks = [e for e in risk_entries_from_md(text) if e["rid"] not in rids] if text else []
+        legacy_keys = sorted({mf.key_of(e) for es in found.values() for e in es if e.get("kind") == "task"})
+        return {"entries": entries + md_risks + self.live(), "errors": [], "packages": 0, "legacy": len(found),
+                "legacy_keys": legacy_keys, "known_risks": len(md_risks)}
+
+    def raw_journal(self, task_id):
+        return mc.DbReader(self.con()).read(".ai/reports/%s/events.jsonl" % task_id)
+
+    def append(self, entries, origin="local", author=None, period=None):
+        """Entries outside a close (a standalone risk) into the database; returns how many were new."""
+        self._loaded = None
+        with rr_store.exit_on_failure():
+            return db_append(self.con(), entries, origin, author, period)
+
+    def pending(self):
+        """Closed tasks without a seal that read as nothing either: their close did not export them. A migrated
+        task without a seal is read from its own rows (unsealed), so it is not pending."""
+        return self.unsealed()[1]
+
+    def counts(self):
+        con = self.con()
+        return {"entries": con.execute("SELECT COUNT(*) FROM entries").fetchone()[0],
+                "seals": con.execute("SELECT COUNT(*) FROM seals").fetchone()[0],
+                "conflicts": con.execute("SELECT COUNT(DISTINCT key) FROM conflicts").fetchone()[0],
+                "risks_open": len(self.risks("open"))}
+
+    def candidates(self, tokens, filters):
+        """FTS5 only narrows, on ASCII prefix tokens; the Python matcher decides."""
+        del filters
+        con = self.con()
+        if not tokens or not all(re.match(r"^[a-z0-9]+$", t) for t in tokens) or not fts_table(con):
+            return self.all_entries()
+        rids = {r[0] for r in con.execute(
+            "SELECT e.rid FROM entries_fts JOIN entries e ON e.rowid = entries_fts.rowid "
+            "WHERE entries_fts MATCH ?", (" AND ".join('"%s"*' % t for t in tokens),))}
+        live = {e["rid"] for e in self.live()}
         return [e for e in self.all_entries() if e["rid"] in rids or e["rid"] in live]

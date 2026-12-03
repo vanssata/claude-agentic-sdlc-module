@@ -339,8 +339,28 @@ def cap_log(path, limit):
             fh.write(tail)
 
 
-def run_command(root, command, log_path, timeout=1800, log_max_bytes=2097152):
+def capped_output(fh, limit):
+    """(bytes, truncated) of an open binary file: the whole of it, or head and tail around the same marker
+    cap_log writes when it is over `limit`. Only head and tail are ever held in memory."""
+    fh.seek(0, os.SEEK_END)
+    size = fh.tell()
+    if not (limit and size > limit):
+        fh.seek(0)
+        return fh.read(), False
+    half = limit // 2
+    fh.seek(0)
+    head = fh.read(half)
+    fh.seek(size - half)
+    tail = fh.read(half)
+    return head + b"\n\n... %d bytes cut from the middle of this log ...\n\n" % (size - limit) + tail, True
+
+
+def run_command(root, command, log_path, timeout=1800, log_max_bytes=2097152, capture=False):
     """One command, to the end, with its output in a file.
+
+    capture=True keeps no file in the project: the output goes to an anonymous temporary file, and the
+    result carries it, capped at log_max_bytes as `output` with the `truncated` flag (the database
+    stores it, WP4). log_path is then ignored.
 
     No fail-fast flag is added and none is removed: the policy says the command
     itself must not stop at the first failure, because the caller fixes every
@@ -353,30 +373,41 @@ def run_command(root, command, log_path, timeout=1800, log_max_bytes=2097152):
     if command.strip() == "none":
         return {"status": NOT_APPLICABLE, "detail": "written as none", "exit": None,
                 "duration_s": 0, "log": None, "command": command}
+    if capture:
+        log_path = None
     if log_path:
         os.makedirs(os.path.dirname(log_path), exist_ok=True)
     started = datetime.now(timezone.utc)
+    output = None
     with contextlib.ExitStack() as stack:
-        sink = stack.enter_context(open(log_path, "wb")) if log_path else subprocess.DEVNULL
+        if capture:
+            sink = stack.enter_context(tempfile.TemporaryFile())
+        else:
+            sink = stack.enter_context(open(log_path, "wb")) if log_path else subprocess.DEVNULL
         try:
             # check=False: the exit code is the verdict the caller records.
             # stdin is /dev/null: a human's 'verify --by' runs from their own
             # terminal, and a suite must not prompt on it or detect it.
             done = subprocess.run(command, cwd=root, shell=True, timeout=timeout, check=False,
                                   stdin=subprocess.DEVNULL, stdout=sink,
-                                  stderr=subprocess.STDOUT if log_path else subprocess.DEVNULL)
+                                  stderr=subprocess.STDOUT if (log_path or capture) else subprocess.DEVNULL)
             code = done.returncode
             detail = ""
         except subprocess.TimeoutExpired:
             code, detail = None, "timed out after %ds" % timeout
         except OSError as exc:
             code, detail = None, "could not run: %s" % exc
+        if capture:
+            output = capped_output(sink, log_max_bytes)
     if log_path:
         cap_log(log_path, log_max_bytes)
     duration = int((datetime.now(timezone.utc) - started).total_seconds())
-    return {"status": GREEN if code == 0 else (RED if code is not None else UNAVAILABLE),
-            "detail": detail, "exit": code, "duration_s": duration,
-            "log": log_path, "command": command}
+    result = {"status": GREEN if code == 0 else (RED if code is not None else UNAVAILABLE),
+              "detail": detail, "exit": code, "duration_s": duration,
+              "log": log_path, "command": command}
+    if capture:
+        result["output"], result["truncated"] = output
+    return result
 
 
 def expand_files(command, files):
@@ -392,13 +423,39 @@ def expand_files(command, files):
 # ---------------------------------------------------------------------- CLI
 
 
+def read_state_text(root):
+    """state.json's text; with no such file, the state slot of the database when the project keeps its
+    record there (read only: the hook-read role never creates the file). Raises OSError or ValueError."""
+    state = os.path.join(root, ".ai", "state", "state.json")
+    if os.path.exists(state):
+        with open(state, encoding="utf-8") as fh:
+            return fh.read()
+    try:
+        import rr_store  # pylint: disable=import-outside-toplevel  # sits beside this file; only a db project needs it
+    except ImportError:
+        rr_store = None
+    if rr_store is None or not rr_store.has_db(root):
+        raise FileNotFoundError(state)
+    try:
+        con = rr_store.connect(root, "hook-read")
+    except (rr_store.StoreError, ImportError) as exc:
+        raise OSError("the store database cannot be read") from exc
+    try:
+        body = rr_store.hot_get(con, "state")
+    except Exception as exc:  # pylint: disable=broad-exception-caught  # sqlite3 errors: the caller treats any as "no state"
+        raise OSError("the store database cannot be read") from exc
+    finally:
+        con.close()
+    if body is None:
+        raise FileNotFoundError(state)
+    return body.decode("utf-8")
+
+
 def resolve_trees(root, args):
     from_tree = args.from_tree
     if not from_tree:
-        state = os.path.join(root, ".ai", "state", "state.json")
         try:
-            with open(state, encoding="utf-8") as fh:
-                from_tree = ((json.load(fh) or {}).get("diff") or {}).get("base_tree")
+            from_tree = ((json.loads(read_state_text(root)) or {}).get("diff") or {}).get("base_tree")
         except (OSError, ValueError):
             from_tree = None
     to_tree = None if args.now else args.to_tree

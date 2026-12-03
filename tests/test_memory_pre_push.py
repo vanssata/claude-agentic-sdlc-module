@@ -614,7 +614,8 @@ class TestLocalRecord(unittest.TestCase):
 
     def test_a_dialog_pick_cannot_carry_share_git(self):
         """The label allowlist offers only `memory enable [--author S] [--period P] [--index …]`: a label with
-        --share never reaches the ledger, so the opt-in stays the human's own terminal."""
+        --share never reaches the ledger, so `memory enable --share git` stays the human's own terminal. Sharing
+        the record through the dialog is the storage switch's route (the sibling test below), never this verb's."""
         env = dialog_session(self.p)
         label = command_label(self.p, "memory", "enable", "--author", "dev", "--share", "git")
         spec = {"schema": 1, "decisions": [{
@@ -625,6 +626,35 @@ class TestLocalRecord(unittest.TestCase):
         self.assertNotEqual(opened.returncode, 0, opened.stdout)
         done = self.p.run("memory", "enable", "--author", "dev", "--share", "git", env=env)
         self.assertEqual(done.returncode, 5, (done.stdout, done.stderr))
+        self.assertNotIn("!.ai/memory/", self.p.read(".gitignore"))
+
+    def test_a_dialog_pick_may_carry_a_sharing_storage_switch(self):
+        """WP8 (spec storage-modes F1): a sharing storage mode is the one way a dialog pick shares the record. Round
+        S2 opens `storage migrate --to files-shared-full --apply` verbatim, as the label allowlist reads it; the
+        same decision refuses `memory enable --share git` and a storage label that is not the exact command."""
+        env = dialog_session(self.p)
+        question = "Share the task record with the team?"
+        back = {"kind": "choice", "label": "Back — keep Files, local", "value": "keep"}
+
+        def spec(label):
+            return {"schema": 1, "decisions": [{"key": "share", "header": "Share", "question": question,
+                                                "options": [back, {"kind": "command", "label": label}]}]}
+
+        def opens(label):
+            return self.p.run("decision", "open", "--kind", "setup", "--spec", "-", stdin=json.dumps(spec(label)), env=env)
+
+        exact = command_label(self.p, "storage", "migrate", "--to", "files-shared-full", "--apply")
+        opened = opens(exact)
+        self.assertEqual(opened.returncode, 0, opened.stderr)
+        [stored] = json.loads(self.p.read(".ai/state/decision.json"))["open"]
+        self.assertEqual([o["label"] for o in stored["options"] if o["kind"] == "command"], [exact])
+        self.p.ok("decision", "fallback", "--id", stored["id"], "--why", "test")
+        for words in (("memory", "enable", "--share", "git"), ("storage", "migrate", "--to", "files-shared-full"),
+                      ("storage", "migrate", "--to", "files-shared-full", "--apply", "--force"),
+                      ("storage", "migrate", "--to", "nowhere", "--apply"), ("storage", "set", "--to", "files-shared-full")):
+            with self.subTest(words=words):
+                refused = opens(command_label(self.p, *words))
+                self.assertEqual((refused.returncode, refused.stdout), (6, ""), refused.stderr)
         self.assertNotIn("!.ai/memory/", self.p.read(".gitignore"))
 
 

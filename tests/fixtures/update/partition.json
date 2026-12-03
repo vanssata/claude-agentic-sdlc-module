@@ -274,16 +274,20 @@
     "budget_offenders",
     "RECORD_HINT",
     "GITIGNORE_NOTE",
+    "STORAGE_FILE",
+    "BLOCK_HEAD",
     "gitignore_update",
+    "storage_block",
     "budget_hints",
     "constitution_hint",
     "verification_hints"
    ],
    "imports": [
     "files",
-    "paths"
+    "paths",
+    "siblings"
    ],
-   "approx_lines": 91
+   "approx_lines": 187
   },
   "build": {
    "layer": 4,
@@ -940,9 +944,27 @@
    "label": "core",
    "value_hash": "a06b0982e635"
   },
+  "STORAGE_FILE": {
+   "kind": "const",
+   "signature": "",
+   "label": "core",
+   "value_hash": null
+  },
+  "BLOCK_HEAD": {
+   "kind": "const",
+   "signature": "",
+   "label": "core",
+   "value_hash": null
+  },
   "gitignore_update": {
    "kind": "function",
    "signature": "(plan, snippet_path)",
+   "label": "shell",
+   "value_hash": null
+  },
+  "storage_block": {
+   "kind": "function",
+   "signature": "(plan, appended)",
    "label": "shell",
    "value_hash": null
   },

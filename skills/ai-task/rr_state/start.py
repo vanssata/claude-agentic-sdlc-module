@@ -13,6 +13,7 @@ import shlex
 import sys
 
 from rr_state import fs, journal, task, dialog, labels, report, profile, handoff
+from rr_state import ledger as rr_ledger
 from rr_state import policy as rr_policy
 from rr_state import runtime as rr_runtime
 
@@ -195,9 +196,9 @@ def cmd_start(args, root, rt=rr_runtime.Runtime()):
     }
     if result.documents_only is not None:
         state["weight"]["documents_only"] = result.documents_only
-    if os.path.exists(fs.ledger_path(root)):
+    if rr_ledger.ledger_exists(root):
         # The ledger is per project: a task mirrors only the lines after its start.
-        state["dialog"] = {"ledger_pos": os.path.getsize(fs.ledger_path(root))}
+        state["dialog"] = {"ledger_pos": rr_ledger.ledger_size(root)}
     task.apply_defaults_v7(state)
     if steps:
         # The first step whose dependencies are done — steps[0] in a plan without `after`.

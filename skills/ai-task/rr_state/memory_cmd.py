@@ -81,7 +81,7 @@ def cmd_recall(args, root, rt=rr_runtime.Runtime()):
     if not files:
         fs.die("recall needs --files \"a,b,dir/**\"", 2)
     kinds = fs._split_files(args.kinds) or None
-    history = store.open_history(root, cfg)
+    history = store.open_history(root, cfg, read=True)
     budget = args.budget if args.budget is not None else cfg.recall_budget
     text, result = history.recall(files, budget, cfg.recall_max_items, kinds, args.all_risks, args.offset)
     if args.json:
@@ -97,6 +97,10 @@ def cmd_recall(args, root, rt=rr_runtime.Runtime()):
 def cmd_memory(args, root, rt=rr_runtime.Runtime()):
     mem, store = memory_modules()
     action = args.memory_action
+    if store.db_store(root) and action in ("export", "verify", "migrate", "rebuild", "cleanup", "restore", "pack"):
+        fs.die("'memory %s' works on .ai/memory/ files; in a database mode the compact record lives in %s and "
+               "close writes it ('memory status', 'show', 'search', 'risks' read it)"
+               % (action, store.rr_store.DB_REL), 2)
     try:
         MEMORY_ACTIONS[action](args, root, mem, store, rt=rt)
     except mem.io.MemoryError_ as exc:
@@ -119,7 +123,8 @@ def memory_enable(args, root, mem, _store, rt=rr_runtime.Runtime()):
     print("memory: packages mode on (%s); every teammate's next close exports" % mem.io.POLICY_REL)
     if hook == "local":
         print("record: local — .ai/memory/ and .ai/reports/ are git-ignored; 'state.py memory enable --share git' "
-              "in your own terminal shares them through git and checks pushes")
+              "in your own terminal shares them through git and checks pushes (a sharing storage mode picked in "
+              "/rr-setup's storage question shares them too: 'state.py storage show')")
     else:
         print("pre-push: %s" % hook)
     if hook in ("foreign", "hookspath"):
@@ -181,7 +186,7 @@ def memory_search(args, root, mem, store, rt=rr_runtime.Runtime()):
     cfg = memory_config(mem, root)
     filters = {"kind": args.kind, "by": args.by, "task": args.task, "since": args.since, "until": args.until,
                "files": fs._split_files(args.file) or None}
-    history = store.open_history(root, cfg)
+    history = store.open_history(root, cfg, read=True)
     hits, total = history.search(args.query or "", filters, args.limit, args.offset)
     if args.json:
         print(json.dumps({"schema": 1, "query": args.query or "", "total": total, "offset": args.offset,
@@ -210,13 +215,14 @@ def risk_scope(state):
 def memory_risk(args, root, mem, store, rt=rr_runtime.Runtime()):
     cfg = memory_config(mem, root)
     state = task.in_flight(root, rt=rt)
+    in_db = store.db_store(root)          # a db mode records risks as entries in the database, never in known-risks.md
     if args.risk_action == "add":
         where = fs._split_files(args.where)
         if args.label not in store.mf.LABELS:
             fs.die("--label takes one of: %s" % ", ".join(store.mf.LABELS), 2)
         if args.status not in store.mf.RISK_STATUS:
             fs.die("--status takes one of: %s" % ", ".join(store.mf.RISK_STATUS), 2)
-        if not cfg.packages:
+        if not (cfg.packages or in_db):
             risk_scope(state)
             found = "%s, by %s" % (fs.now()[:10], state["task_id"] if state else "no task")
             rkey = mem.risks.risk_add_files(root, args.title, where, args.label, args.what, args.likely, args.fix,
@@ -227,12 +233,12 @@ def memory_risk(args, root, mem, store, rt=rr_runtime.Runtime()):
     else:
         if args.status not in ("fixed", "accepted", "ticketed"):
             fs.die("--status takes fixed, accepted or ticketed", 2)
-        if not cfg.packages:
+        if not (cfg.packages or in_db):
             risk_scope(state)
             mem.risks.risk_close_files(root, args.rkey, args.status, args.why)
             print("risk: %s is %s" % (args.rkey, args.status))
             return
-        history = store.FileHistory(root, cfg)
+        history = store.open_history(root, cfg) if in_db else store.FileHistory(root, cfg)
         found = [e for e in history.risks("all") if e.get("rkey") == args.rkey]
         if not found:
             fs.die("no risk %s ('state.py memory risks --status all')" % args.rkey, 1)
@@ -245,13 +251,16 @@ def memory_risk(args, root, mem, store, rt=rr_runtime.Runtime()):
         task.save(root, state)
         print("risk: %s recorded in %s's journal (exported at close)" % (data["rkey"], state["task_id"]))
         return
-    entry = mem.risks.standalone_risk(root, cfg, data, rt.name)
+    if in_db:
+        entry = mem.risks.standalone_risk_db(store.open_history(root, cfg), data, rt.name)
+    else:
+        entry = mem.risks.standalone_risk(root, cfg, data, rt.name)
     print("risk: %s recorded (%s)" % (data["rkey"], entry["rid"]))
 
 
 def memory_risks(args, root, mem, store, rt=rr_runtime.Runtime()):
     cfg = memory_config(mem, root)
-    risks = store.open_history(root, cfg).risks(args.status)
+    risks = store.open_history(root, cfg, read=True).risks(args.status)
     if args.json:
         for e in risks:
             print(store.mf.canonical(e).decode("utf-8"))
@@ -319,10 +328,15 @@ def memory_pack(args, root, mem, _store, rt=rr_runtime.Runtime()):
                                                           len(removed)))
 
 
-def memory_redact(args, root, mem, _store, rt=rr_runtime.Runtime()):
+def memory_redact(args, root, mem, store, rt=rr_runtime.Runtime()):
     via = memory_human(root, "redact", rt=rt)
-    rid, name = mem.cleanup.redact(root, args.rid, args.field, args.why, by="%s via %s" % (os.environ.get("USER") or
-                                                                                   "unknown", via))
+    by = "%s via %s" % (os.environ.get("USER") or "unknown", via)
+    if store.db_store(root):
+        with store.rr_store.exit_on_failure():
+            rid = mem.cleanup.redact_db(store.rr_store.shared(root), args.rid, args.field, args.why, by=by)
+        print("redacted: %s in %s (new rid %s)" % (args.field, store.rr_store.DB_REL, rid))
+        return
+    rid, name = mem.cleanup.redact(root, args.rid, args.field, args.why, by=by)
     print("redacted: %s in %s (new rid %s)" % (args.field, os.path.join(mem.io.MEMORY_REL, name), rid))
 
 

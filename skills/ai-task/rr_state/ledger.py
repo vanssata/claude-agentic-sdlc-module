@@ -1,7 +1,7 @@
 """ledger: the consent ledger and the decision file, read and written as plain data.
 
 core: LEDGER_LINE_MAX, LEDGER_TYPES, parse_ts, latest_rounds, next_decision_id
-shell: ledger_append, read_ledger, live_picks, read_decisions, write_decisions
+shell: ledger_append, read_ledger, live_picks, read_decisions, write_decisions, load_decision_doc, decisions_exist, ledger_exists, ledger_size, read_ledger_from
 """
 import contextlib
 import json
@@ -22,6 +22,9 @@ def ledger_append(root, entry):
     payload = (json.dumps(line, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
     if len(payload) > LEDGER_LINE_MAX:
         raise OSError("a consent line is over %d bytes" % LEDGER_LINE_MAX)
+    if fs.db_for(root) is not None:
+        fs.dbx(root, "consent_append", payload)
+        return
     fd = os.open(fs.ledger_path(root), os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
     try:
         if os.write(fd, payload) != len(payload):
@@ -37,14 +40,23 @@ def read_ledger(root, path=None):
     test feeds both the same fixtures."""
     entries = []
     try:
-        with open(path or fs.ledger_path(root), encoding="utf-8") as fh:
-            for raw in fh:
+        if path is None and fs.db_for(root) is not None:
+            lines = [raw.decode("utf-8", "replace") for raw in fs.dbx(root, "consent_lines")]
+            fh = None
+        else:
+            fh = open(path or fs.ledger_path(root), encoding="utf-8")  # pylint: disable=consider-using-with
+            lines = fh
+        try:
+            for raw in lines:
                 try:
                     entry = json.loads(raw)
                 except (ValueError, RecursionError):
                     continue
                 if isinstance(entry, dict) and entry.get("v") == 1 and entry.get("type") in LEDGER_TYPES:
                     entries.append(entry)
+        finally:
+            if fh is not None:
+                fh.close()
     except OSError:
         return []
     return entries
@@ -107,11 +119,56 @@ def live_picks(ledger, session, at=None):
     return live
 
 
+def load_decision_doc(root):
+    """decision.json as parsed, unchecked: the one read of the file. Raises what
+    open() and json.load() raise; each caller keeps its own handling. In the
+    database an empty slot is a FileNotFoundError, as the missing file is."""
+    if fs.db_for(root) is not None:
+        body = fs.dbx(root, "hot_get", "decision")
+        if body is None:
+            raise FileNotFoundError(fs.decision_path(root))
+        return json.loads(body.decode("utf-8"))
+    with open(fs.decision_path(root), encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def decisions_exist(root):
+    if fs.db_for(root) is not None:
+        return fs.dbx(root, "hot_get", "decision") is not None
+    return os.path.exists(fs.decision_path(root))
+
+
+def db_ledger(root):
+    """The consent ledger as the bytes consent.jsonl would hold: every stored line, newline-ended."""
+    return b"".join(line if line.endswith(b"\n") else line + b"\n" for line in fs.dbx(root, "consent_lines"))
+
+
+def ledger_exists(root):
+    if fs.db_for(root) is not None:
+        return bool(fs.dbx(root, "consent_lines"))
+    return os.path.exists(fs.ledger_path(root))
+
+
+def ledger_size(root):
+    """consent.jsonl's length in bytes: the cursor a new task starts from. Raises OSError."""
+    if fs.db_for(root) is not None:
+        return len(db_ledger(root))
+    return os.path.getsize(fs.ledger_path(root))
+
+
+def read_ledger_from(root, position):
+    """consent.jsonl's bytes from the byte cursor on: the one raw read. Raises OSError."""
+    if fs.db_for(root) is not None:
+        return db_ledger(root)[position:]
+    with open(fs.ledger_path(root), "rb") as fh:
+        fh.seek(position)
+        return fh.read()
+
+
 def read_decisions(root):
     """decision.json, or an empty document when there is none."""
     try:
-        with open(fs.decision_path(root), encoding="utf-8") as fh:
-            data = json.load(fh)
+        data = load_decision_doc(root)
     except FileNotFoundError:
         return {"version": 1, "open": []}
     except (OSError, ValueError, RecursionError) as exc:
@@ -125,6 +182,15 @@ def read_decisions(root):
 def write_decisions(root, data):
     """Atomic; the file is deleted when nothing is open (R36.14)."""
     path = fs.decision_path(root)
+    if fs.db_for(root) is not None:
+        with fs.txn(root):
+            if not data["open"]:
+                fs.dbx(root, "hot_del", "decision")
+            else:
+                fs.dbx(root, "hot_put", "decision", json.dumps(data, indent=2, ensure_ascii=False) + "\n",
+                       open_decisions=len(data["open"]))
+            fs.dbx(root, "hot_note_decisions", len(data["open"]))
+        return
     if not data["open"]:
         with contextlib.suppress(FileNotFoundError):
             os.remove(path)

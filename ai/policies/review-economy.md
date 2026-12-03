@@ -68,6 +68,7 @@ Rules:
   what has already gone wrong, and the second-attempt rule below reads them.
 
 The ledger is what replaces agent memory. Without it, every pass is pass one.
+In a database storage mode the ledger is a document of the task: `state.py storage doc show|put --task <task-id> --name review-ledger.md`.
 
 ## 3. Findings are fixed as one batch, and re-review is scoped, not repeated
 

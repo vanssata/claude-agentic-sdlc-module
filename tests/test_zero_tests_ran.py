@@ -86,6 +86,16 @@ class TestVerifyZeroRan(unittest.TestCase):
         self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
         self.assertEqual(run["reason"], "all tests skipped")
 
+    def test_zero_is_red_in_db_mode(self):
+        """In a database mode the log is a row, not a file; the check reads the captured output."""
+        p = self.project(ZERO)
+        p.ok("storage", "set", "db-local", human=True)
+        p.start("--mode", "guarded", "--by", "test")
+        done = p.run("verify", "--scope", "suite")
+        self.assertFalse(os.path.exists(p.state_file()), "the task is in the database")
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertIn("red: zero tests ran", done.stdout)
+
     def test_light_warns_and_stays_green(self):
         done, run = self.run_suite(self.project(ZERO), "light")
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)

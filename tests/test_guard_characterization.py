@@ -18,8 +18,14 @@ TestTimed is R14: one ai-guard.py call, every check in one process, the median
 of 5 runs within its budget times AI_TIMED_FACTOR (default 1). Run the shell
 harness on the shell tree and the same budgets fail there; that is the proof
 the port is what made them.
+
+DB mode (storage-modes WP5): run_corpus also runs the whole corpus on a tree whose task state lives in
+.ai/local/riskrails.sqlite3 instead of .ai/state/state.json, and records it under "db: <label>". The golden holds both;
+test_db_mode_records_equal_their_files_twins holds each "db:" record to its files twin, byte for byte. TestTimed holds the
+DB-mode path to the same budgets as the files one (docs/hook-performance.md; the human's decision G1: no new rows).
 """
 import concurrent.futures
+import importlib.util
 import json
 import os
 import shutil
@@ -27,7 +33,9 @@ import statistics
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
+import unittest.mock
 
 TESTS = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, TESTS)
@@ -39,6 +47,8 @@ FROZEN = os.path.join(TESTS, "fixtures", "guard-port")
 GOLDEN = os.path.join(TESTS, "fixtures", "guard-characterization", "golden.txt")
 SH_C_20K = os.path.join(TESTS, "fixtures", "guard-characterization", "sh-c-20k.txt")
 
+DB_PREFIX = "db: "
+TEXT_DIFFERS = ("fixture path-guard/85-bash-rm-ai-dir.json",)
 GIT, PATH, SCOPE = "git", "paths", "scope"
 NAMES = {GIT: "ai-git-guard", PATH: "ai-path-guard", SCOPE: "ai-scope-guard"}
 STATE_FILES = ("current.json", "state.json")   # the frozen shell reads the first, the port the second
@@ -281,10 +291,21 @@ def dump(path, value):
     write(path, json.dumps(value) + "\n")
 
 
-class Tree:
-    """The scratch project of the shell harness, built the same way."""
+def load_store():
+    """skills/ai-task/rr_store.py, loaded by path as a hook loads it."""
+    spec = importlib.util.spec_from_file_location("rr_store", os.path.join(PLUGIN, "skills", "ai-task", "rr_store.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
-    def __init__(self):
+
+class Tree:
+    """The scratch project of the shell harness, built the same way. With db=True the task state is the
+    `state` slot of .ai/local/riskrails.sqlite3 and no state file exists."""
+
+    def __init__(self, db=False):
+        self.db = db
+        self.con = self.store = None
         self.tmp = tempfile.mkdtemp()
         self.root = os.path.join(self.tmp, "project")
         self.bare = os.path.join(self.tmp, "bare")
@@ -323,15 +344,42 @@ class Tree:
                 {"step_id": "1", "allowed_files": ["src/Payment/*.php", "tests/Payment/*.php", "docs/"],
                  "forbidden_files": ["src/Payment/LegacyGateway.php"],
                  "forbidden_reason": "legacy gateway behaviour is frozen for this task"}]}}
+        if db:
+            self.store = load_store()
+            self.con = self.store.connect(r, "state")
         self.set_state(self.state)
         os.makedirs(self.bare)
         write(os.path.join(self.bare, ".env"), "SECRET=1\n")
 
     def set_state(self, value):
         """The frozen shell reads current.json, the port state.json: both are written so that
-        the two guards see the same task (the port no longer reads current.json)."""
+        the two guards see the same task (the port no longer reads current.json). In DB mode: the one row."""
+        if self.db:
+            self.put_state(json.dumps(value) + "\n", value)
+            return
         for name in STATE_FILES:
             dump(os.path.join(self.root, ".ai/state", name), value)
+
+    def put_state(self, text, value=None):
+        step = ((value or {}).get("approved_plan") or {}).get("current_step_id")
+        self.store.hot_put(self.con, "state", text, task_id=(value or {}).get("task_id"),
+                           step_id=step if isinstance(step, str) else None)
+
+    def clear_state(self):
+        """No task in flight."""
+        if self.db:
+            self.store.hot_del(self.con, "state")
+            return
+        for name in STATE_FILES:
+            os.remove(os.path.join(self.root, ".ai/state", name))
+
+    def garble_state(self):
+        """A state nobody can parse: a task in flight."""
+        if self.db:
+            self.put_state("not json\n")
+            return
+        for name in STATE_FILES:
+            write(os.path.join(self.root, ".ai/state", name), "not json\n")
 
     def env(self, lc="C"):
         env = {k: v for k, v in os.environ.items()
@@ -340,6 +388,8 @@ class Tree:
         return env
 
     def close(self):
+        if self.con is not None:
+            self.con.close()
         shutil.rmtree(self.tmp, ignore_errors=True)
 
 
@@ -467,10 +517,10 @@ class Corpus:
             runs.append(("task done: Edit " + p, file_payload("Edit", "file_path", r + "/" + p, r), (PATH,)))
             runs.append(("task done: bash echo > " + p, bash_payload("echo x > " + p, r), (PATH,)))
         yield (lambda: t.set_state(done)), runs
-        yield (lambda: [os.remove(os.path.join(r, ".ai/state", n)) for n in STATE_FILES]), [
+        yield t.clear_state, [
             ("no task: Edit " + p, file_payload("Edit", "file_path", r + "/" + p, r), (PATH,))
             for p in (".claude/agents/ai-reviewer.md", ".codex/config.toml", "vendor/acme/pkg/AGENTS.md")]
-        yield (lambda: [write(os.path.join(r, ".ai/state", n), "not json\n") for n in STATE_FILES]), [
+        yield t.garble_state, [
             ("unparsable state: Edit .claude/agents",
              file_payload("Edit", "file_path", r + "/.claude/agents/ai-reviewer.md", r), (PATH,))]
 
@@ -520,19 +570,51 @@ def record(name, label, rc, out, tmp):
     return text.replace(tmp.encode(), b"__TMP__")
 
 
-def run_corpus(tree, argv_of, lc="C", workers=8):
-    """Every run of the corpus as (label, check, record bytes), in order."""
+def store_phase(tree):
+    """The denies of the storage modes (WP5): the DSN file is a secret, the database a control file. Kept out of
+    Corpus, which the differential test also runs through the frozen shell guards, and which knows neither."""
+    r = tree.root
+    db, dsn = ".ai/local/riskrails.sqlite3", ".ai/local/storage.json"
+    runs = [("store: Read " + dsn, file_payload("Read", "file_path", r + "/" + dsn, r), (PATH,)),
+            ("store: Write " + dsn, file_payload("Write", "file_path", r + "/" + dsn, r), (PATH,)),
+            ("store: Write " + db, file_payload("Write", "file_path", r + "/" + db, r), (PATH,)),
+            ("store: Edit " + db + "-wal", file_payload("Edit", "file_path", r + "/" + db + "-wal", r), (PATH,)),
+            ("store: Read " + db, file_payload("Read", "file_path", r + "/" + db, r), (PATH,))]
+    runs += [("store: bash: " + c, bash_payload(c, r), (GIT, PATH)) for c in (
+        "cat " + dsn, "python3 -c \"print(open('%s').read())\"" % dsn, "wc -c < " + dsn,
+        "sqlite3 %s \"DELETE FROM hot\"" % db, "sqlite3 %s .dump" % db, "sqlite3 -readonly %s .dump" % db,
+        "/usr/bin/sqlite3 -batch %s .tables" % db, "sqlite3 :memory: .help", "rm -f " + db, "echo x > " + db,
+        "python3 -c \"import sqlite3; sqlite3.connect('%s').execute('DELETE FROM hot')\"" % db,
+        "python3 -c \"import sqlite3; print(sqlite3.connect('file:%s?mode=ro', uri=True).execute('select 1'))\"" % db,
+        "perl -e 'unlink \"%s\"'" % db, "eval \"sqlite3 %s 'DROP TABLE hot'\"" % db)]
+    return runs
+
+
+def run_tree(tree, argv_of, lc="C", workers=8, prefix=""):
+    """Every run of the corpus on one tree as (label, check, record bytes), in order."""
     env = tree.env(lc)
     out = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
-        for setup, runs in Corpus(tree).phases():
+        for setup, runs in list(Corpus(tree).phases()) + [(None, store_phase(tree))]:
             if setup:
                 setup()
-            jobs = [(label, check, pool.submit(run_guard, argv_of(check), payload, env, TESTS))
+            jobs = [(prefix + label, check, pool.submit(run_guard, argv_of(check), payload, env, TESTS))
                     for label, payload, checks in runs for check in checks]
             for label, check, fut in jobs:
                 rc, text = fut.result()
                 out.append((label, check, record(NAMES[check], label, rc, text, tree.tmp)))
+    return out
+
+
+def run_corpus(tree, argv_of, lc="C", workers=8):
+    """The files-mode records on `tree`, then the same corpus on a tree whose state is in the database,
+    labelled "db: ..." (storage-modes R8: the files records are unchanged, the DB ones are added)."""
+    out = run_tree(tree, argv_of, lc, workers)
+    db_tree = Tree(db=True)
+    try:
+        out += run_tree(db_tree, argv_of, lc, workers, DB_PREFIX)
+    finally:
+        db_tree.close()
     return out
 
 
@@ -551,6 +633,28 @@ class TestGuardCharacterization(unittest.TestCase):
                 if a != b:
                     self.fail("line %d differs:\n  golden: %r\n  port:   %r" % (n + 1, b[:300], a[:300]))
             self.fail("lengths differ: golden %d lines, port %d" % (len(want_lines), len(got_lines)))
+
+    def test_db_mode_records_equal_their_files_twins(self):
+        """R8: a task whose state is a row of the database gets the decision, byte for byte, the same task
+        as a file gets; the hooks never parse the mode."""
+        tree = Tree()
+        try:
+            got = run_corpus(tree, port_argv)
+        finally:
+            tree.close()
+        files = [(label, check, rec) for label, check, rec in got if not label.startswith(DB_PREFIX)]
+        twins = [(label[len(DB_PREFIX):], check, rec) for label, check, rec in got if label.startswith(DB_PREFIX)]
+        self.assertEqual([t[1] for t in twins], [f[1] for f in files], "every files record has a DB twin")
+        for (label, check, rec), (_, _, want) in zip(twins, files):
+            with self.subTest(label=label, check=check):
+                rec = rec.replace(b"| " + DB_PREFIX.encode(), b"| ", 1)
+                if label in TEXT_DIFFERS:
+                    # `rm -r .ai` covers the database too, a protected file of its own (R8: the decision
+                    # is the same, the deny names the first protected file it found).
+                    head = lambda text: (text.split(b"\n")[:2], b'"permissionDecision":"deny"' in text)
+                    self.assertEqual(head(rec), head(want))
+                else:
+                    self.assertEqual(rec, want)
 
     def test_malformed_payload_fails_open(self):
         env = dict(os.environ, LC_ALL="C")
@@ -582,31 +686,55 @@ class TestTimed(unittest.TestCase):
     """R14: one ai-guard.py call per tool, median of 5, within budget x load slowdown x AI_TIMED_FACTOR.
     The reference process runs interleaved with the guard (tests/timing.py), so both see the same load."""
 
-    @classmethod
-    def setUpClass(cls):
-        cls.tree = Tree()
-        cls.env = cls.tree.env(os.environ.get("LC_ALL") or "C.UTF-8")
-        r = cls.tree.root
+    @staticmethod
+    def cases_of(tree):
+        """The five budgeted payloads of docs/hook-performance.md against one tree."""
+        r = tree.root
         cmd = "cd src && ls -la Payment && grep -rn 'TODO' Payment | head -n 20 && git status --short"
         while len(cmd) < 1024:
             cmd += " && wc -l Payment/Gateway.php Service.php ../README.md | sort -n"
         with open(SH_C_20K, encoding="utf-8") as fh:
             sh20k = fh.read()
-        cls.cases = [
+        return [
             ("Bash, a 1 KB command", 40, bash_payload(cmd, r)),
             ("Edit inside the step", 25, file_payload("Edit", "file_path", r + "/src/Payment/Gateway.php", r)),
             ("Write inside the step", 25, file_payload("Write", "file_path", r + "/tests/Payment/NewTest.php", r)),
             ("Read of an ordinary file", 25, file_payload("Read", "file_path", r + "/src/Service.php", r)),
             ("Bash, the 20 KB sh -c fixture", 100, bash_payload(sh20k, r)),
         ]
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tree = Tree()
+        cls.db_tree = Tree(db=True)
+        cls.env = cls.tree.env(os.environ.get("LC_ALL") or "C.UTF-8")
+        cls.cases = cls.cases_of(cls.tree)
+        # The decision of the human (G1): the DB-mode path keeps today's budgets, no new rows.
+        cls.db_cases = [("db mode: " + label, budget, payload) for label, budget, payload in cls.cases_of(cls.db_tree)]
         run_guard(["python3", "-I", "-S", HOOK], cls.cases[0][2], cls.env, TESTS)   # compile once
+        run_guard(["python3", "-I", "-S", HOOK], cls.db_cases[1][2], cls.env, TESTS)
 
     @classmethod
     def tearDownClass(cls):
         cls.tree.close()
+        cls.db_tree.close()
+
+    def test_the_db_cases_reach_the_database(self):
+        """The DB budgets mean something only if the guard really reads the row: an edit outside the step is
+        refused from the database, and allowed once the row is gone."""
+        r = self.db_tree.root
+        outside = file_payload("Edit", "file_path", r + "/README.md", r)
+        rc, out = run_guard(["python3", "-I", "-S", HOOK], outside, self.env, TESTS)
+        self.assertEqual(rc, 0)
+        self.assertIn(b"SCOPE_CHANGE_REQUIRED", out)
+        self.db_tree.clear_state()
+        try:
+            self.assertEqual(run_guard(["python3", "-I", "-S", HOOK], outside, self.env, TESTS), (0, b""))
+        finally:
+            self.db_tree.set_state(self.db_tree.state)
 
     def test_budgets(self):
-        for label, budget, payload in self.cases:
+        for label, budget, payload in self.cases + self.db_cases:
             with self.subTest(case=label):
                 results = []
                 ref, samples = timing.interleaved(
@@ -621,6 +749,277 @@ class TestTimed(unittest.TestCase):
                                      % (label, med, ["%.1f" % s for s in timing.scaled(ref, samples)], limit,
                                         ["%.1f" % s for s in samples], ["%.1f" % s for s in ref],
                                         timing.REFERENCE_QUIET_MS))
+
+
+class DbProject:
+    """A scratch project whose record is in .ai/local/riskrails.sqlite3 (storage-modes WP5), the dialog on, and
+    the runtime home whose profile names the verified dialog tool."""
+
+    SESSION = "sess-main"
+    LABEL = "git push origin feat/x"
+    SAFE = "Not now — commit nothing"
+
+    def __init__(self):
+        self.tmp = tempfile.mkdtemp()
+        self.root = os.path.join(self.tmp, "p")
+        self.home = os.path.join(self.tmp, "home")
+        for d in (".ai/policies", ".ai/state", "src", "README-dir"):
+            os.makedirs(os.path.join(self.root, d))
+        os.makedirs(os.path.join(self.home, "riskrails"))
+        dump(os.path.join(self.home, "riskrails", "profile.json"), {"plan": "max", "dialog": {"tool": "AskUserQuestion"}})
+        dump(os.path.join(self.root, ".ai/policies/dialog.json"),
+             {"version": 1, "enabled": True, "window_seconds": 120, "stop_blocks_max": 2})
+        self.store = load_store()
+        self.con = self.store.connect(self.root, "state")
+        self.env = {k: v for k, v in os.environ.items()
+                    if not k.startswith(("LC_", "CLAUDE", "CODEX", "AI_"))}
+        self.env.update(HOME=self.home, CLAUDE_CONFIG_DIR=self.home, CLAUDE_CODE_SESSION_ATTENDED="1",
+                        AI_CONTEXT_GUARD_STATE=os.path.join(self.tmp, "cg"), RISKRAILS_NO_UPDATE_CHECK="1")
+
+    def close(self):
+        self.con.close()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def path(self, rel):
+        return os.path.join(self.root, rel)
+
+    def put_task(self, allowed, stage="implementation"):
+        state = {"task_id": "T-1", "current_stage": stage, "approved_plan": {"current_step_id": "1", "steps": [
+            {"step_id": "1", "allowed_files": allowed, "forbidden_files": [], "forbidden_reason": "r"}]}}
+        self.store.hot_put(self.con, "state", json.dumps(state) + "\n", task_id="T-1", step_id="1")
+        return state
+
+    def decision_doc(self):
+        return {"id": "D1", "kind": "commit", "question": "Push feat/x?", "header": "Push", "multi_select": False,
+                "options": [{"n": 1, "kind": "choice", "label": self.SAFE},
+                            {"n": 2, "kind": "command", "label": self.LABEL}]}
+
+    def put_decision(self):
+        self.store.hot_put(self.con, "decision", json.dumps({"version": 1, "open": [self.decision_doc()]}),
+                           open_decisions=1)
+
+    def pick(self, age=5):
+        now = time.time() - age
+        stamp = lambda at: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(at))
+        line = {"v": 1, "type": "pick", "id": "C1", "decision": "D1", "option": 2, "order": 1, "label": self.LABEL,
+                "session": self.SESSION, "tool_use_id": "toolu_dialog", "transcript": "t.jsonl", "runtime": "claude",
+                "at": stamp(now), "expires_at": stamp(now + 120)}
+        self.store.consent_append(self.con, (json.dumps(line) + "\n").encode())
+
+    def consent(self):
+        return [json.loads(raw) for raw in self.store.consent_lines(self.con)]
+
+    def guard(self, command=None, tool="Bash", tool_input=None):
+        payload = {"hook_event_name": "PreToolUse", "tool_name": tool, "cwd": self.root, "session_id": self.SESSION,
+                   "prompt_id": "p1", "transcript_path": "t.jsonl", "tool_use_id": "toolu_run",
+                   "tool_input": tool_input if tool_input is not None else {"command": command}}
+        return self.run_hook("ai-guard.py", payload, ["-I", "-S"])
+
+    def run_hook(self, name, payload, flags=()):
+        proc = subprocess.run(["python3", *flags, os.path.join(PLUGIN, "hooks", name)], input=json.dumps(payload),
+                              capture_output=True, text=True, env=self.env, cwd=self.root, check=False)
+        if proc.returncode != 0:
+            raise AssertionError("%s exited %d: %s" % (name, proc.returncode, proc.stderr))
+        return proc.stdout
+
+    def verdict(self, out):
+        if not out:
+            return "allow", ""
+        doc = json.loads(out)["hookSpecificOutput"]
+        return doc["permissionDecision"], doc["permissionDecisionReason"]
+
+    def corrupt(self):
+        """The database file overwritten with text: no sqlite3 call can open it."""
+        self.con.close()
+        for suffix in ("", "-wal", "-shm"):
+            if os.path.exists(self.path(".ai/local/riskrails.sqlite3" + suffix)):
+                os.remove(self.path(".ai/local/riskrails.sqlite3" + suffix))
+        write(self.path(".ai/local/riskrails.sqlite3"), "this is not a database\n" * 50)
+
+
+class TestDbModeHooks(unittest.TestCase):  # pylint: disable=too-many-public-methods
+    """storage-modes WP5: the hooks read and write the record of a db project through stdlib sqlite3, the files
+    first (R19), consent into the store the decision came from, and a store they cannot read is 'no state' (F6)."""
+
+    def setUp(self):
+        self.p = DbProject()
+        self.addCleanup(self.p.close)
+
+    def test_the_gate_reads_the_decision_slot(self):
+        self.p.put_decision()
+        decision, reason = self.p.verdict(self.p.guard("ls"))
+        self.assertEqual(decision, "deny")
+        self.assertIn("DECISION_PENDING D1", reason)
+        self.p.store.hot_del(self.p.con, "decision")
+        self.assertEqual(self.p.guard("ls"), "", "nothing open: the slot is gone, the call is allowed")
+
+    def test_the_picked_command_is_spent_in_the_database(self):
+        """The gate appends its `use` to the consent table of the store the decision came from, in one
+        transaction with the re-read: the same pick does not run twice, and no file appears."""
+        self.p.put_decision()
+        self.p.pick()
+        self.assertEqual(self.p.guard(self.p.LABEL), "", "the picked command is allowed once")
+        used = [line for line in self.p.consent() if line["type"] == "use"]
+        self.assertEqual([(u["id"], u["by"]) for u in used], [("C1", "git")])
+        self.assertEqual(self.p.verdict(self.p.guard(self.p.LABEL))[0], "deny", "a spent pick runs no second time")
+        self.assertEqual(sorted(os.listdir(self.p.path(".ai/state"))), [], "no consent.jsonl, no lock file")
+
+    def test_files_win_a_decision_in_the_files_with_a_database_present(self):
+        """R19: decision.json exists, so its answer is the one: open there, nothing open in the database."""
+        write(self.p.path(".ai/state/decision.json"), json.dumps({"version": 1, "open": [self.p.decision_doc()]}))
+        decision, reason = self.p.verdict(self.p.guard("ls"))
+        self.assertEqual(decision, "deny")
+        self.assertIn("DECISION_PENDING D1", reason)
+        # the reverse: the file says nothing is open, the database says one is: the file wins
+        write(self.p.path(".ai/state/decision.json"), json.dumps({"version": 1, "open": []}))
+        self.p.put_decision()
+        self.assertEqual(self.p.guard("ls"), "")
+        # and the ledger is the file's: a pick in the database is not read
+        self.assertFalse(self.p.store is None)
+        sys.path.insert(0, os.path.join(PLUGIN, "hooks"))
+        try:
+            from guard import dialog        # pylint: disable=import-outside-toplevel,import-error
+            self.assertFalse(dialog.ledger_in_db(self.p.root))
+            os.remove(self.p.path(".ai/state/decision.json"))
+            self.assertTrue(dialog.ledger_in_db(self.p.root))
+        finally:
+            sys.path.pop(0)
+
+    def test_files_win_a_task_in_flight_in_the_files_with_a_database_present(self):
+        """R19: state.json exists and allows only src/a.py; the database's row allows README.md. The file is
+        the task; once it is gone the database's is."""
+        self.p.put_task(["README.md"])
+        edit = {"file_path": self.p.path("README.md")}
+        self.assertEqual(self.p.guard(tool="Edit", tool_input=edit), "", "the database's task allows it")
+        write(self.p.path(".ai/state/state.json"), json.dumps({
+            "task_id": "T-0", "current_stage": "implementation", "approved_plan": {"current_step_id": "1", "steps": [
+                {"step_id": "1", "allowed_files": ["src/a.py"], "forbidden_files": [], "forbidden_reason": "r"}]}}))
+        decision, reason = self.p.verdict(self.p.guard(tool="Edit", tool_input=edit))
+        self.assertEqual(decision, "deny", "the file's task does not allow it")
+        self.assertIn("SCOPE_CHANGE_REQUIRED", reason)
+        self.assertIn("task T-0", reason)
+        os.remove(self.p.path(".ai/state/state.json"))
+        self.assertEqual(self.p.guard(tool="Edit", tool_input=edit), "")
+
+    def test_a_task_in_the_database_guards_the_runtime_configuration(self):
+        """paths.task_in_flight reads the row too: the runtime's settings are frozen while it is open."""
+        edit = {"file_path": self.p.path(".claude/settings.json")}
+        self.assertEqual(self.p.guard(tool="Edit", tool_input=edit), "", "no task: not frozen")
+        self.p.put_task(["src/*"])
+        decision, reason = self.p.verdict(self.p.guard(tool="Edit", tool_input=edit))
+        self.assertEqual(decision, "deny")
+        self.assertIn("T-1", reason)
+        self.p.put_task(["src/*"], stage="done")
+        self.assertEqual(self.p.guard(tool="Edit", tool_input=edit), "", "a finished task freezes nothing")
+
+    def test_a_store_the_hooks_cannot_read_is_no_state(self):
+        """F6, as a missing file is today: a corrupt database answers 'no task, nothing open', exit 0, no output."""
+        self.p.put_task(["src/*"])
+        self.p.put_decision()
+        self.p.corrupt()
+        for what, out in (("Bash ls", self.p.guard("ls")),
+                          ("Edit outside the step", self.p.guard(tool="Edit",
+                                                                 tool_input={"file_path": self.p.path("README.md")})),
+                          ("Edit of the settings", self.p.guard(tool="Edit", tool_input={
+                              "file_path": self.p.path(".claude/settings.json")}))):
+            with self.subTest(what):
+                self.assertEqual(out, "")
+
+    def test_dialog_gate_records_the_pick_into_the_database(self):
+        sys.path.insert(0, os.path.join(PLUGIN, "hooks"))
+        try:
+            from guard import dialog        # pylint: disable=import-outside-toplevel,import-error
+            self.p.put_decision()
+            questions = dialog.dialog_payload([self.p.decision_doc()], "claude")["questions"]
+            with open(os.path.join(TESTS, "fixtures", "dialog", "claude", "ask-single.json"), encoding="utf-8") as fh:
+                payload = json.load(fh)["payload"]
+        finally:
+            sys.path.pop(0)
+        answers = {questions[0]["question"]: self.p.LABEL}
+        payload.update(cwd=self.p.root, session_id=self.p.SESSION, tool_input={"questions": questions, "answers": answers},
+                       tool_response={"questions": questions, "answers": answers})
+        self.assertEqual(self.p.run_hook("dialog-gate.py", payload, ["-I", "-S"]), "")
+        types = [line["type"] for line in self.p.consent()]
+        self.assertEqual(types, ["offer", "pick"])
+        self.assertEqual(sorted(os.listdir(self.p.path(".ai/state"))), [], "the ledger is the database's alone")
+        # the pick the hook wrote is the one the gate then spends
+        self.assertEqual(self.p.guard(self.p.LABEL), "")
+
+    def test_dialog_gate_counts_the_turn_from_the_session_slot(self):
+        """The Stop reminder reads prompt_count from the database and appends its stop_block line there."""
+        write(self.p.path(".ai/policies/storage.json"), json.dumps({"schema": 1, "mode": "db-local"}))
+        self.p.put_decision()
+        self.p.store.hot_put(self.p.con, "session", json.dumps({"prompt_count": 3}))
+        with open(os.path.join(TESTS, "fixtures", "dialog", "claude", "stop.json"), encoding="utf-8") as fh:
+            payload = json.load(fh)["payload"]
+        payload.update(cwd=self.p.root, session_id=self.p.SESSION, stop_hook_active=False)
+        out = json.loads(self.p.run_hook("dialog-gate.py", payload, ["-I", "-S"]))
+        self.assertEqual(out["decision"], "block")
+        self.assertIn("DECISION_PENDING D1", out["reason"])
+        self.assertEqual([(line["type"], line["turn"]) for line in self.p.consent()], [("stop_block", 3)])
+
+    def test_context_guard_writes_the_session_to_the_database(self):
+        write(self.p.path(".ai/policies/storage.json"), json.dumps({"schema": 1, "mode": "db-local"}))
+        self.p.put_task(["src/*"])
+        self.p.run_hook("context-guard.py", {"hook_event_name": "UserPromptSubmit", "session_id": "s1",
+                                             "cwd": self.p.root, "prompt": "hello"})
+        row = self.p.store.hot_row(self.p.con, "session")
+        session = json.loads(row[0])
+        self.assertEqual((session["prompt_count"], session["last_prompt"], session["last_prompt_session"]),
+                         (1, "hello", "s1"))
+        self.assertFalse(os.path.exists(self.p.path(".ai/state/session.json")), "no file in a db project")
+        self.p.run_hook("context-guard.py", {"hook_event_name": "UserPromptSubmit", "session_id": "s1",
+                                             "cwd": self.p.root, "prompt": "again"})
+        self.assertEqual(json.loads(self.p.store.hot_row(self.p.con, "session")[0])["prompt_count"], 2)
+
+    def test_context_guard_keeps_the_session_of_a_task_that_began_as_a_file_in_the_file(self):
+        """R19: state.json exists, so the session sidecar stays in the files whatever storage.json says."""
+        write(self.p.path(".ai/policies/storage.json"), json.dumps({"schema": 1, "mode": "db-local"}))
+        write(self.p.path(".ai/state/state.json"), json.dumps({"task_id": "T-0", "current_stage": "implementation"}))
+        self.p.run_hook("context-guard.py", {"hook_event_name": "UserPromptSubmit", "session_id": "s1",
+                                             "cwd": self.p.root, "prompt": "hello"})
+        with open(self.p.path(".ai/state/session.json"), encoding="utf-8") as fh:
+            self.assertEqual(json.load(fh)["prompt_count"], 1)
+        self.assertIsNone(self.p.store.hot_row(self.p.con, "session"))
+
+    def test_session_start_warns_when_the_database_is_corrupt(self):
+        """F6: the one SessionStart line, for the human and for the model, naming no DSN and no path."""
+        start = {"hook_event_name": "SessionStart", "session_id": "s1", "cwd": self.p.root, "source": "startup"}
+        self.assertEqual(self.p.run_hook("context-guard.py", start), "", "a readable store says nothing")
+        self.p.corrupt()
+        doc = json.loads(self.p.run_hook("context-guard.py", start))
+        for text in (doc["systemMessage"], doc["hookSpecificOutput"]["additionalContext"]):
+            self.assertIn("the guards cannot read this project's store", text)
+            self.assertIn("cannot be opened", text)
+            self.assertNotIn(self.p.tmp, text)
+
+    def test_store_problem_names_a_python_without_sqlite3(self):
+        sys.path.insert(0, os.path.join(PLUGIN, "hooks"))
+        try:
+            from guard import dialog        # pylint: disable=import-outside-toplevel,import-error
+            self.assertIsNone(dialog.store_problem(self.p.root))
+            with unittest.mock.patch.dict(sys.modules, {"sqlite3": None}):
+                self.assertIn("no sqlite3", dialog.store_problem(self.p.root))
+            self.assertIsNone(dialog.store_problem(os.path.join(self.p.tmp, "elsewhere")), "no database: no warning")
+        finally:
+            sys.path.pop(0)
+
+    def test_runtime_gate_sees_a_task_in_the_database(self):
+        self.p.put_task(["src/*"])
+        self.p.put_decision()
+        spec = importlib.util.spec_from_file_location("runtime_gate_db", os.path.join(PLUGIN, "hooks", "runtime-gate.py"))
+        mod = importlib.util.module_from_spec(spec)
+        old_home = os.environ.get("HOME")
+        os.environ["HOME"] = self.p.home
+        try:
+            spec.loader.exec_module(mod)
+            self.assertEqual(mod.project_task(self.p.root), (self.p.root, "T-1"))
+            self.assertIn("D1", mod.task_segment(self.p.root))
+        finally:
+            if old_home is None:
+                os.environ.pop("HOME", None)
+            else:
+                os.environ["HOME"] = old_home
 
 
 if __name__ == "__main__":

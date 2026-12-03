@@ -1,6 +1,6 @@
 """questions: the questions file — its regexes and constants, how it is parsed, rendered and written.
 
-shell: question_lines, parse_questions, write_questions, answer_line, question_block, parse_prose, prose_id, parse_assignment, set_pending
+shell: load_lines, store_text, question_lines, parse_questions, write_questions, answer_line, question_block, parse_prose, prose_id, parse_assignment, set_pending
 core: QUESTIONS_HEADER, TASK_QUESTIONS_NOTE, QUESTIONS_SECTION, OTHER_OPTION, HEADING_RE, OPTION_RE, OTHER_RE, ANSWER_RE, META_RE, CONTEXT_RE, VIA_VALUES, TRAILER_RE, CHOICE_RE, CHOICE_TEXT_RE, OTHER_TEXT_RE, LETTER_RE, PROSE_CHOICE_RE, PROSE_TEXT_RE, OPTION_INPUT_RE, OPTION_KEY_RE, OPTION_HEAD_RE, in_task_md, split_task_md, with_preamble, parse_answer_body, is_pending, render_prose, render_md, render_questions, unquote
 """
 
@@ -63,16 +63,33 @@ def split_task_md(lines):
     return lines[:start], lines[start:end], lines[end:]
 
 
+def load_lines(path):
+    """The one read of task.md or a questions file: its lines, None when absent."""
+    return fs.read_lines(path)
+
+
+def store_text(path, text):
+    """The one write of task.md or a questions file: atomic through '<path>.<pid>.tmp'.
+    Raises; a caller that cleans up removes that tmp itself. task.md is the `docs` row of the task when
+    the database holds the record."""
+    if fs.put_doc(path, text):
+        return
+    tmp = "%s.%d.tmp" % (path, os.getpid())
+    with open(tmp, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    os.replace(tmp, path)
+
+
 def question_lines(path):
     """The lines the questions live in. For task.md that is §Questions only; a
     task started before the fold may still hold its questions in questions.md
     beside it, which is read until the first write carries them into task.md."""
-    lines = fs.read_lines(path)
+    lines = load_lines(path)
     if not in_task_md(path):
         return lines or []
     section = split_task_md(lines or [])[1] or []
     if not any(HEADING_RE.match(line) for line in section):
-        legacy = fs.read_lines(os.path.join(os.path.dirname(path), "questions.md"))
+        legacy = load_lines(os.path.join(os.path.dirname(path), "questions.md"))
         if legacy and any(HEADING_RE.match(line) for line in legacy):
             first = next(i for i, line in enumerate(legacy) if HEADING_RE.match(line))
             return [""] + TASK_QUESTIONS_NOTE.split("\n") + [""] + legacy[first:]
@@ -173,19 +190,17 @@ def is_pending(question):
 
 
 def write_questions(path, lines):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if fs.doc_target(path) is None:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
     if in_task_md(path):
         # Only §Questions is replaced; the other sections stay as rendered.
-        before, section, after = split_task_md(fs.read_lines(path) or [])
+        before, section, after = split_task_md(load_lines(path) or [])
         lines = lines + ([""] if lines and lines[-1] else [])
         if section is not None:
             lines = before + lines + after
         else:
             lines = before + (["", QUESTIONS_SECTION] if before else [QUESTIONS_SECTION]) + lines
-    tmp = "%s.%d.tmp" % (path, os.getpid())
-    with open(tmp, "w", encoding="utf-8") as fh:
-        fh.write("\n".join(lines).rstrip("\n") + "\n")
-    os.replace(tmp, path)
+    store_text(path, "\n".join(lines).rstrip("\n") + "\n")
 
 
 def answer_line(choice, text, by, via):

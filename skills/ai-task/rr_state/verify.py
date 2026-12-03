@@ -56,13 +56,16 @@ def zero_run(root, state, scope, args, result, log):
     pattern = (fs.safe_sensor(sensors.read_commands, root) or {}).get("ran_pattern", "")
     if not pattern:
         return ""
-    try:
-        with open(log, encoding="utf-8", errors="replace") as fh:
-            fh.seek(0, 2)
-            fh.seek(max(0, fh.tell() - 4 * sensors.RAN_TAIL_BYTES))
-            text = fh.read()
-    except OSError:
-        return ""
+    if "output" in result:                # a database task has no log file: the captured output is the log
+        text = result["output"][-4 * sensors.RAN_TAIL_BYTES:].decode("utf-8", "replace")
+    else:
+        try:
+            with open(log, encoding="utf-8", errors="replace") as fh:
+                fh.seek(0, 2)
+                fh.seek(max(0, fh.tell() - 4 * sensors.RAN_TAIL_BYTES))
+                text = fh.read()
+        except OSError:
+            return ""
     kind = (fs.safe_sensor(sensors.tests_ran, text, pattern) or ("not_measured", None))[0]
     why = {"zero": "zero tests ran", "all_skipped": "all tests skipped"}.get(kind, "")
     if why and state["mode"] == "light":
@@ -83,13 +86,17 @@ def run_v7(root, state, scope, args, tcfg, rt=rr_runtime.Runtime()):
         command = fs.safe_sensor(sensors.expand_files, command, files) or command
     runs = state["verify"]["runs"]
     n = len(runs) + 1
-    fs.ensure_logs(root, state["task_id"])
-    log = os.path.join(fs.logs_dir(root, state["task_id"]), "%s-%d.log" % (scope, n))
+    name = "%s-%d.log" % (scope, n)
+    # In the database the log is a row, never a file: the recorded path is the name it would have had.
+    in_db = fs.db_for(root) is not None
+    log = os.path.join(fs.logs_dir(root, state["task_id"]), name) if in_db else fs.log_path(root, state["task_id"], name)
     before = fs.current_tree(root)
     result = fs.safe_sensor(sensors.run_command, root, command, log, tcfg.get("timeout_seconds", 1800),
-                         tcfg.get("log_max_bytes", 2097152))
+                         tcfg.get("log_max_bytes", 2097152), **({"capture": True} if in_db else {}))
     if result is None:
         fs.die("sensors.py is not installed beside state.py — run the project's command yourself")
+    if in_db and "output" in result:      # no write transaction was open while the command ran
+        fs.dbx(root, "log_put", state["task_id"], name, result["output"], result["truncated"])
     after = fs.current_tree(root)
     empty = zero_run(root, state, scope, args, result, log)
     if empty:
@@ -140,7 +147,11 @@ def run_v7(root, state, scope, args, tcfg, rt=rr_runtime.Runtime()):
                       % (red.get("runtime"), green.get("runtime"), red.get("runtime")))
     print("%s run %d: exit %s in %ds" % (scope, n, run["exit"], run["duration_s"]))
     print("command: %s" % command)
-    print("log: %s" % run["log"])
+    if in_db:
+        print("log: in the database — python3 %s --root %s storage export --task %s --log %s [--tail N | --grep RE]"
+              % (shlex.quote(fs.ENTRY), shlex.quote(root), state["task_id"], name))
+    else:
+        print("log: %s" % run["log"])
     if result.get("detail"):
         print(result["detail"])
     return run

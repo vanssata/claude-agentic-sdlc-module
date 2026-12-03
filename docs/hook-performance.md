@@ -61,6 +61,21 @@ other suites. The dialog gate's fast path has its own timed test,
 `decision` check is one `stat`, so the `*` matcher costs nothing measurable
 when nothing is pending.
 
+### In a database storage mode
+
+The same five cases run a second time against a project whose task state is a
+row of `.ai/local/riskrails.sqlite3` and whose `state.json` does not exist
+(`TestTimed.test_budgets`, the `db mode:` cases), and each stays inside the row
+above: the human accepted that today's budgets hold and that no DB-mode row is
+added (storage-modes decision G1). The extra work is one `stat` of the database,
+`import sqlite3` and `importlib.util` (about 1.2 ms), loading `rr_store.py` by
+path (0.5 ms) and one read-only query on a connection the whole guard process
+shares (0.3 ms), and only when the file is absent and the database exists. Measured
+on the development machine, median of 21 runs, files then DB mode: 1 KB `Bash`
+25.0 then 26.0 ms of 40; `Edit` 20.2 then 21.4 of 25; `Write` 20.2 then 22.0
+of 25; `Read` 20.3 then 21.8 of 25; the 20 KB `sh -c` 29.7 then 31.0 of 100. A
+project with no database pays one failed `stat`.
+
 ## What the hot path does
 
 For a payload that touches nothing guarded the path check is one in-process
