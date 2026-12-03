@@ -4,7 +4,7 @@ Five agents, each a template under `agents/` that the installer renders with
 the plan's model and effort for its tier (`~/.claude/agents/*.md`;
 `~/.codex/agents/*.toml` through `scripts/render-codex-agents.py`, model and
 effort pinned, `sandbox_mode = "read-only"`). None of them writes code: the
-main session implements. Each one exists for a job the session should not do
+main session implements, or the workers you chose (below). Each one exists for a job the session should not do
 in its own context — reading a lot, judging a lot, or arguing against the
 session's own work.
 
@@ -18,8 +18,9 @@ session's own work.
 
 The shared contracts behind them are `ai/agents/*.md` in the installed tree:
 `discovery.md`, `reviewer.md` and the brief every batch-build implementer and
-fixer receives (`implementer.md`). A batch build's implementers are not agents
-of this plugin: on Claude Code they are `general-purpose` subagents with
+fixer receives (`implementer.md`). A batch build's implementers, and
+the workers `/rr-build` starts when you choose them, are not agents of this
+plugin: on Claude Code they are `general-purpose` subagents with
 `model:` set to the BALANCED tier, on Codex an unnamed spawn with the model on
 the call, each briefed with one step's files, tests and the contract, and none
 of them calls `state.py`.

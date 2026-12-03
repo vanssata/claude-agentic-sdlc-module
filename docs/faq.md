@@ -57,6 +57,13 @@ the dialog. The budget exists because "one failure, one fix, one run" is the
 expensive loop: read the log, classify every failure, fix the regressions as
 one batch, run once more with `--after-fix "<what the batch fixed>"`.
 
+## The review budget is spent. Can reviewers go on?
+
+Yes, for this task, and only you can allow it: `state.py review --unlimited --by
+<name>` in your own terminal, or the second question of the dialog that asks for
+the next verdict. Later passes are ordinary reviewer verdicts. An unattended run
+cannot lift the limit, and the suite budget stays.
+
 ## `close` says `verify required` although the suite was green
 
 The tree changed after the green run — an edit, a formatter, a generated
@@ -105,7 +112,8 @@ and every deploy command are refused from an agent whatever the mode.
 
 ## Why did `/rr-build` not spawn any agents?
 
-Because the session implements, and a light task needs nothing read that
+Because the session implements unless you chose workers
+([workflows.md](workflows.md#who-implements)), and a light task needs nothing read that
 `grep -n` cannot find. Agents are for reading a lot (`Explore`,
 `log-reader`), judging a lot (`ai-discovery`), arguing (`ai-reviewer`) and
 design (`architect`); each runs on a named trigger ([agents.md](agents.md)).
@@ -181,6 +189,11 @@ By design: the session model is the largest single cost. Sol at `high` (Pro)
 or `medium` (Plus) is the session; Astra stays the EXPERT escalation.
 `config.toml` is edited key by key and the previous version kept under
 `backups/<date>/` ([installation.md](installation.md)).
+
+## The installer refuses `--codex-plan pro`
+
+A ChatGPT login does not say which Pro it is. Name the tier: `pro-100`,
+`pro-200` or `pro-500` ([installation.md](installation.md)).
 
 ## Why do the Codex guards not seem to do anything?
 

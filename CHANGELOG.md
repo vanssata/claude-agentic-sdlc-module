@@ -2,7 +2,9 @@
 
 Notable changes to RiskRails (npm package `riskrails`). Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/).
 
-## [Unreleased]
+## [4.6.0] — 2026-12-03
+
+You choose who implements: the session, or parallel light workers on file-disjoint steps. Planning runs in the runtime's plan mode, a simplify pass is offered before close, and the plan names follow the current Claude and ChatGPT plans.
 
 ### Added
 - `state.py review --unlimited --by <name>`: past `REVIEW_BUDGET` the human can lift the review limit for one task, from their own terminal or as the second question of the same dialog. Later passes are ordinary reviewer verdicts, checked against their FINDINGS block. An unattended run cannot lift it, and `SUITE_BUDGET` is unchanged. The lift is journaled as `review_budget_lifted` and shown in `status`, the handoff and `task.md`.
@@ -16,7 +18,7 @@ Notable changes to RiskRails (npm package `riskrails`). Format: [Keep a Changelo
 - Codex: `free | go | plus | pro-100 | pro-200 | pro-500 | business | balanced-max`. `profiles/codex-pro.json` is now `profiles/codex-pro-200.json`, with `codex-pro-100.json` and `codex-pro-500.json` on the same token budgets, and new `codex-go.json`, `codex-free.json` and `codex-business.json` (the team, business, enterprise and edu logins, which used the Pro profile before). `--codex-plan pro` is refused — the account's login does not say which Pro it is — and an install recorded as `pro` reports drift: `state.py profile detect`, the installer and the drift dialog offer pro-100, pro-200 and pro-500, and the tables stay today's until you pick. A Codex `free` or `go` login is recognised instead of reading as unknown.
 - Every profile carries `riskrails.workers.level` (Claude pro low, max medium, ultra xhigh; Codex go and plus low, pro-100 and business medium, pro-200 and pro-500 xhigh, free off).
 - Codex profiles name the current models: `gpt-6.1-terra`, `gpt-6.2-sol`, `gpt-6.2-astra` and, for FAST on BalancedMax, `gpt-6-luna`. `profiles/codex-models.json` lists the confirmed ids with their source and date, and a test refuses a profile that names any other.
-- **Upgrade:** run `npx riskrails` again; on Codex pick your Pro tier.
+- **Upgrade:** run `npx riskrails@4.6.0`; on Codex pick your Pro tier. One flag value no longer works: `--codex-plan pro` is refused, so a script that passes it names `pro-100`, `pro-200` or `pro-500`. The old Claude names (`max20`, `max-20x`, `max_20x`) still work.
 
 ## [4.5.0] — 2026-12-02
 
@@ -204,6 +206,8 @@ Project schema 10 → 11: run `/rr-setup --update` after upgrading.
 - Risk tiers replaced by the weight and three modes (light, guarded, full); `/ai-*` and `/sdlc-*` become `/rr-*` (old names kept as aliases).
 - Guards in one Python process; task state in `.ai/state/state.json`. See "Upgrade to 3.0" in the README.
 
+[4.6.0]: https://github.com/vanssata/claude-agentic-sdlc-module/compare/v4.5.0...v4.6.0
+[4.5.0]: https://github.com/vanssata/claude-agentic-sdlc-module/compare/v4.4.0...v4.5.0
 [4.4.0]: https://github.com/vanssata/claude-agentic-sdlc-module/compare/v4.3.0...v4.4.0
 [4.3.0]: https://github.com/vanssata/claude-agentic-sdlc-module/compare/v4.2.0...v4.3.0
 [4.2.0]: https://github.com/vanssata/claude-agentic-sdlc-module/compare/v4.1.0...v4.2.0
