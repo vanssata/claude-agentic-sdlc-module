@@ -60,6 +60,8 @@ class TestRuntimeGateCodex(unittest.TestCase):  # pylint: disable=too-many-publi
         cls.gate_path = os.path.join(tmp, ".codex", "hooks", "runtime-gate.py")
         os.makedirs(os.path.dirname(cls.gate_path))
         shutil.copy(SRC_GATE, cls.gate_path)
+        shutil.copytree(os.path.join(PLUGIN, "hooks", "guard"), os.path.join(os.path.dirname(cls.gate_path), "guard"),
+                        ignore=shutil.ignore_patterns("__pycache__"))
         os.chmod(cls.gate_path, 0o755)
         env = {k: v for k, v in os.environ.items() if k not in UNSET and not GATE_VARS.match(k)}
         env["HOME"] = os.path.join(tmp, "home")
@@ -175,8 +177,9 @@ class TestRuntimeGateCodex(unittest.TestCase):  # pylint: disable=too-many-publi
         script = ("import importlib.util, json, sys\n"
                   "spec = importlib.util.spec_from_file_location('gate', sys.argv[1])\n"
                   "gate = importlib.util.module_from_spec(spec); spec.loader.exec_module(gate)\n"
-                  "gate.mark(2000000000.9, 'test', 'test')\n"
-                  "print(json.load(open(gate.STATE))['unavailable']['until'])\n")
+                  "from guard import runtime_conf, runtime_store\n"
+                  "runtime_store.mark(2000000000.9, 'test', 'test')\n"
+                  "print(json.load(open(runtime_conf.CFG.STATE))['unavailable']['until'])\n")
         env = dict(self.env, CODEX_HOME=self.codex_home, AI_RUNTIME_GATE_STATE=self.state)
         stored = subprocess.run([sys.executable, "-", self.gate_path], input=script, capture_output=True, text=True,
                                 env=env, check=False).stdout

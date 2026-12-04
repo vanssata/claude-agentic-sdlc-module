@@ -311,8 +311,9 @@ class TestRuntimeGateFable(unittest.TestCase):  # pylint: disable=too-many-publi
         script = ("import importlib.util, json, sys\n"
                   "spec = importlib.util.spec_from_file_location('gate', sys.argv[1])\n"
                   "gate = importlib.util.module_from_spec(spec); spec.loader.exec_module(gate)\n"
-                  "gate.mark(2000000000.9, 'test', 'test')\n"
-                  "print(json.load(open(gate.STATE))['unavailable']['until'])\n")
+                  "from guard import runtime_conf, runtime_store\n"
+                  "runtime_store.mark(2000000000.9, 'test', 'test')\n"
+                  "print(json.load(open(runtime_conf.CFG.STATE))['unavailable']['until'])\n")
         _, stored, _ = self.run_cmd([sys.executable, "-", GATE], script)
         self.assertEqual(sub(stored), "2000000001",
                          "a fractional expiry is rounded up, never ending the record early")

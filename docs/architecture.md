@@ -200,6 +200,19 @@ first, and a method table in the body of `PathGuard` binds it
 Nothing under `hooks/` imports `rr_state`, and `rr_state` imports nothing under
 `hooks/`.
 
+The runtime gate follows the same rule. `hooks/runtime-gate.py` stays the entry
+at the same path: it holds `pre_tool_use`, `HANDLERS`, `cli`, `statusline_main`
+and `main`, sets `CFG.ENTRY` and calls `configure()`. Its rules live in eight
+modules `hooks/guard/runtime_*.py`, by layer: `runtime_conf` (layer 0);
+`runtime_store` and `runtime_task` (layer 1); `runtime_quota` and `runtime_line`
+(layer 2); `runtime_claude` and `runtime_codex` (layer 3); `runtime_budget`
+(layer 4). The values `configure()` binds for one runtime live on one object,
+`CFG` in `runtime_conf`, so every module reads `CFG.<NAME>` and the suites
+still set it in one place. Codex trust in `/hooks` hashes the `hooks.json`
+entry, not the script, so the split needs no re-trust (probed 2026-12-04,
+codex-cli 0.166.0). `tests/test_runtime_gate_layout.py` checks the layers and
+`tests/test_runtime_gate_characterization.py` pins the output against a golden.
+
 | File | Written by | Holds |
 |---|---|---|
 | `.ai/state/state.json` | `state.py` | the task (schema 7): id, goal, workflow, mode, stage, files, tests, steps, the weight with its axes and re-scores, verify runs, review passes, the gate, the batch flag, the facts |

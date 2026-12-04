@@ -236,6 +236,9 @@ class CodexInstall(ScratchCase):  # pylint: disable=too-many-public-methods  # o
                   "hooks/guard/paths_base.py hooks/guard/paths_fs.py hooks/guard/paths_shell.py "
                   "hooks/guard/paths_human.py hooks/guard/paths_interp.py hooks/guard/paths_classify.py "
                   "hooks/guard/paths_movers.py hooks/guard/paths_bash.py "
+                  "hooks/guard/runtime_budget.py hooks/guard/runtime_claude.py hooks/guard/runtime_codex.py "
+                  "hooks/guard/runtime_conf.py hooks/guard/runtime_line.py hooks/guard/runtime_quota.py "
+                  "hooks/guard/runtime_store.py hooks/guard/runtime_task.py "
                   "hooks/dialog-gate.py hooks/update_notice.py hooks/guard/dialog.py hooks/guard/decision.py").split():
             self.check("$f installed".replace("$f", f), os.path.exists(os.path.join(self.dir, f)), "%s missing" % f)
         self.check("the guards are executable", os.access(os.path.join(self.dir, "hooks", "ai-guard.py"), os.X_OK),
