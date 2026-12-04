@@ -79,8 +79,23 @@ class Scratch(unittest.TestCase):
 class TestReadWorkers(Scratch):
     def test_missing_file_is_ask_ask_ask_null(self):
         got, warnings = rr_policy.read_workers(self.root)
-        self.assertEqual(got, {"version": 1, "workers": "ask", "research": "ask", "simplify": "ask", "workers_level": None})
+        self.assertEqual(got, {"version": 1, "workers": "ask", "research": "ask", "simplify": "ask", "architect": "ask",
+                               "workers_level": None})
         self.assertEqual(warnings, [])
+
+    def test_architect_is_read_and_an_old_file_without_it_asks(self):
+        self.put("workers.json", {"version": 1, "workers": "on", "research": "off", "simplify": "on"})
+        self.assertEqual(rr_policy.read_workers(self.root), (dict(rr_policy.WORKERS_DEFAULTS, workers="on", research="off",
+                                                                  simplify="on"), []))
+        self.put("workers.json", {"version": 1, "architect": "on"})
+        got, warnings = rr_policy.read_workers(self.root)
+        self.assertEqual((got["architect"], warnings), ("on", []))
+
+    def test_a_bad_architect_value_falls_back_with_a_warning(self):
+        self.put("workers.json", {"version": 1, "architect": "sometimes"})
+        got, warnings = rr_policy.read_workers(self.root)
+        self.assertEqual(got["architect"], "ask")
+        self.assertEqual(warnings, ["workers.json: architect must be ask, on or off, not 'sometimes'; ask applies"])
 
     def test_good_file_is_read(self):
         self.put("workers.json", {"version": 1, "workers": "on", "research": "off", "simplify": "on", "workers_level": "xhigh"})

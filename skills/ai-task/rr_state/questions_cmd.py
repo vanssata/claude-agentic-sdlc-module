@@ -140,10 +140,10 @@ def cmd_ask(args, root, rt=rr_runtime.Runtime()):
         print("WAITING_FOR_ANSWERS %s %s" % (relative, " ".join(new_ids)))
 
 
-def default_command(value):
+def default_command(kind, value):
     """The human's command that writes the project default (rr-setup's setup.py, beside this skill)."""
     setup = os.path.join(os.path.dirname(os.path.dirname(fs.ENTRY)), "rr-setup", "setup.py")
-    return "python3 %s workers --set workers=%s" % (shlex.quote(setup), value)
+    return "python3 %s workers --set %s=%s" % (shlex.quote(setup), kind, value)
 
 
 def refresh_task_md(root, state):
@@ -153,10 +153,11 @@ def refresh_task_md(root, state):
 
 
 def announce_pick(pick, in_flight):
-    """Option D (a project default): state.py never writes workers.json; it prints the command to run."""
+    """Option D of workers, option C of architect (a project default): state.py never writes workers.json; it
+    prints the command to run."""
     if pick and pick[3]:
-        print("DEFAULT_REQUESTED workers=%s — %s: %s" % (pick[2], "run it after the task closes" if in_flight else "run it now",
-                                                          default_command(pick[2])))
+        print("DEFAULT_REQUESTED %s=%s — %s: %s" % (pick[0], pick[2], "run it after the task closes" if in_flight else "run it now",
+                                                    default_command(pick[0], pick[2])))
 
 
 def apply_answers(lines, by_id, assignments, args, relative):
@@ -383,7 +384,7 @@ def choice_context(args, root, rt):
         print(warning, file=sys.stderr)
     box = choices.picks_of_questions(questions) if topic else choices.box_of(state)
     return {"topic": topic, "state": state, "path": path, "questions": questions, "cap": cap, "box": box,
-            "settings": rr_policy.read_workers(root)[0], "models": choices.tier_names(prof),
+            "settings": rr_policy.read_workers(root)[0], "models": choices.tier_names(prof), "architect": choices.architect_models(prof),
             "free": cap["from"].startswith("profile:") and "→off" in cap["from"],
             "slug": topic or (state or {}).get("task_id") or "this work"}
 
@@ -392,6 +393,9 @@ def choice_line(root, ctx, kind, res, stage=None):
     """The lines of a resolved pick: `CHOICE k=v source=… by=…` and what changes it. The change command carries
     `--stage` when the pick it changes is a stage's or the kind is per stage (research)."""
     out = ["CHOICE %s=%s source=%s by=%s" % (kind, res["value"] or "unresolved", res["source"], res["by"])]
+    if res["source"] == "plan:same":
+        out.append("this plan's strongest model is the STRONG one (%s), so there is nothing to choose" % ctx["architect"]["off"])
+        return out
     if res["source"] == "plan:free":
         out.append("no workers or research on this plan (%s)" % ctx["cap"]["from"])
         return out
@@ -411,7 +415,8 @@ def choice_show(args, root, rt):
     ctx = choice_context(args, root, rt)
     stage = ctx["state"].get("current_stage") if ctx["state"] else "intent"
     stage = stage if stage in choices.STAGES else "build"
-    shown = {kind: choices.resolve(kind, stage, ctx["settings"], ctx["box"], ctx["free"]) for kind in choices.KINDS}
+    shown = {kind: choices.resolve(kind, stage, ctx["settings"], ctx["box"], ctx["free"], ctx["architect"])
+             for kind in choices.KINDS}
     if args.json:
         print(json.dumps(dict(shown, cap=ctx["cap"], defaults=ctx["settings"], picks=ctx["box"],
                               legacy=bool(ctx["box"].get("upgrade"))), indent=2, ensure_ascii=False))
@@ -422,19 +427,20 @@ def choice_show(args, root, rt):
     print("cap: %d (%s)%s" % (ctx["cap"]["n"], ctx["cap"]["from"],
                               " · clamped by %s" % ctx["cap"]["clamped_by"] if ctx["cap"]["clamped_by"] else ""))
     if ctx["box"].get("upgrade"):
-        print("this task started before the picks existed: workers, research and simplify are off and never asked")
+        print("this task started before the picks existed: workers, research, simplify and architect are off and never asked")
 
 
 def choice_ask(args, root, rt):
     kinds = args.kind.split(",")
-    if not all(k in choices.KINDS for k in kinds) or ("simplify" in kinds and len(kinds) > 1):
-        fs.die("--kind takes workers, research, workers,research or simplify, not %r" % args.kind, 2)
+    if not all(k in choices.KINDS for k in kinds) or (len(kinds) > 1 and any(k in choices.NO_STAGE for k in kinds)):
+        fs.die("--kind takes workers, research, workers,research, simplify or architect (each of the last two alone), "
+               "not %r" % args.kind, 2)
     ctx = choice_context(args, root, rt)
     state, stage = ctx["state"], args.stage
     pending, free = choices.open_keys(ctx["questions"])
     results, items = [], []
     for kind in kinds:
-        res = choices.resolve(kind, stage, ctx["settings"], ctx["box"], ctx["free"])
+        res = choices.resolve(kind, stage, ctx["settings"], ctx["box"], ctx["free"], ctx["architect"])
         if res["source"] == "ask" and fs.ai_unattended():
             res = dict(res, value="skip" if kind == "simplify" else "off", source="unattended", by="-", ask=None)
         key = res["ask"]
@@ -457,7 +463,7 @@ def choice_ask(args, root, rt):
         elif ctx["path"] is None:
             results.append((["CHOICE_UNRECORDED %s" % kind], None))
         else:
-            item = {"question": choices.question_text(key, ctx["slug"], ctx["cap"]["n"], ctx["models"]),
+            item = {"question": choices.question_text(key, ctx["slug"], ctx["cap"]["n"], ctx["models"], ctx["architect"]),
                     "options": choices.options_for(key), "recommend": None, "context": None, "key": key}
             items.append(item)
             results.append((None, item))
@@ -470,7 +476,10 @@ def choice_ask(args, root, rt):
         task.save(root, state)
         refresh_task_md(root, state)
     for lines, item in results:
-        for line in lines or ["CHOICE_ASK %s %s" % (item["id"], item["key"].split(".")[0])]:
+        lines = lines or ["CHOICE_ASK %s %s" % (item["id"], item["key"].split(".")[0])]
+        if kinds == ["architect"]:
+            lines.insert(1, "ARCHITECT_MODEL on=%s off=%s" % (ctx["architect"]["on"], ctx["architect"]["off"]))
+        for line in lines:
             print(line)
     for line in rr_questions.render_prose([q for q in questions if q["id"] in new]):
         print(line)
@@ -503,8 +512,9 @@ def offer_choice_dialog(root, state, items, rt):
 def choice_set(args, root, rt):
     kind, value = choices.parse_pick(args.assignment)
     stage = args.stage
-    if stage is not None and (kind == "simplify" or value == "every" or stage not in choices.STAGES):
-        fs.die("--stage takes one of %s, for workers=on|off or research=on|off" % ", ".join(choices.STAGES), 2)
+    if stage is not None and (kind in choices.NO_STAGE or value == "every" or stage not in choices.STAGES):
+        fs.die("--stage takes one of %s, for workers=on|off or research=on|off (simplify and architect take none)"
+               % ", ".join(choices.STAGES), 2)
     if not args.by.strip() or not args.why.strip():
         fs.die("choice set needs --by <name> and --why <text>: the pick is journaled with both", 2)
     if args.topic:
@@ -525,13 +535,14 @@ def set_topic_pick(args, root, rt, kind, value):
     """choice set on a topic: the keyed question of that key takes the letter; a topic that never asked it gets
     the question, answered."""
     if kind == "simplify" or (kind == "research" and not args.stage):
-        fs.die("a topic's pick is workers=on|off|every, workers=on|off --stage S or research=on|off --stage S", 2)
+        fs.die("a topic's pick is workers=on|off|every, workers=on|off --stage S, research=on|off --stage S "
+               "or architect=on|off", 2)
     key = choices.key_for(kind, args.stage, per_stage=True)
     letter = {"on": "A", "off": "B", "every": "C"}[value]
     ctx = choice_context(args, root, rt)
     same = [q for q in ctx["questions"] if q["key"] and q["key"].split(".")[0] == kind]
     if not same or same[-1]["key"] != key:                       # the newest keyed question of the kind carries the pick
-        asked = {"question": choices.question_text(key, ctx["slug"], ctx["cap"]["n"], ctx["models"]),
+        asked = {"question": choices.question_text(key, ctx["slug"], ctx["cap"]["n"], ctx["models"], ctx["architect"]),
                  "options": choices.options_for(key), "recommend": None, "context": None, "key": key}
         append_asked(root, None, ctx["path"], [asked], "intent", "choice set", None, args.topic, rt=rt)
     with locks.question_lock(ctx["path"]):

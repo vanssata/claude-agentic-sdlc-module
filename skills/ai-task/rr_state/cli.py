@@ -140,16 +140,16 @@ def main():
     p.add_argument("--via", choices=["picker", "prose", "self"], default="prose")
     p.add_argument("--topic"); p.set_defaults(func=questions_cmd.cmd_answer)
 
-    p = sub.add_parser("choice", help="the workers, research and simplify picks (docs/sdlc/specs/parallel-light-workers.md)")
+    p = sub.add_parser("choice", help="the workers, research, simplify and architect picks (docs/sdlc/specs/parallel-light-workers.md)")
     p.set_defaults(func=questions_cmd.cmd_choice)
     csub = p.add_subparsers(dest="choice_action", required=True)
     c = csub.add_parser("show", help="what applies now: each pick with its source, and the cap")
     c.add_argument("--json", action="store_true"); c.add_argument("--topic")
     c = csub.add_parser("ask", help="resolve a pick at a stage: one line, or a keyed question (CHOICE_ASK Qn)")
-    c.add_argument("--kind", required=True, help="workers[,research], research or simplify")
+    c.add_argument("--kind", required=True, help="workers[,research], research, simplify or architect")
     c.add_argument("--stage", required=True, choices=["intent", "spec", "plan", "build", "close"])
     c.add_argument("--topic")
-    c = csub.add_parser("set", help="record a pick: <kind>=<value> (workers on|off|every, research on|off, simplify run|skip|done)")
+    c = csub.add_parser("set", help="record a pick: <kind>=<value> (workers on|off|every, research on|off, simplify run|skip|done, architect on|off)")
     c.add_argument("assignment"); c.add_argument("--stage", choices=["intent", "spec", "plan", "build", "close"])
     c.add_argument("--topic"); c.add_argument("--by", required=True); c.add_argument("--why", required=True)
 
@@ -212,9 +212,9 @@ def main():
     p.add_argument("--batch", action="store_true", help="the batch loop of /rr-build-all (needs --by)")
     p.add_argument("--no-batch", dest="no_batch", action="store_true", help="opt out of weight.json batch.default")
     p.add_argument("--from-topic", dest="from_topic", metavar="SLUG",
-                   help="copy the workers and research picks answered in docs/sdlc/intent/SLUG.questions.md")
+                   help="copy the workers, research and architect picks answered in docs/sdlc/intent/SLUG.questions.md")
     p.add_argument("--choice", action="append", default=[], metavar="KIND=VALUE",
-                   help="workers=on|off|every or research=on|off; repeatable")
+                   help="workers=on|off|every, research=on|off or architect=on|off; repeatable")
     p.add_argument("--plan-doc", dest="plan_doc", metavar="PATH|-",
                    help="copy the written plan to .ai/reports/<task-id>/plan.md ('-' reads stdin); not with --amend")
     p.set_defaults(func=start.cmd_start)

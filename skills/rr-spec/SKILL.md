@@ -112,17 +112,29 @@ Still in plan mode. At the spec stage ask once more:
 `$STATE choice ask --kind research --stage spec --topic <slug>`; on, the
 readers of `ai/workers.md` §Research gather the facts first.
 
-Delegate to `architect` on the STRONG tier
+Before the delegation ask which model designs:
+`$STATE choice ask --kind architect --stage spec --topic <slug>`. It prints
+`CHOICE architect=on|off …` (or `CHOICE_ASK Q<n> architect`, or
+`CHOICE_UNRECORDED architect`) and then `ARCHITECT_MODEL on=<model>
+off=<model>`. On `CHOICE_ASK` send its dialog and wait, as in §2. With the
+plan's strongest model equal to STRONG nothing is asked, and unattended under
+`ask` the pick is off.
+
+Delegate to `architect`. On `off`: the STRONG tier
 (`model: $($STATE profile --tier STRONG)` under Claude Code; under Codex the
-agent file's model is the tier). Give it the intent, the policy list, and ask for
+agent file's model is the tier). On `on`: under Claude Code `architect` with
+`model:` set to the `on=` value; under Codex the agent file pins its model, so
+spawn with no agent named, on the `on=` model, with the architect role's
+instructions in the brief. Give it the intent, the policy list, and ask for
 Requirements (numbered, testable, each naming the outcome it satisfies), Design
 (components, data flow, at least two alternatives rejected), Interfaces (exact
 shapes) and Risks. Ask it also: which tests and goldens pin each change; the failure
 cases of any requirement that moves user files (a requirement that moves, overwrites or
 deletes a user's files names them: it stops halfway, it runs twice, and what it never
-touches); who reads each text. It writes no code. Only an EXPERT trigger from
-`<home>/riskrails/routing.md` — an irreversible data-model or API
-decision — moves this to the top tier.
+touches); who reads each text. It writes no code. Only the human's pick (`on`)
+or an EXPERT trigger from `<home>/riskrails/routing.md` — an irreversible
+data-model or API decision — moves this to the top tier. An EXPERT launch may
+still ask the human for a permission confirmation, also with `on`.
 
 ## 5. Write
 
