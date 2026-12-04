@@ -1346,13 +1346,13 @@ class TestWorkersCommand(OptionsProject):
         bare = os.path.join(self.tmp, "bare")
         os.makedirs(bare)
         done = subprocess.run([sys.executable, "-I", SETUP, "workers", "--root", bare, "--set", "workers=on"],
-                              capture_output=True, text=True, encoding="utf-8", cwd=self.tmp)
+                              capture_output=True, text=True, encoding="utf-8", cwd=self.tmp, check=False)
         self.assertEqual(done.returncode, 2, done.stdout + done.stderr)
         self.assertIn(bare, done.stderr)
         self.assertIn("--root", done.stderr)
         self.assertEqual(os.listdir(bare), [], "workers --set created files in a root without .ai/")
         shown = subprocess.run([sys.executable, "-I", SETUP, "workers", "--root", bare],
-                               capture_output=True, text=True, encoding="utf-8", cwd=self.tmp)
+                               capture_output=True, text=True, encoding="utf-8", cwd=self.tmp, check=False)
         self.assertEqual(shown.returncode, 0, shown.stderr)
         self.assertEqual(os.listdir(bare), [])
 
