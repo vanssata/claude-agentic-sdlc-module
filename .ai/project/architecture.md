@@ -11,7 +11,7 @@
 |---|---|---|---|
 | PreToolUse `*` / `.*` | `hooks/ai-guard.py` → checks decision, git, paths, scope (`:32,62-71`) | deny JSON, always exit 0 | both |
 | PreToolUse `Read` | `hooks/cap-large-read.py` | deny JSON (`:50-54`) | Claude only |
-| Pre/PostToolUse `Agent` (Codex `^Agent$\|spawn_agent$`), SubagentStart/Stop | `hooks/runtime-gate.py` | allow/ask JSON (`:384,770,976`) | both |
+| Pre/PostToolUse `Agent` (Codex `^Agent$\|spawn_agent$`), SubagentStart/Stop | `hooks/runtime-gate.py` | allow/ask JSON (`guard/runtime_claude.py:120`, `guard/runtime_codex.py:202`, `guard/runtime_budget.py:79`) | both |
 | PostToolUse `AskUserQuestion` / `request_user_input`; Stop | `hooks/dialog-gate.py` | Stop `{"decision":"block"}` (`:70`), capped by `stop_blocks_max` | both |
 | UserPromptSubmit, PreCompact, SessionStart | `hooks/context-guard.py` | `{"decision":"block"}` (`:679`) | both |
 | Notification `auth_success` | `hooks/context-guard.py` | — | Claude only |
@@ -30,7 +30,7 @@
 
 - KNOWN FACT: `hooks/guard/dialog.py` (hook side) and `skills/ai-task/rr_state/dialog.py` (state side) share a name and a ledger format but no code.
 - RISK: The shared formats (decision file, consent ledger `.ai/state/consent.jsonl`, `state.json` schema 7) are parsed on both sides. A format change on one side can silently break the other.
-- KNOWN FACT: `AI_UNATTENDED` is interpreted in at least five places (`runtime-gate.py:955`, `guard/dialog.py:122`, `guard/paths.py:119`, `rr_update/gate.py:19`, `rr_state/fs.py:79`). RISK: they can drift.
+- KNOWN FACT: `AI_UNATTENDED` is interpreted in at least five places (`guard/runtime_budget.py:57`, `guard/dialog.py:122`, `guard/paths.py:119`, `rr_update/gate.py:19`, `rr_state/fs.py:79`). RISK: they can drift.
 
 ## Where state lives
 

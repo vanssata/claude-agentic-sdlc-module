@@ -1,0 +1,797 @@
+### claude: pre fable, no record
+exit: 0
+stdout: ""
+stderr: ""
+state: {"last_expert_launch": <now+0>}
+journal: []
+
+### claude: pre fable, live record
+exit: 0
+stdout: "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"allow\", \"permissionDecisionReason\": \"runtime-gate: Fable is unavailable (rate_limit) until 2100-01-01 00:00; reviewer runs on opus\", \"additionalContext\": \"runtime-gate routed this reviewer agent to opus: Fable is unavailable (rate_limit) until 2100-01-01 00:00. Its answer is opus's, not Fable's. `~/.claude/hooks/runtime-gate.py clear` re-enables Fable early.\", \"updatedInput\": {\"subagent_type\": \"reviewer\", \"prompt\": \"x\", \"model\": \"opus\"}}}\n"
+stderr: ""
+state: {"unavailable": {"reason": "rate_limit", "set_at": 1, "source": "StopFailure", "until": 4102444800}}
+journal: []
+
+### claude: pre fable, live record, task in flight (journal, home lookup)
+exit: 0
+stdout: "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"allow\", \"permissionDecisionReason\": \"runtime-gate: Fable is unavailable (rate_limit) until 2100-01-01 00:00; reviewer runs on opus\", \"additionalContext\": \"runtime-gate routed this reviewer agent to opus: Fable is unavailable (rate_limit) until 2100-01-01 00:00. Its answer is opus's, not Fable's. `~/.claude/hooks/runtime-gate.py clear` re-enables Fable early.\", \"updatedInput\": {\"subagent_type\": \"reviewer\", \"prompt\": \"x\", \"model\": \"opus\"}}}\n"
+stderr: ""
+state: {"unavailable": {"reason": "rate_limit", "set_at": 1, "source": "StopFailure", "until": 4102444800}}
+journal: ["--root <TMP>/proj event model_fallback --data {\"agent\": \"reviewer\", \"from\": \"fable\", \"to\": \"opus\", \"reason\": \"rate_limit\"}"]
+
+### claude: pre fable, live record, task in flight (journal, parent-of-hooks lookup)
+exit: 0
+stdout: "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"allow\", \"permissionDecisionReason\": \"runtime-gate: Fable is unavailable (rate_limit) until 2100-01-01 00:00; reviewer runs on opus\", \"additionalContext\": \"runtime-gate routed this reviewer agent to opus: Fable is unavailable (rate_limit) until 2100-01-01 00:00. Its answer is opus's, not Fable's. `~/.claude/hooks/runtime-gate.py clear` re-enables Fable early.\", \"updatedInput\": {\"subagent_type\": \"reviewer\", \"prompt\": \"x\", \"model\": \"opus\"}}}\n"
+stderr: ""
+state: {"unavailable": {"reason": "rate_limit", "set_at": 1, "source": "StopFailure", "until": 4102444800}}
+journal: ["--root <TMP>/proj event model_fallback --data {\"agent\": \"reviewer\", \"from\": \"fable\", \"to\": \"opus\", \"reason\": \"rate_limit\"}"]
+
+### claude: pre fable, live record, no task: no journal
+exit: 0
+stdout: "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"allow\", \"permissionDecisionReason\": \"runtime-gate: Fable is unavailable (rate_limit) until 2100-01-01 00:00; a b runs on opus\", \"additionalContext\": \"runtime-gate routed this a b agent to opus: Fable is unavailable (rate_limit) until 2100-01-01 00:00. Its answer is opus's, not Fable's. `~/.claude/hooks/runtime-gate.py clear` re-enables Fable early.\", \"updatedInput\": {\"subagent_type\": \"a b\", \"prompt\": \"x\", \"model\": \"opus\"}}}\n"
+stderr: ""
+state: {"unavailable": {"reason": "rate_limit", "set_at": 1, "source": "StopFailure", "until": 4102444800}}
+journal: []
+
+### claude: pre agent file pins fable
+exit: 0
+stdout: "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"allow\", \"permissionDecisionReason\": \"runtime-gate: Fable is unavailable (rate_limit) until 2100-01-01 00:00; architect runs on opus\", \"additionalContext\": \"runtime-gate routed this architect agent to opus: Fable is unavailable (rate_limit) until 2100-01-01 00:00. Its answer is opus's, not Fable's. `~/.claude/hooks/runtime-gate.py clear` re-enables Fable early.\", \"updatedInput\": {\"subagent_type\": \"architect\", \"prompt\": \"x\", \"model\": \"opus\"}}}\n"
+stderr: ""
+state: {"unavailable": {"reason": "rate_limit", "set_at": 1, "source": "StopFailure", "until": 4102444800}}
+journal: []
+
+### claude: pre agent file pins sonnet
+exit: 0
+stdout: ""
+stderr: ""
+state: {"unavailable": {"reason": "rate_limit", "set_at": 1, "source": "StopFailure", "until": 4102444800}}
+journal: []
+
+### claude: pre sonnet, live record
+exit: 0
+stdout: ""
+stderr: ""
+state: {"unavailable": {"reason": "rate_limit", "set_at": 1, "source": "StopFailure", "until": 4102444800}}
+journal: []
+
+### claude: pre fork ignored
+exit: 0
+stdout: ""
+stderr: ""
+state: {"unavailable": {"reason": "rate_limit", "set_at": 1, "source": "StopFailure", "until": 4102444800}}
+journal: []
+
+### claude: pre not an Agent call
+exit: 0
+stdout: ""
+stderr: ""
+state: {"unavailable": {"reason": "rate_limit", "set_at": 1, "source": "StopFailure", "until": 4102444800}}
+journal: []
+
+### claude: pre env subagent model sonnet over a fable call
+exit: 0
+stdout: "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"allow\", \"permissionDecisionReason\": \"runtime-gate: Fable is unavailable (rate_limit) until 2100-01-01 00:00; reviewer runs on opus\", \"additionalContext\": \"runtime-gate routed this reviewer agent to opus: Fable is unavailable (rate_limit) until 2100-01-01 00:00. Its answer is opus's, not Fable's. `~/.claude/hooks/runtime-gate.py clear` re-enables Fable early.\", \"updatedInput\": {\"subagent_type\": \"reviewer\", \"prompt\": \"x\", \"model\": \"opus\"}}}\n"
+stderr: ""
+state: {"unavailable": {"reason": "rate_limit", "set_at": 1, "source": "StopFailure", "until": 4102444800}}
+journal: []
+
+### claude: pre fable, FALLBACK env
+exit: 0
+stdout: "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"allow\", \"permissionDecisionReason\": \"runtime-gate: Fable is unavailable (rate_limit) until 2100-01-01 00:00; reviewer runs on sonnet\", \"additionalContext\": \"runtime-gate routed this reviewer agent to sonnet: Fable is unavailable (rate_limit) until 2100-01-01 00:00. Its answer is sonnet's, not Fable's. `~/.claude/hooks/runtime-gate.py clear` re-enables Fable early.\", \"updatedInput\": {\"subagent_type\": \"reviewer\", \"prompt\": \"x\", \"model\": \"sonnet\"}}}\n"
+stderr: ""
+state: {"unavailable": {"reason": "rate_limit", "set_at": 1, "source": "StopFailure", "until": 4102444800}}
+journal: []
+
+### claude: pre fable, expired record
+exit: 0
+stdout: ""
+stderr: ""
+state: {"last_expert_launch": <now+0>, "unavailable": {"reason": "x", "until": 1}}
+journal: []
+
+### claude: post fell back from fable
+exit: 0
+stdout: ""
+stderr: ""
+state: {"unavailable": {"reason": "fell back from Fable", "set_at": <now+0>, "source": "PostToolUse", "until": <now+900>}}
+journal: []
+
+### claude: post stayed on fable
+exit: 0
+stdout: ""
+stderr: ""
+state: absent
+journal: []
+
+### claude: post modelsUsed has opus
+exit: 0
+stdout: ""
+stderr: ""
+state: {"unavailable": {"reason": "fell back from Fable", "set_at": <now+0>, "source": "PostToolUse", "until": <now+900>}}
+journal: []
+
+### claude: stop rate_limit, fable named
+exit: 0
+stdout: ""
+stderr: ""
+state: {"unavailable": {"reason": "rate_limit", "set_at": <now+0>, "source": "StopFailure", "until": <now+3600>}}
+journal: []
+
+### claude: stop model_not_found, fable in the text
+exit: 0
+stdout: ""
+stderr: ""
+state: {"unavailable": {"reason": "model_not_found", "set_at": <now+0>, "source": "StopFailure", "until": <now+21600>}}
+journal: []
+
+### claude: stop rate_limit, recent launch
+exit: 0
+stdout: ""
+stderr: ""
+state: {"last_expert_launch": 4102444800, "unavailable": {"reason": "rate_limit", "set_at": <now+0>, "source": "StopFailure", "until": <now+3600>}}
+journal: []
+
+### claude: stop rate_limit, no fable
+exit: 0
+stdout: ""
+stderr: ""
+state: absent
+journal: []
+
+### claude: stop other error
+exit: 0
+stdout: ""
+stderr: ""
+state: absent
+journal: []
+
+### claude: subagent start is a no-op
+exit: 0
+stdout: ""
+stderr: ""
+state: {"unavailable": {"reason": "rate_limit", "set_at": 1, "source": "StopFailure", "until": 4102444800}}
+journal: []
+
+### claude: subagent stop is a no-op
+exit: 0
+stdout: ""
+stderr: ""
+state: {"unavailable": {"reason": "rate_limit", "set_at": 1, "source": "StopFailure", "until": 4102444800}}
+journal: []
+
+### claude: budget: expert not without asking
+exit: 0
+stdout: "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"ask\", \"permissionDecisionReason\": \"runtime-gate: EXPERT agents run only when asked on Test plan\"}}\n"
+stderr: ""
+state: {"last_expert_launch": <now+0>}
+journal: []
+
+### claude: budget: expert not without asking, tier by name
+exit: 0
+stdout: "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"ask\", \"permissionDecisionReason\": \"runtime-gate: EXPERT agents run only when asked on Test plan\"}}\n"
+stderr: ""
+state: absent
+journal: []
+
+### claude: budget: within max_per_task counts the launch
+exit: 0
+stdout: ""
+stderr: ""
+state: {"expert_launches": {"T-1": 1}, "last_expert_launch": <now+0>}
+journal: []
+
+### claude: budget: max_per_task reached, task in flight
+exit: 0
+stdout: "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"ask\", \"permissionDecisionReason\": \"runtime-gate: task T-1 already launched 2 EXPERT agent(s), the Test plan budget is 2\"}}\n"
+stderr: ""
+state: {"expert_launches": {"T-1": 3}, "last_expert_launch": <now+0>}
+journal: []
+
+### claude: budget: reached, AI_UNATTENDED=1
+exit: 0
+stdout: "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"additionalContext\": \"runtime-gate: task T-1 already launched 2 EXPERT agent(s), the Test plan budget is 2. It runs anyway (unattended); say so when you report it.\"}}\n"
+stderr: ""
+state: {"expert_launches": {"T-1": 3}, "last_expert_launch": <now+0>}
+journal: []
+
+### claude: budget: reached, CLAUDE_CODE_SESSION_ATTENDED=0
+exit: 0
+stdout: "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"additionalContext\": \"runtime-gate: task T-1 already launched 2 EXPERT agent(s), the Test plan budget is 2. It runs anyway (unattended); say so when you report it.\"}}\n"
+stderr: ""
+state: {"expert_launches": {"T-1": 3}, "last_expert_launch": <now+0>}
+journal: []
+
+### claude: budget: reached, no task: no count
+exit: 0
+stdout: ""
+stderr: ""
+state: {"last_expert_launch": <now+0>}
+journal: []
+
+### claude: budget: not expert
+exit: 0
+stdout: ""
+stderr: ""
+state: absent
+journal: []
+
+### claude: budget: fork skipped
+exit: 0
+stdout: ""
+stderr: ""
+state: absent
+journal: []
+
+### claude: budget: live record and not without asking
+exit: 0
+stdout: "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"ask\", \"permissionDecisionReason\": \"runtime-gate: Fable is unavailable (rate_limit) until 2100-01-01 00:00; reviewer runs on opus; runtime-gate: EXPERT agents run only when asked on Test plan\", \"additionalContext\": \"runtime-gate routed this reviewer agent to opus: Fable is unavailable (rate_limit) until 2100-01-01 00:00. Its answer is opus's, not Fable's. `~/.claude/hooks/runtime-gate.py clear` re-enables Fable early.\", \"updatedInput\": {\"subagent_type\": \"reviewer\", \"prompt\": \"x\", \"model\": \"opus\"}}}\n"
+stderr: ""
+state: {"unavailable": {"reason": "rate_limit", "set_at": 1, "source": "StopFailure", "until": 4102444800}}
+journal: []
+
+### claude: budget: profile without budgets
+exit: 0
+stdout: ""
+stderr: ""
+state: {"last_expert_launch": <now+0>}
+journal: []
+
+### claude: cli status inactive
+exit: 0
+stdout: "inactive: model: fable agents run on Fable\n"
+stderr: ""
+state: absent
+journal: []
+
+### claude: cli status active
+exit: 0
+stdout: "active: Fable -> opus until 2100-01-01 00:00 (rate_limit, from StopFailure)\n"
+stderr: ""
+state: {"unavailable": {"reason": "rate_limit", "set_at": 1, "source": "StopFailure", "until": 4102444800}}
+journal: []
+
+### claude: cli quota unknown
+exit: 0
+stdout: "quota (claude): unknown \u2014 no statusline or rollout seen yet\n"
+stderr: ""
+state: absent
+journal: []
+
+### claude: cli quota --json unknown
+exit: 0
+stdout: "{\"runtime\": \"claude\", \"weekly_pct\": null, \"five_hour_pct\": null, \"resets_at\": 0, \"seen_at\": 0, \"source\": null, \"stale\": true}\n"
+stderr: ""
+state: absent
+journal: []
+
+### claude: cli quota seen
+exit: 0
+stdout: "quota (claude, from statusline): weekly 42%, 5-hour 12%, seen 2100-01-01 00:00, resets 2100-01-01 00:00\n"
+stderr: ""
+state: {"quota": {"five_hour_pct": 12, "resets_at": 4102444800, "seen_at": 4102444800, "source": "statusline", "weekly_pct": 41.5}}
+journal: []
+
+### claude: cli quota --json seen
+exit: 0
+stdout: "{\"runtime\": \"claude\", \"weekly_pct\": 41.5, \"five_hour_pct\": 12, \"resets_at\": 4102444800, \"seen_at\": 4102444800, \"source\": \"statusline\", \"stale\": false}\n"
+stderr: ""
+state: {"quota": {"five_hour_pct": 12, "resets_at": 4102444800, "seen_at": 4102444800, "source": "statusline", "weekly_pct": 41.5}}
+journal: []
+
+### claude: cli quota stale
+exit: 0
+stdout: "quota (claude, from statusline): weekly 42%, 5-hour 12%, seen 2001-09-09 01:46 \u2014 stale\n"
+stderr: ""
+state: {"quota": {"five_hour_pct": 12, "resets_at": 0, "seen_at": 1000000000, "source": "statusline", "weekly_pct": 41.5}}
+journal: []
+
+### claude: cli set with reason
+exit: 0
+stdout: "active: Fable -> opus until <now+7200> (manual test, from cli)\n"
+stderr: ""
+state: {"unavailable": {"reason": "manual test", "set_at": <now+0>, "source": "cli", "until": <now+7200>}}
+journal: []
+
+### claude: cli set keeps a longer record
+exit: 0
+stdout: "active: Fable -> opus until 2100-01-01 00:00 (rate_limit, from StopFailure)\n"
+stderr: ""
+state: {"unavailable": {"reason": "rate_limit", "set_at": 1, "source": "StopFailure", "until": 4102444800}}
+journal: []
+
+### claude: cli set without seconds: usage
+exit: 2
+stdout: ""
+stderr: "usage: runtime-gate.py status | quota [--json] | clear | set <seconds> [reason] | statusline [--context] [--then <cmd>] < json\n"
+state: absent
+journal: []
+
+### claude: cli clear
+exit: 0
+stdout: "cleared\n"
+stderr: ""
+state: {"keep": "me"}
+journal: []
+
+### claude: cli unknown command: usage
+exit: 2
+stdout: ""
+stderr: "usage: runtime-gate.py status | quota [--json] | clear | set <seconds> [reason] | statusline [--context] [--then <cmd>] < json\n"
+state: absent
+journal: []
+
+### claude: statusline plain
+exit: 0
+stdout: ""
+stderr: ""
+state: {"quota": {"five_hour_pct": 12.4, "resets_at": 4102444800, "seen_at": <now+0>, "source": "statusline", "weekly_pct": 41.0}}
+journal: []
+
+### claude: statusline --context
+exit: 0
+stdout: "\u001b[36mOpus 5.5 [1m] high \u00b7 123k/1000k (12%)\u001b[00m\n"
+stderr: ""
+state: {"quota": {"five_hour_pct": 12.4, "resets_at": 4102444800, "seen_at": <now+0>, "source": "statusline", "weekly_pct": 41.0}}
+journal: []
+
+### claude: statusline --line
+exit: 0
+stdout: "\u001b[01;32mtester@<HOST>\u001b[00m:\u001b[01;34m<TMP>/proj\u001b[00m \u001b[02m|\u001b[00m \u001b[33m5h:12% (\u21bb00:00) 7d:41% (\u21bbFri 00:00)\u001b[00m \u001b[02m|\u001b[00m \u001b[32m$1.23\u001b[00m\n"
+stderr: ""
+state: {"quota": {"five_hour_pct": 12.4, "resets_at": 4102444800, "seen_at": <now+0>, "source": "statusline", "weekly_pct": 41.0}}
+journal: []
+
+### claude: statusline --line, git branch
+exit: 0
+stdout: "\u001b[01;32mtester@<HOST>\u001b[00m:\u001b[01;34m<TMP>/proj\u001b[00m \u001b[02m|\u001b[00m \u001b[35mfeature\u001b[00m \u001b[02m|\u001b[00m \u001b[36mT-1 \u00b7 guarded \u00b7 build\u001b[00m \u001b[02m|\u001b[00m \u001b[33m5h:12% (\u21bb00:00) 7d:41% (\u21bbFri 00:00)\u001b[00m \u001b[02m|\u001b[00m \u001b[32m$1.23\u001b[00m\n"
+stderr: ""
+state: {"quota": {"five_hour_pct": 12.4, "resets_at": 4102444800, "seen_at": <now+0>, "source": "statusline", "weekly_pct": 41.0}}
+journal: []
+
+### claude: statusline --line --context, task waiting on you
+exit: 0
+stdout: "\u001b[36mOpus 5.5 [1m] high \u00b7 123k/1000k (12%)\u001b[00m\n\u001b[01;32mtester@<HOST>\u001b[00m:\u001b[01;34m<TMP>/proj\u001b[00m \u001b[02m|\u001b[00m \u001b[36mT-1 \u00b7 guarded \u00b7 build waiting on you: D3 D4 Q2\u001b[00m \u001b[02m|\u001b[00m \u001b[33m5h:12% (\u21bb00:00) 7d:41% (\u21bbFri 00:00)\u001b[00m \u001b[02m|\u001b[00m \u001b[32m$1.23\u001b[00m\n"
+stderr: ""
+state: {"quota": {"five_hour_pct": 12.4, "resets_at": 4102444800, "seen_at": <now+0>, "source": "statusline", "weekly_pct": 41.0}}
+journal: []
+
+### claude: statusline --then passes input and exit code
+exit: 3
+stdout: "{\"rate_limits\": {\"five_hour\": {\"used_percentage\": 12.4, \"resets_at\": 4102444800}, \"seven_day\": {\"used_percentage\": 41, \"resets_at\": \"2100-01-01T00:00:00Z\"}}, \"model\": {\"display_name\": \"Opus 5.5 [1m]\"}, \"effort\": {\"level\": \"high\"}, \"cost\": {\"total_cost_usd\": 1.234}, \"context_window\": {\"context_window_size\": 1000000, \"current_usage\": {\"input_tokens\": 100000, \"cache_read_input_tokens\": 23000}}, \"workspace\": {\"current_dir\": \"<TMP>/proj\"}}\n"
+stderr: ""
+state: {"quota": {"five_hour_pct": 12.4, "resets_at": 4102444800, "seen_at": <now+0>, "source": "statusline", "weekly_pct": 41.0}}
+journal: []
+
+### claude: statusline --context --line --then
+exit: 0
+stdout: "\u001b[36mOpus 5.5 [1m] high \u00b7 123k/1000k (12%)\u001b[00m\n\u001b[01;32mtester@<HOST>\u001b[00m:\u001b[01;34m<TMP>/proj\u001b[00m \u001b[02m|\u001b[00m \u001b[33m5h:12% (\u21bb00:00) 7d:41% (\u21bbFri 00:00)\u001b[00m \u001b[02m|\u001b[00m \u001b[32m$1.23\u001b[00m\nthen\n"
+stderr: ""
+state: {"quota": {"five_hour_pct": 12.4, "resets_at": 4102444800, "seen_at": <now+0>, "source": "statusline", "weekly_pct": 41.0}}
+journal: []
+
+### claude: statusline --then blank
+exit: 0
+stdout: ""
+stderr: ""
+state: {"quota": {"five_hour_pct": 12.4, "resets_at": 4102444800, "seen_at": <now+0>, "source": "statusline", "weekly_pct": 41.0}}
+journal: []
+
+### claude: statusline weekly limit records
+exit: 0
+stdout: ""
+stderr: ""
+state: {"quota": {"five_hour_pct": 3.0, "resets_at": 4102444800, "seen_at": <now+0>, "source": "statusline", "weekly_pct": 95.0}, "unavailable": {"reason": "weekly limit 95% used", "set_at": <now+0>, "source": "statusline", "until": 4102444800}}
+journal: []
+
+### claude: statusline weekly limit, no reset time
+exit: 0
+stdout: ""
+stderr: ""
+state: {"quota": {"five_hour_pct": null, "resets_at": 0, "seen_at": <now+0>, "source": "statusline", "weekly_pct": 99.0}, "unavailable": {"reason": "weekly limit 99% used", "set_at": <now+0>, "source": "statusline", "until": <now+3600>}}
+journal: []
+
+### claude: statusline weekly limit, profile fable false
+exit: 0
+stdout: ""
+stderr: ""
+state: {"quota": {"five_hour_pct": null, "resets_at": 4102444800, "seen_at": <now+0>, "source": "statusline", "weekly_pct": 99.0}}
+journal: []
+
+### claude: statusline WEEKLY_PCT env
+exit: 0
+stdout: ""
+stderr: ""
+state: {"quota": {"five_hour_pct": null, "resets_at": 4102444800, "seen_at": <now+0>, "source": "statusline", "weekly_pct": 41.0}, "unavailable": {"reason": "weekly limit 41% used", "set_at": <now+0>, "source": "statusline", "until": 4102444800}}
+journal: []
+
+### claude: statusline gate off
+exit: 0
+stdout: "\u001b[36mm\u001b[00m\n"
+stderr: ""
+state: absent
+journal: []
+
+### claude: statusline malformed stdin
+exit: 0
+stdout: ""
+stderr: ""
+state: absent
+journal: []
+
+### claude: gate off: no reroute
+exit: 0
+stdout: ""
+stderr: ""
+state: {"unavailable": {"reason": "rate_limit", "set_at": 1, "source": "StopFailure", "until": 4102444800}}
+journal: []
+
+### claude: malformed stdin
+exit: 0
+stdout: ""
+stderr: ""
+state: absent
+journal: []
+
+### claude: non-dict stdin
+exit: 0
+stdout: ""
+stderr: ""
+state: absent
+journal: []
+
+### claude: empty stdin
+exit: 0
+stdout: ""
+stderr: ""
+state: absent
+journal: []
+
+### claude: unknown event
+exit: 0
+stdout: ""
+stderr: ""
+state: {"unavailable": {"reason": "rate_limit", "set_at": 1, "source": "StopFailure", "until": 4102444800}}
+journal: []
+
+### claude: state file is not an object
+exit: 0
+stdout: ""
+stderr: ""
+state: {"last_expert_launch": <now+0>}
+journal: []
+
+### codex: pre role, no record
+exit: 0
+stdout: ""
+stderr: ""
+state: {"last_expert_launch": <now+0>, "quota_checked_at": <now+0>}
+journal: []
+
+### codex: pre role with twin, live record
+exit: 0
+stdout: "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"allow\", \"additionalContext\": \"runtime-gate: gpt-6.2-astra is unavailable (rate_limit) until 2100-01-01 00:00. ai-expert runs on gpt-6.2-sol as ai-expert-strong instead, so its answer is gpt-6.2-sol's, not gpt-6.2-astra's. Say so when you report it. `runtime-gate.py clear` re-enables the expert model early.\", \"updatedInput\": {\"message\": \"x\", \"agent_type\": \"ai-expert-strong\"}}}\n"
+stderr: ""
+state: {"quota_checked_at": <now+0>, "unavailable": {"reason": "rate_limit", "set_at": 1, "source": "StopFailure", "until": 4102444800}}
+journal: []
+
+### codex: pre role with twin, task in flight (journal, home lookup)
+exit: 0
+stdout: "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"allow\", \"additionalContext\": \"runtime-gate: gpt-6.2-astra is unavailable (rate_limit) until 2100-01-01 00:00. ai-expert runs on gpt-6.2-sol as ai-expert-strong instead, so its answer is gpt-6.2-sol's, not gpt-6.2-astra's. Say so when you report it. `runtime-gate.py clear` re-enables the expert model early.\", \"updatedInput\": {\"message\": \"x\", \"agent_type\": \"ai-expert-strong\"}}}\n"
+stderr: ""
+state: {"quota_checked_at": <now+0>, "unavailable": {"reason": "rate_limit", "set_at": 1, "source": "StopFailure", "until": 4102444800}}
+journal: ["--root <TMP>/proj event model_fallback --data {\"agent\": \"ai-expert\", \"from\": \"gpt-6.2-astra\", \"to\": \"gpt-6.2-sol\", \"reason\": \"rate_limit\"}"]
+
+### codex: pre no role, task in flight (journal, parent-of-hooks lookup)
+exit: 0
+stdout: "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"allow\", \"additionalContext\": \"runtime-gate: gpt-6.2-astra is unavailable (rate_limit) until 2100-01-01 00:00. the expert agent runs on gpt-6.2-sol instead, so its answer is gpt-6.2-sol's, not gpt-6.2-astra's. Say so when you report it. `runtime-gate.py clear` re-enables the expert model early.\", \"updatedInput\": {\"message\": \"x\", \"model\": \"gpt-6.2-sol\", \"reasoning_effort\": \"high\"}}}\n"
+stderr: ""
+state: {"quota_checked_at": <now+0>, "unavailable": {"reason": "rate_limit", "set_at": 1, "source": "StopFailure", "until": 4102444800}}
+journal: ["--root <TMP>/proj event model_fallback --data {\"agent\": \"the expert agent\", \"from\": \"gpt-6.2-astra\", \"to\": \"gpt-6.2-sol\", \"reason\": \"rate_limit\"}"]
+
+### codex: pre role without twin, live record
+exit: 0
+stdout: "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"additionalContext\": \"runtime-gate: gpt-6.2-astra is unavailable (rate_limit) until 2100-01-01 00:00. ai-lone is not rerouted (ai-lone pins gpt-6.2-astra in its agent file, which Codex applies over the call's model, and there is no usable ai-lone-strong twin: one whose file declares that name and pins a model below gpt-6.2-astra): it runs on gpt-6.2-astra and may fail the same way. Say so when you report it. `runtime-gate.py clear` re-enables the expert model early.\"}}\n"
+stderr: ""
+state: {"quota_checked_at": <now+0>, "unavailable": {"reason": "rate_limit", "set_at": 1, "source": "StopFailure", "until": 4102444800}}
+journal: []
+
+### codex: pre no role, model on the call, live record
+exit: 0
+stdout: "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"allow\", \"additionalContext\": \"runtime-gate: gpt-6.2-astra is unavailable (rate_limit) until 2100-01-01 00:00. the expert agent runs on gpt-6.2-sol instead, so its answer is gpt-6.2-sol's, not gpt-6.2-astra's. Say so when you report it. `runtime-gate.py clear` re-enables the expert model early.\", \"updatedInput\": {\"message\": \"x\", \"model\": \"gpt-6.2-sol\", \"reasoning_effort\": \"high\"}}}\n"
+stderr: ""
+state: {"quota_checked_at": <now+0>, "unavailable": {"reason": "rate_limit", "set_at": 1, "source": "StopFailure", "until": 4102444800}}
+journal: []
+
+### codex: pre no role, model on the call, FALLBACK_EFFORT env
+exit: 0
+stdout: "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"allow\", \"additionalContext\": \"runtime-gate: gpt-6.2-astra is unavailable (rate_limit) until 2100-01-01 00:00. the expert agent runs on gpt-6.2-sol instead, so its answer is gpt-6.2-sol's, not gpt-6.2-astra's. Say so when you report it. `runtime-gate.py clear` re-enables the expert model early.\", \"updatedInput\": {\"message\": \"x\", \"model\": \"gpt-6.2-sol\", \"reasoning_effort\": \"medium\"}}}\n"
+stderr: ""
+state: {"quota_checked_at": <now+0>, "unavailable": {"reason": "rate_limit", "set_at": 1, "source": "StopFailure", "until": 4102444800}}
+journal: []
+
+### codex: pre no role, config default is not expert
+exit: 0
+stdout: ""
+stderr: ""
+state: {"quota_checked_at": <now+0>, "unavailable": {"reason": "rate_limit", "set_at": 1, "source": "StopFailure", "until": 4102444800}}
+journal: []
+
+### codex: pre role of another model, live record
+exit: 0
+stdout: ""
+stderr: ""
+state: {"quota_checked_at": <now+0>, "unavailable": {"reason": "rate_limit", "set_at": 1, "source": "StopFailure", "until": 4102444800}}
+journal: []
+
+### codex: pre MODE=context, role with twin
+exit: 0
+stdout: "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"additionalContext\": \"runtime-gate: gpt-6.2-astra is unavailable (rate_limit) until 2100-01-01 00:00. ai-expert is not rerouted (AI_RUNTIME_GATE_MODE=context): it runs on gpt-6.2-astra and may fail the same way. Say so when you report it. `runtime-gate.py clear` re-enables the expert model early.\"}}\n"
+stderr: ""
+state: {"quota_checked_at": <now+0>, "unavailable": {"reason": "rate_limit", "set_at": 1, "source": "StopFailure", "until": 4102444800}}
+journal: []
+
+### codex: pre namespaced spawn_agent, subagent_type
+exit: 0
+stdout: "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"allow\", \"additionalContext\": \"runtime-gate: gpt-6.2-astra is unavailable (rate_limit) until 2100-01-01 00:00. ai-expert runs on gpt-6.2-sol as ai-expert-strong instead, so its answer is gpt-6.2-sol's, not gpt-6.2-astra's. Say so when you report it. `runtime-gate.py clear` re-enables the expert model early.\", \"updatedInput\": {\"message\": \"x\", \"subagent_type\": \"ai-expert-strong\"}}}\n"
+stderr: ""
+state: {"quota_checked_at": <now+0>, "unavailable": {"reason": "rate_limit", "set_at": 1, "source": "StopFailure", "until": 4102444800}}
+journal: []
+
+### codex: pre not an agent tool
+exit: 0
+stdout: ""
+stderr: ""
+state: {"unavailable": {"reason": "rate_limit", "set_at": 1, "source": "StopFailure", "until": 4102444800}}
+journal: []
+
+### codex: pre project agent file wins
+exit: 0
+stdout: "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"allow\", \"additionalContext\": \"runtime-gate: gpt-6.2-astra is unavailable (rate_limit) until 2100-01-01 00:00. mine runs on gpt-6.1-terra as mine-strong instead, so its answer is gpt-6.1-terra's, not gpt-6.2-astra's. Say so when you report it. `runtime-gate.py clear` re-enables the expert model early.\", \"updatedInput\": {\"message\": \"x\", \"agent_type\": \"mine-strong\"}}}\n"
+stderr: ""
+state: {"quota_checked_at": <now+0>, "unavailable": {"reason": "rate_limit", "set_at": 1, "source": "StopFailure", "until": 4102444800}}
+journal: ["--root <TMP>/proj event model_fallback --data {\"agent\": \"mine\", \"from\": \"gpt-6.2-astra\", \"to\": \"gpt-6.1-terra\", \"reason\": \"rate_limit\"}"]
+
+### codex: post rate limit in the result
+exit: 0
+stdout: ""
+stderr: ""
+state: {"unavailable": {"reason": "rate_limit", "set_at": <now+0>, "source": "PostToolUse", "until": <now+3600>}}
+journal: []
+
+### codex: post model unavailable (long ttl)
+exit: 0
+stdout: ""
+stderr: ""
+state: {"unavailable": {"reason": "model_unavailable", "set_at": <now+0>, "source": "PostToolUse", "until": <now+21600>}}
+journal: []
+
+### codex: post overloaded
+exit: 0
+stdout: ""
+stderr: ""
+state: {"unavailable": {"reason": "overloaded", "set_at": <now+0>, "source": "PostToolUse", "until": <now+3600>}}
+journal: []
+
+### codex: post no signal
+exit: 0
+stdout: ""
+stderr: ""
+state: absent
+journal: []
+
+### codex: post not expert
+exit: 0
+stdout: ""
+stderr: ""
+state: absent
+journal: []
+
+### codex: stop rate limit, expert model
+exit: 0
+stdout: ""
+stderr: ""
+state: {"unavailable": {"reason": "rate_limit", "set_at": <now+0>, "source": "SubagentStop", "until": <now+3600>}}
+journal: []
+
+### codex: stop quota error, role pins expert
+exit: 0
+stdout: ""
+stderr: ""
+state: {"unavailable": {"reason": "rate_limit", "set_at": <now+0>, "source": "SubagentStop", "until": <now+3600>}}
+journal: []
+
+### codex: stop rate limit, terra agent
+exit: 0
+stdout: ""
+stderr: ""
+state: absent
+journal: []
+
+### codex: stop rate limit, recent launch
+exit: 0
+stdout: ""
+stderr: ""
+state: {"last_fable_launch": 4102444800, "unavailable": {"reason": "rate_limit", "set_at": <now+0>, "source": "SubagentStop", "until": <now+3600>}}
+journal: []
+
+### codex: stop no signal
+exit: 0
+stdout: ""
+stderr: ""
+state: absent
+journal: []
+
+### codex: start on expert during an outage
+exit: 0
+stdout: "{\"hookSpecificOutput\": {\"hookEventName\": \"SubagentStart\", \"additionalContext\": \"runtime-gate: you run on gpt-6.2-astra, which is unavailable (rate_limit) until 2100-01-01 00:00; this launch was not rerouted to gpt-6.2-sol. If you hit a rate limit or an unavailable model, stop and say so instead of retrying.\"}}\n"
+stderr: ""
+state: {"unavailable": {"reason": "rate_limit", "set_at": 1, "source": "StopFailure", "until": 4102444800}}
+journal: ["--root <TMP>/proj event missed_reroute --data {\"agent\": \"ai-lone\", \"model\": \"gpt-6.2-astra\", \"reason\": \"rate_limit\"}"]
+
+### codex: start on expert, no task
+exit: 0
+stdout: "{\"hookSpecificOutput\": {\"hookEventName\": \"SubagentStart\", \"additionalContext\": \"runtime-gate: you run on gpt-6.2-astra, which is unavailable (rate_limit) until 2100-01-01 00:00; this launch was not rerouted to gpt-6.2-sol. If you hit a rate limit or an unavailable model, stop and say so instead of retrying.\"}}\n"
+stderr: ""
+state: {"unavailable": {"reason": "rate_limit", "set_at": 1, "source": "StopFailure", "until": 4102444800}}
+journal: []
+
+### codex: start on expert, MODE=context
+exit: 0
+stdout: ""
+stderr: ""
+state: {"unavailable": {"reason": "rate_limit", "set_at": 1, "source": "StopFailure", "until": 4102444800}}
+journal: []
+
+### codex: start on expert, no record
+exit: 0
+stdout: ""
+stderr: ""
+state: absent
+journal: []
+
+### codex: budget: expert not without asking explains
+exit: 0
+stdout: "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"additionalContext\": \"runtime-gate: EXPERT agents run only when asked on Test plan. It runs anyway (Codex cannot ask); say so when you report it.\"}}\n"
+stderr: ""
+state: {"last_expert_launch": <now+0>, "quota_checked_at": <now+0>}
+journal: []
+
+### codex: budget: reached, task in flight
+exit: 0
+stdout: "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"additionalContext\": \"runtime-gate: task T-1 already launched 1 EXPERT agent(s), the Test plan budget is 1. It runs anyway (Codex cannot ask); say so when you report it.\"}}\n"
+stderr: ""
+state: {"expert_launches": {"T-1": 2}, "last_expert_launch": <now+0>, "quota_checked_at": <now+0>}
+journal: []
+
+### codex: budget: rerouted launch is rated by its twin
+exit: 0
+stdout: "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"allow\", \"additionalContext\": \"runtime-gate: gpt-6.2-astra is unavailable (rate_limit) until 2100-01-01 00:00. ai-expert runs on gpt-6.2-sol as ai-expert-strong instead, so its answer is gpt-6.2-sol's, not gpt-6.2-astra's. Say so when you report it. `runtime-gate.py clear` re-enables the expert model early.\", \"updatedInput\": {\"message\": \"x\", \"agent_type\": \"ai-expert-strong\"}}}\n"
+stderr: ""
+state: {"quota_checked_at": <now+0>, "unavailable": {"reason": "rate_limit", "set_at": 1, "source": "StopFailure", "until": 4102444800}}
+journal: []
+
+### codex: budget: reached, AI_UNATTENDED=1
+exit: 0
+stdout: "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"additionalContext\": \"runtime-gate: task T-1 already launched 1 EXPERT agent(s), the Test plan budget is 1. It runs anyway (Codex cannot ask); say so when you report it.\"}}\n"
+stderr: ""
+state: {"expert_launches": {"T-1": 2}, "last_expert_launch": <now+0>, "quota_checked_at": <now+0>}
+journal: []
+
+### codex: budget: within max counts the launch
+exit: 0
+stdout: ""
+stderr: ""
+state: {"expert_launches": {"T-1": 1}, "last_expert_launch": <now+0>, "quota_checked_at": <now+0>}
+journal: []
+
+### codex: budget: non-expert role
+exit: 0
+stdout: ""
+stderr: ""
+state: {"quota_checked_at": <now+0>}
+journal: []
+
+### codex: cli status inactive
+exit: 0
+stdout: "inactive: EXPERT agents run on gpt-6.2-astra\n"
+stderr: ""
+state: absent
+journal: []
+
+### codex: cli status active
+exit: 0
+stdout: "active: gpt-6.2-astra -> gpt-6.2-sol until 2100-01-01 00:00 (rate_limit, from StopFailure)\n"
+stderr: ""
+state: {"unavailable": {"reason": "rate_limit", "set_at": 1, "source": "StopFailure", "until": 4102444800}}
+journal: []
+
+### codex: cli set with reason
+exit: 0
+stdout: "active: gpt-6.2-astra -> gpt-6.2-sol until <now+7200> (why, from cli)\n"
+stderr: ""
+state: {"unavailable": {"reason": "why", "set_at": <now+0>, "source": "cli", "until": <now+7200>}}
+journal: []
+
+### codex: cli clear
+exit: 0
+stdout: "cleared\n"
+stderr: ""
+state: {}
+journal: []
+
+### codex: cli usage
+exit: 2
+stdout: ""
+stderr: "usage: runtime-gate.py status | quota [--json] | clear | set <seconds> [reason] | statusline [--context] [--then <cmd>] < json\n"
+state: absent
+journal: []
+
+### codex: cli quota, no rollout
+exit: 0
+stdout: "quota (codex): unknown \u2014 no statusline or rollout seen yet\n"
+stderr: ""
+state: {"quota_checked_at": <now+0>}
+journal: []
+
+### codex: cli quota from a rollout
+exit: 0
+stdout: "quota (codex, from rollout): weekly 40%, 5-hour 12%, seen 2100-01-01 00:00, resets 2100-01-01 00:00\n"
+stderr: ""
+state: {"quota": {"five_hour_pct": 12.5, "resets_at": 4102444800, "seen_at": 4102444800, "source": "rollout", "weekly_pct": 40.0}, "quota_checked_at": <now+0>}
+journal: []
+
+### codex: cli quota --json from a rollout
+exit: 0
+stdout: "{\"runtime\": \"codex\", \"weekly_pct\": 40.0, \"five_hour_pct\": 12.5, \"resets_at\": 4102444800, \"seen_at\": 4102444800, \"source\": \"rollout\", \"stale\": false}\n"
+stderr: ""
+state: {"quota": {"five_hour_pct": 12.5, "resets_at": 4102444800, "seen_at": 4102444800, "source": "rollout", "weekly_pct": 40.0}, "quota_checked_at": <now+0>}
+journal: []
+
+### codex: cli quota, rollout already read this minute
+exit: 0
+stdout: "{\"runtime\": \"codex\", \"weekly_pct\": null, \"five_hour_pct\": null, \"resets_at\": 0, \"seen_at\": 0, \"source\": null, \"stale\": true}\n"
+stderr: ""
+state: {"quota_checked_at": 4102444800}
+journal: []
+
+### codex: cli quota, rollout without limits
+exit: 0
+stdout: "{\"runtime\": \"codex\", \"weekly_pct\": null, \"five_hour_pct\": null, \"resets_at\": 0, \"seen_at\": 0, \"source\": null, \"stale\": true}\n"
+stderr: ""
+state: {"quota_checked_at": <now+0>}
+journal: []
+
+### codex: pre refreshes the quota from a rollout
+exit: 0
+stdout: ""
+stderr: ""
+state: {"quota": {"five_hour_pct": 12.5, "resets_at": 4102444800, "seen_at": 4102444800, "source": "rollout", "weekly_pct": 40.0}, "quota_checked_at": <now+0>}
+journal: []
+
+### codex: statusline codex: no weekly check
+exit: 0
+stdout: "\u001b[36mgpt high \u00b7 123k/1000k (12%)\u001b[00m\n"
+stderr: ""
+state: absent
+journal: []
+
+### codex: gate off
+exit: 0
+stdout: ""
+stderr: ""
+state: {"unavailable": {"reason": "rate_limit", "set_at": 1, "source": "StopFailure", "until": 4102444800}}
+journal: []
+
+### codex: malformed stdin
+exit: 0
+stdout: ""
+stderr: ""
+state: absent
+journal: []
+
+### codex: unknown event
+exit: 0
+stdout: ""
+stderr: ""
+state: {"unavailable": {"reason": "rate_limit", "set_at": 1, "source": "StopFailure", "until": 4102444800}}
+journal: []

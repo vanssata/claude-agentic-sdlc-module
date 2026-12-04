@@ -63,11 +63,12 @@ class TestStatuslineTask(unittest.TestCase):
         return text.replace("\033[36m", "").replace("\033[00m", "").strip()
 
     def test_no_task_no_decision_is_the_unchanged_line(self):
-        old = os.path.join(self.tmp, "old-gate.py")
-        shown = subprocess.run(["git", "-C", PLUGIN, "show", "HEAD:hooks/runtime-gate.py"], capture_output=True,
-                               check=True)
-        with open(old, "wb") as fh:
-            fh.write(shown.stdout)
+        # HEAD's hook and, once HEAD is the split, its guard/ modules beside it
+        old = os.path.join(self.tmp, "old", "hooks", "runtime-gate.py")
+        os.makedirs(os.path.dirname(old))
+        archive = subprocess.run(["git", "-C", PLUGIN, "archive", "HEAD", "hooks/runtime-gate.py", "hooks/guard"],
+                                 capture_output=True, check=True)
+        subprocess.run(["tar", "-x", "-C", os.path.join(self.tmp, "old")], input=archive.stdout, check=True)
         for state in (None, '{"task_id": null}', "not json"):
             with self.subTest(state=state):
                 if state is not None:

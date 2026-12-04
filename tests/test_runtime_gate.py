@@ -30,6 +30,7 @@ CYAN = "\033[36m%s\033[00m"
 TWIN_OF = "test-runtime-gate.sh"
 
 SRC_GATE = os.path.join(PLUGIN, "hooks", "runtime-gate.py")
+SRC_GUARD = os.path.join(PLUGIN, "hooks", "guard")
 FIX = os.path.join(FIXTURES, "codex-hooks")
 RESOLVE = os.path.join(PLUGIN, "scripts", "resolve-profile.py")
 GATE_VARS = re.compile(r"^(AI_RUNTIME_GATE|CLAUDE_FABLE_GATE|CODEX_MODEL_GATE)[A-Z_]*$")
@@ -110,6 +111,7 @@ class TestRuntimeGate(unittest.TestCase):  # pylint: disable=too-many-public-met
             os.makedirs(d)
         for d in (cl + "/hooks", cx + "/hooks"):
             shutil.copy(SRC_GATE, d)
+            shutil.copytree(SRC_GUARD, d + "/guard", ignore=shutil.ignore_patterns("__pycache__"))
         cls.g = cl + "/hooks/runtime-gate.py"
         cls.cxg = cx + "/hooks/runtime-gate.py"
         write(cl + "/agents/architect.md", "---\nname: architect\nmodel: fable[1m]\n---\nbody\n")
@@ -694,14 +696,15 @@ class TestRuntimeGate(unittest.TestCase):  # pylint: disable=too-many-public-met
         """CPython raises RecursionError, not ValueError, on deeply nested JSON: every
         reader that skips or defaults on malformed JSON must do the same for it."""
         # pylint: disable=import-outside-toplevel,protected-access
-        import importlib.util
         deep = "[" * 200000
         old_home = os.environ.get("HOME")
         os.environ["HOME"] = self.env["HOME"]
         try:
-            spec = importlib.util.spec_from_file_location("runtime_gate_deep", self.g)
-            mod = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(mod)
+            sys.path.insert(0, os.path.join(PLUGIN, "hooks"))
+            try:
+                from guard import runtime_claude, runtime_conf, runtime_quota, runtime_store, runtime_task
+            finally:
+                sys.path.pop(0)
         finally:
             if old_home is None:
                 os.environ.pop("HOME", None)
@@ -720,37 +723,37 @@ class TestRuntimeGate(unittest.TestCase):  # pylint: disable=too-many-public-met
                 home = os.path.join(d, "home-" + name)
                 os.makedirs(os.path.join(home, "riskrails"), exist_ok=True)
                 write(os.path.join(home, "riskrails", "profile.json"), bad)
-                self.assertEqual(mod.profile_tier(home, "EXPERT", "model", "dflt"), "dflt")
-                self.assertTrue(mod.profile_fable(home))
-                saved_home, mod.HOME = mod.HOME, home
+                self.assertEqual(runtime_conf.profile_tier(home, "EXPERT", "model", "dflt"), "dflt")
+                self.assertTrue(runtime_conf.profile_fable(home))
+                saved_home, runtime_conf.CFG.HOME = runtime_conf.CFG.HOME, home
                 try:
-                    self.assertEqual(mod.profile(), {})
+                    self.assertEqual(runtime_store.profile(), {})
                 finally:
-                    mod.HOME = saved_home
+                    runtime_conf.CFG.HOME = saved_home
             with self.subTest("load: " + name):
-                self.assertEqual(mod.load(put("state-" + name, bad)), {})
+                self.assertEqual(runtime_store.load(put("state-" + name, bad)), {})
             with self.subTest("transcript and rollout lines: " + name):
                 ok_version = '{"version": "2.1.5", "message": {"model": "opus"}}'
                 line = '{"version": %s}' % deep if name == "deep" else '{"version": x}'
                 path = put("t-" + name + ".jsonl", ok_version + "\n" + line + "\n")
-                self.assertEqual(mod.claude_code_version(path), (2, 1, 5))
-                self.assertEqual(mod.last_transcript_model(path), "opus")
+                self.assertEqual(runtime_claude.claude_code_version(path), (2, 1, 5))
+                self.assertEqual(runtime_claude.last_transcript_model(path), "opus")
                 ok_event = json.dumps({"payload": {"rate_limits": {"primary": {
                     "used_percent": 5, "window_minutes": 10080, "resets_at": 1}}}, "type": "token_count"})
                 # review M1 of T-2026-10-31-1529: the bad line is a JSON object up to the
                 # nesting, so json.loads reaches the [ run; the tail is widened to hold it
                 bad_event = '{"type": "token_count", "rate_limits": ' + (deep if name == "deep" else "{x")
                 rollout = put("r-" + name + ".jsonl", ok_event + "\n" + bad_event + "\n")
-                saved_tail, mod.ROLLOUT_TAIL = mod.ROLLOUT_TAIL, 4 * len(deep)
+                saved_tail, runtime_quota.ROLLOUT_TAIL = runtime_quota.ROLLOUT_TAIL, 4 * len(deep)
                 try:
-                    self.assertIsNotNone(mod.rollout_limits(rollout), "the older valid event is still read")
+                    self.assertIsNotNone(runtime_quota.rollout_limits(rollout), "the older valid event is still read")
                 finally:
-                    mod.ROLLOUT_TAIL = saved_tail
+                    runtime_quota.ROLLOUT_TAIL = saved_tail
             with self.subTest("project_task: " + name):
                 proj = os.path.join(d, "proj-" + name)
                 os.makedirs(os.path.join(proj, ".ai", "state"), exist_ok=True)
                 write(os.path.join(proj, ".ai", "state", "state.json"), bad)
-                self.assertEqual(mod.project_task(proj), (None, None))
+                self.assertEqual(runtime_task.project_task(proj), (None, None))
         with self.subTest("a deep stdin payload exits 0 silently, no Traceback"):
             for g in (self.g, self.cxg):
                 self.assertEqual(self.gate(g, stdin=deep, stderr=True), (0, ""))

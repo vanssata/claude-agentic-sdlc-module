@@ -1013,8 +1013,9 @@ class TestDbModeHooks(unittest.TestCase):  # pylint: disable=too-many-public-met
         os.environ["HOME"] = self.p.home
         try:
             spec.loader.exec_module(mod)
-            self.assertEqual(mod.project_task(self.p.root), (self.p.root, "T-1"))
-            self.assertIn("D1", mod.task_segment(self.p.root))
+            from guard import runtime_line, runtime_task  # pylint: disable=import-outside-toplevel
+            self.assertEqual(runtime_task.project_task(self.p.root), (self.p.root, "T-1"))
+            self.assertIn("D1", runtime_line.task_segment(self.p.root))
         finally:
             if old_home is None:
                 os.environ.pop("HOME", None)
