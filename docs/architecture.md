@@ -50,7 +50,7 @@ nothing loads that the task does not need.
 ## The pipeline
 
 ```
-/rr-spec   idea → docs/sdlc/specs/<slug>.md        brainstorm on record, architect on STRONG, Flagged concerns
+/rr-spec   idea → docs/sdlc/specs/<slug>.md        brainstorm on record, architect on STRONG or the pick, Flagged concerns
 /rr-plan   spec → docs/sdlc/plans/<slug>.md        files, order, risks, proof per requirement, rollback
            task → weight → mode → plan → start     six axes, three modes; the plan shaped by the mode; the scope guard armed
 /rr-build  edit inside the task's files; each step's own tests; the suite once, to the end; failures as one batch
@@ -86,10 +86,11 @@ reason for every change, and a subagent that writes code loses all three at
 the handoff. The exceptions are the batch build and a task with `workers` on, where each
 file-disjoint step is small enough to brief completely; the session still
 plans, reads the `diff --stat` and RESULT of each worker and decides.
-Whether workers, deep research and a final simplify run is a *choice*
+Whether workers, deep research, a final simplify and the strongest model for
+`architect` run is a *choice*
 (`rr_state/choices.py`, layer 4): the project's
-defaults live in `.ai/policies/workers.json` (`workers`, `research`, `simplify`
-= ask|on|off, `workers_level`), a task's own pick is recorded in `state.choices`,
+defaults live in `.ai/policies/workers.json` (`workers`, `research`, `simplify`,
+`architect` = ask|on|off, `workers_level`), a task's own pick is recorded in `state.choices`,
 and the number of workers at once is the cap (`state.py steps --json`, `cap`):
 the level's count, clamped by the runtime's own limit.
 
@@ -112,7 +113,7 @@ tools/state-partition.py`):
 | 1 | `runtime`, `questions`, `ledger` | which runtime drives; parse and render `## Questions`; the consent ledger |
 | 2 | `journal` | the append-only `events.jsonl` |
 | 3 | `policy`, `task` | pure reads of `weight.json` / `dialog.json`, modes; load and save the task dict |
-| 4 | `dialog`, `report`, `choices` | the dialog, its picks and the authority checks; the two facts and the `task.md` lines; the workers, research and simplify picks |
+| 4 | `dialog`, `report`, `choices` | the dialog, its picks and the authority checks; the two facts and the `task.md` lines; the workers, research, simplify and architect picks |
 | 5 | `gate`, `profile`, `memory_cmd` | the approval gate, which names the dialog in its refusal; the resolved plan and its advice; `recall` and `memory` |
 | 6 | `handoff` | `handoff.md` and the resume point |
 | 7 | `questions_cmd`, `gate_cmd`, `report_cmd`, `steps`, `start`, `verify`, `review`, `close` | one module per command group |

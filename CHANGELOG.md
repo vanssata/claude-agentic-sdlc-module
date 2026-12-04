@@ -2,6 +2,11 @@
 
 Notable changes to RiskRails (npm package `riskrails`). Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- A choice for the model `architect` designs on. `/rr-spec` and `/rr-plan` run `state.py choice ask --kind architect`: the plan's strongest model for this task, STRONG for this task, or the strongest as the project default (the human then gets `setup.py workers --set architect=on`, refused while a task runs). The setting is `architect` = `ask` | `on` | `off` in `.ai/policies/workers.json`. The default `ask` means a new question for plans whose strongest model is above STRONG; nothing is asked when the two are equal, and `off` stops the question and keeps STRONG. The runtime gate is unchanged, so an EXPERT launch may still need a permission confirmation, also with `on`.
+
 ## [4.6.0] — 2026-12-03
 
 You choose who implements: the session, or parallel light workers on file-disjoint steps. Planning runs in the runtime's plan mode, a simplify pass is offered before close, and the plan names follow the current Claude and ChatGPT plans.

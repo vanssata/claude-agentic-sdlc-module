@@ -27,10 +27,17 @@ tool while a decision is open ("waiting on you", below).
 **Workers.** Parallel implementers for file-disjoint steps of one task; the
 session still plans, reads each worker's result and decides. Off, the session
 implements alone. The project's default (`ask`, `on` or `off`, with `research`,
-`simplify` and `workers_level`) is `.ai/policies/workers.json`, set by
+`simplify`, `architect` and `workers_level`) is `.ai/policies/workers.json`, set by
 `/rr-setup`; a task's own pick overrides it. The **cap** is how many run at
 once: the level's count (low 2, medium 4, xhigh 6, max), never above the
 runtime's own limit. `state.py choice show` lists the picks.
+
+**Architect model.** Which model the `architect` agent designs on: STRONG (`off`)
+or the plan's strongest (`on`). `/rr-spec` and `/rr-plan` ask it once per task
+with `state.py choice ask --kind architect`: for this task, or for this task and
+as the project default (`setup.py workers --set architect=on`, refused while a
+task runs). Nothing is asked when the plan's strongest model is STRONG; an
+unattended run under `ask` means `off`.
 
 **Simplify.** The last pass of a task: after the final green verify, one agent
 trims what the task added; `simplify=ask` puts it to you as a question.

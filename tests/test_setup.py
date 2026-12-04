@@ -1332,11 +1332,12 @@ class TestWorkersCommand(OptionsProject):
         self.assertEqual((done.returncode, done.stderr), (0, ""))
         self.assertEqual(done.stdout.splitlines(), [
             "workers: ask (default)", "research: ask (default)", "simplify: ask (default)",
-            "workers_level: null (default: the plan's level applies, medium, no plan profile)"])
+            "workers_level: null (default: the plan's level applies, medium, no plan profile)",
+            "architect: ask (default)"])
         self.write(WORKERS_JSON, json.dumps({"version": 1, "workers": "off", "workers_level": "xhigh"}))
         self.assertEqual(self.workers().stdout.splitlines(), [
             "workers: off (%s)" % WORKERS_JSON, "research: ask (default)", "simplify: ask (default)",
-            "workers_level: xhigh (%s)" % WORKERS_JSON])
+            "workers_level: xhigh (%s)" % WORKERS_JSON, "architect: ask (default)"])
         self.write(WORKERS_JSON, json.dumps({"version": 1, "research": "maybe"}))
         self.assertIn("warning: workers.json: research must be ask, on or off, not 'maybe'; ask applies",
                       self.workers().stdout)
@@ -1353,6 +1354,17 @@ class TestWorkersCommand(OptionsProject):
                                          "research": "ask", "workers_level": None})
         self.assertEqual(self.workers("--set", "workers_level=low", "--set", "workers_level=null").returncode, 0)
         self.assertIsNone(self.stored()["workers_level"])
+
+    def test_set_architect_writes_it_and_the_listing_shows_it(self):
+        done = self.workers("--set", "architect=on")
+        self.assertEqual((done.returncode, done.stderr), (0, ""), done.stdout)
+        self.assertEqual(self.stored()["architect"], "on")
+        self.assertIn("architect: on (%s)" % WORKERS_JSON, done.stdout.splitlines())
+        self.assertEqual(self.workers("--set", "workers=on").returncode, 0)
+        self.assertEqual(self.stored()["architect"], "on")
+        bad = self.workers("--set", "architect=maybe")
+        self.assertEqual((bad.returncode, bad.stdout), (2, ""))
+        self.assertIn("architect", bad.stderr)
 
     def test_the_command_state_py_prints_works_from_the_project_root(self):
         done = self.run_setup("workers", "--set", "workers=on", cwd=self.root)

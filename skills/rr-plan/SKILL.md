@@ -84,7 +84,7 @@ own terminal, or the command they picked in the dialog. Shape the plan by it:
 |---|---|---|
 | light | inline: files, the test, the rollback, in one to five lines | nobody — go |
 | guarded | plan mode: numbered steps, each with its files and tests | the human accepts the plan |
-| full | plan mode, written: steps, files, tests, what stays the same, risks, rollback; `architect` on STRONG when the design is open | the human reads and accepts it |
+| full | plan mode, written: steps, files, tests, what stays the same, risks, rollback; `architect` when the design is open, on the model the architect choice gives | the human reads and accepts it |
 
 Guarded and full are planned inside plan mode, in this order:
 
@@ -96,6 +96,18 @@ Guarded and full are planned inside plan mode, in this order:
 3. Draft the plan, then call `ExitPlanMode`. Approving it also switches the
    permission mode to the one the human picked: say so in a few words.
 4. A rejected plan is revised, never started. `start` runs only after approval.
+
+Before `architect` starts, ask which model designs:
+`$STATE choice ask --kind architect --stage plan [--topic <slug>]`. `CHOICE_ASK`
+is answered as in `/rr-spec` §2. On `CHOICE_UNRECORDED` put the question
+through the question tool with three options: A the strongest model for this
+task, B STRONG for this task, C the strongest model for this task and as the
+project default. Name both models from the `ARCHITECT_MODEL on=… off=…` line;
+with the two equal (STRONG) there is no question. Record the answer with
+`start --choice architect=on|off`. For C also show the human
+`python3 "$AI_HOME/skills/rr-setup/setup.py" workers --set architect=on`, to run
+before `start` or after the task closes (it is refused while a task runs).
+`/rr-spec` §4 says how `on` is spawned.
 
 Light stays inline. Under Codex one line asks the human to enter `/plan`;
 otherwise the plan is a message, read-only, accepted through the existing

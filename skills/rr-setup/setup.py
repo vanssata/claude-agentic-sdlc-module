@@ -24,7 +24,7 @@ and which companion plugins are on (spec R9, R28, SQ5, SQ12 variant B).
                                             workers (Codex free) prints one `OPTIONS_NOTE` line saying why
   setup.py workers [--root DIR]             the workers defaults and where each value comes from
   setup.py workers [--root DIR] --set KEY=VALUE [KEY=VALUE…] [--set …]
-                                            write .ai/policies/workers.json: workers|research|simplify = ask|on|off,
+                                            write .ai/policies/workers.json: workers|research|simplify|architect = ask|on|off,
                                             workers_level = low|medium|xhigh|max|null; keys not named are kept. Exit 3
                                             TASK_IN_FLIGHT while a task runs, exit 2 on a bad key or value (nothing written)
 
@@ -69,6 +69,7 @@ OPTION_KEYS = ("memory", "runtime", "survey", "verify")      # the four options,
 SKIP_KEYS = OPTION_KEYS + ("workers",)                       # what --skip takes: the four, and the workers round
 WORKERS_FILE = os.path.join(".ai", "policies", "workers.json")
 WORKERS_ASKED = ("workers", "research", "simplify", "workers_level")      # the order the round W asks them
+WORKERS_SHOWN = WORKERS_ASKED + ("architect",)                              # what `workers` lists: round W never asks architect
 OVERVIEW = os.path.join(".ai", "project", "overview.md")
 OVERVIEW_TEMPLATE = os.path.join(SKILLS, "ai-init", "templates", OVERVIEW)
 HISTORY_INDEX = os.path.join(SKILLS, "project-update", "history", "index.json")
@@ -1214,7 +1215,7 @@ def workers_values(pairs):
     """{key: value} from the KEY=VALUE words of every --set, or die (exit 2) naming the first bad one: nothing is
     written then. A later word for the same key wins. workers_level null is JSON null."""
     policy = policy_module()
-    allowed = {key: policy.WORKERS_CHOICES for key in ("workers", "research", "simplify")}
+    allowed = {key: policy.WORKERS_CHOICES for key in ("workers", "research", "simplify", "architect")}
     allowed["workers_level"] = tuple(policy.WORKERS_LEVELS) + ("null",)
     values = {}
     for pair in pairs:
@@ -1245,7 +1246,7 @@ def cmd_workers(root, pairs):
             return 3
         data = dict(raw)
         for key, value in dict(policy.WORKERS_DEFAULTS, **values).items():
-            if key in values or key not in data:
+            if key in values or (key not in data and key != "architect"):    # architect is written only when set
                 data[key] = value
         os.makedirs(os.path.dirname(path), exist_ok=True)
         write(path, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
@@ -1254,7 +1255,7 @@ def cmd_workers(root, pairs):
     settings, warnings = policy.read_workers(root)
     raw = raw if isinstance(raw, dict) else {}
     level, _plan = plan_workers_level()
-    for key in WORKERS_ASKED:
+    for key in WORKERS_SHOWN:
         source = WORKERS_FILE if key in raw and settings[key] == raw[key] else "default"
         if key == "workers_level" and settings[key] is None:
             source = "default: the plan's level applies, %s" % (level or "medium, no plan profile")

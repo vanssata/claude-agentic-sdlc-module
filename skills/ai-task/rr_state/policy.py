@@ -114,7 +114,8 @@ def batch_on(state):
 
 
 # The workers' defaults and cap (PLW-R1, R10, R11). batch_policy above never reads any of this.
-WORKERS_DEFAULTS = {"version": 1, "workers": "ask", "research": "ask", "simplify": "ask", "workers_level": None}
+WORKERS_DEFAULTS = {"version": 1, "workers": "ask", "research": "ask", "simplify": "ask", "architect": "ask",
+                    "workers_level": None}
 WORKERS_CHOICES = ("ask", "on", "off")
 WORKERS_LEVELS = {"low": 2, "medium": 4, "xhigh": 6, "max": None}      # max: the runtime's own limit
 CLAUDE_AGENT_LIMIT = 20                                                # docs/plan-mode-spike.md section 3
@@ -135,7 +136,7 @@ def read_workers(root):
         return out, ["workers.json: cannot be read (%s); the defaults apply" % one_line_text(exc)]
     if not isinstance(data, dict):
         return out, ["workers.json: must hold one JSON object; the defaults apply"]
-    for key in ("workers", "research", "simplify"):
+    for key in ("workers", "research", "simplify", "architect"):
         if key in data:
             if data[key] in WORKERS_CHOICES:
                 out[key] = data[key]
@@ -262,7 +263,7 @@ def stage_picks(entry):
 
 
 def choices_note(state):
-    """The workers, research and simplify picks of a task in one line, else "": a task with no pick shows
+    """The workers, research, simplify and architect picks of a task in one line, else "": a task with no pick shows
     nothing (PLW-R20). The cap is the snapshot `choice ask` recorded."""
     box = state.get("choices")
     box = box if isinstance(box, dict) else {}
@@ -278,6 +279,8 @@ def choices_note(state):
     cap = box.get("cap") or {}
     if parts and cap.get("n"):
         parts.append("cap %s (%s)" % (cap["n"], fs.one_line(cap.get("from"), 60)))
+    if (box.get("architect") or {}).get("value"):
+        parts.append("architect %s" % box["architect"]["value"])
     return " · ".join(parts)
 
 

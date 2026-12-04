@@ -38,10 +38,11 @@ and domain from the diff); lowering it is the human's.
 
 ## Workers, research, simplify
 
-Three picks the human owns, asked with `state.py choice ask --kind
-workers|research|simplify --stage …` and recorded per task: workers (one
+Four picks the human owns, asked with `state.py choice ask --kind
+workers|research|simplify|architect --stage …` and recorded per task: workers (one
 session or parallel light workers), research (read-only readers before a plan),
-simplify (a cleanup pass after the last green verify). The project default is
+simplify (a cleanup pass after the last green verify), architect (the strongest
+model of the plan or STRONG designs the spec or plan). The project default is
 `.ai/policies/workers.json`, set with `setup.py workers`. `ai/workers.md` has
 the rules.
 
