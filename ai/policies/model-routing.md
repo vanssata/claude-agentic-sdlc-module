@@ -63,6 +63,10 @@ depends on a local model; if one becomes available it slots in at the FAST tier.
 4. A reversible but costly design choice with two or more viable options
    (`architect`).
 
+`architect` runs on STRONG unless the human picked the strongest model: a
+recorded pick, or the project's `architect: on`. That pick counts as the named
+trigger for the EXPERT tier.
+
 ## EXPERT triggers
 
 1. The task is full and irreversible: migration, infrastructure, production architecture.

@@ -453,5 +453,143 @@ class TestReviewFixes(Base):
         self.assertEqual(self.first(done), "CHOICE workers=on source=project:on by=workers.json")
 
 
+MAX = {"plan": "max", "tiers": {"STRONG": {"model": "opus"}, "EXPERT": {"model": "opus[1m]", "architect_model_with_fable": "fable[1m]"}}}
+SAME = {"plan": "pro", "tiers": {"STRONG": {"model": "opus"}, "EXPERT": {"model": "opus"}}}
+CODEX = {"plan": "pro", "tiers": {"STRONG": {"model": "gpt-6.2-sol"}, "EXPERT": {"model": "gpt-6.2-astra"}}}
+
+
+class TestArchitect(Base):
+    SLUG = "demo"
+
+    def arch(self, *extra, **kwargs):
+        return self.p.ok("choice", "ask", "--kind", "architect", "--stage", "plan", *extra, **kwargs)
+
+    def test_ask_asks_once_and_remembers_the_answer_at_another_stage(self):
+        self.p.profile(MAX)
+        self.p.start()
+        done = self.arch()
+        self.assertEqual(done.stdout.split("\n")[:2], ["CHOICE_ASK Q1 architect", "ARCHITECT_MODEL on=fable off=opus"])
+        self.assertIn("Which model designs", done.stdout)
+        self.assertIn("runs on fable (the plan's strongest) or on opus (STRONG)", self.questions()[0]["question"])
+        question = self.questions()[0]
+        self.assertEqual((question["key"], [k for k, _ in question["options"]]), ("architect", ["A", "B", "C"]))
+        self.assertEqual(self.first(self.arch()), "CHOICE_ASK Q1 architect")
+        self.assertEqual(len(self.questions()), 1)
+        self.answer("Q1=B")
+        later = self.p.ok("choice", "ask", "--kind", "architect", "--stage", "build")
+        self.assertEqual(later.stdout.split("\n")[:2], ["CHOICE architect=off source=pick by=Rita", "ARCHITECT_MODEL on=fable off=opus"])
+        self.assertEqual(len(self.questions()), 1)
+
+    def test_a_project_setting_asks_nothing(self):
+        self.p.profile(MAX)
+        self.p.start()
+        for setting in ("on", "off"):
+            self.defaults(architect=setting)
+            done = self.arch()
+            self.assertEqual(self.first(done), "CHOICE architect=%s source=project:%s by=workers.json" % (setting, setting))
+            self.assertIn("ARCHITECT_MODEL on=fable off=opus", done.stdout)
+            self.assertIn("choice set architect=on|off", done.stdout)
+        self.assertEqual(self.questions(), [])
+
+    def test_equal_models_ask_nothing_even_with_the_setting_on(self):
+        self.p.profile(SAME)
+        self.p.start()
+        self.defaults(architect="on")
+        lines = self.arch().stdout.strip().split("\n")
+        self.assertEqual(lines[:2], ["CHOICE architect=off source=plan:same by=profile", "ARCHITECT_MODEL on=opus off=opus"])
+        self.assertIn("this plan's strongest model is the STRONG one", lines[2])
+        self.assertFalse([line for line in lines if line.startswith("change:")])
+        self.assertEqual(self.questions(), [])
+
+    def test_no_profile_asks_nothing_about_models(self):
+        self.p.start()
+        done = self.arch()
+        self.assertEqual(done.stdout.split("\n")[:2], ["CHOICE architect=off source=plan:same by=profile",
+                                                       "ARCHITECT_MODEL on=STRONG off=STRONG"])
+        self.assertEqual(self.questions(), [])
+
+    def test_unattended_gives_off(self):
+        self.p.profile(MAX)
+        self.p.start()
+        done = self.arch(env={"AI_UNATTENDED": "1"})
+        self.assertEqual(done.stdout.split("\n")[:2], ["CHOICE architect=off source=unattended by=-", "ARCHITECT_MODEL on=fable off=opus"])
+        self.assertEqual(self.questions(), [])
+
+    def test_answer_c_requests_the_default_and_writes_no_workers_json(self):
+        self.p.profile(MAX)
+        self.p.start()
+        self.arch()
+        done = self.answer("Q1=C")
+        self.assertRegex(done.stdout, r"DEFAULT_REQUESTED architect=on — run it after the task closes: python3 \S*setup\.py workers --set architect=on")
+        self.assertEqual((self.choices()["architect"]["value"], self.choices()["architect"]["default_requested"]), ("on", True))
+        self.assertFalse(os.path.exists(os.path.join(self.p.root, ".ai", "policies", "workers.json")))
+        self.assertNotIn("DEFAULT_REQUESTED", self.answer("Q1=A").stdout)
+
+    def test_models_of_the_max_and_codex_profiles(self):
+        self.p.profile(MAX)
+        self.p.start()
+        self.assertIn("ARCHITECT_MODEL on=fable off=opus", self.arch().stdout.split("\n"))
+        self.p.profile(CODEX)
+        done = self.arch(runtime="codex", env={"CODEX_HOME": self.p.home})
+        self.assertIn("ARCHITECT_MODEL on=gpt-6.2-astra off=gpt-6.2-sol", done.stdout.split("\n"))
+
+    def test_an_upgraded_task_is_off_and_not_asked(self):
+        self.p.profile(MAX)
+        self.p.start()
+        data = self.p.state()
+        del data["choices"]
+        self.p.write(".ai/state/state.json", json.dumps(data))
+        done = self.arch()
+        self.assertEqual(done.stdout.split("\n")[:2], ["CHOICE architect=off source=upgrade by=-", "ARCHITECT_MODEL on=fable off=opus"])
+        self.assertEqual(self.questions(), [])
+
+    def test_no_task_and_no_topic_is_unrecorded(self):
+        self.p.profile(MAX)
+        self.assertEqual(self.arch().stdout.strip().split("\n"), ["CHOICE_UNRECORDED architect", "ARCHITECT_MODEL on=fable off=opus"])
+
+    def test_it_is_asked_alone_and_takes_no_stage(self):
+        self.p.start()
+        done = self.p.run("choice", "ask", "--kind", "architect,workers", "--stage", "plan")
+        self.assertEqual(done.returncode, 2)
+        self.assertIn("architect", done.stderr)
+        done = self.p.run("choice", "set", "architect=on", "--stage", "plan", *WHO)
+        self.assertEqual(done.returncode, 2)
+        self.assertIn("architect", done.stderr)
+
+    def test_choice_set_and_show(self):
+        self.p.profile(MAX)
+        self.p.start()
+        self.assertEqual(self.p.ok("choice", "set", "architect=on", *WHO).stdout.strip(),
+                         "CHOICE architect=on source=choice set by=Rita")
+        self.assertIn("architect: on · source pick by Rita", self.p.ok("choice", "show").stdout)
+        self.assertEqual(self.first(self.arch()), "CHOICE architect=on source=pick by=Rita")
+
+    def test_topic_pick_carries_to_a_task_and_start_choice_records_it(self):
+        os.makedirs(os.path.join(self.p.root, "docs", "sdlc", "intent"))
+        self.p.profile(MAX)
+        done = self.p.ok("choice", "ask", "--kind", "architect", "--stage", "intent", "--topic", self.SLUG)
+        self.assertEqual(done.stdout.split("\n")[:2], ["CHOICE_ASK Q1 architect", "ARCHITECT_MODEL on=fable off=opus"])
+        self.p.ok("answer", "Q1=C", "--topic", self.SLUG, "--via", "self", "--by", "claude")
+        self.p.start("--from-topic", self.SLUG)
+        picks = self.choices()["architect"]
+        self.assertEqual((picks["value"], picks["via"], picks["default_requested"]), ("on", "topic", True))
+
+    def test_topic_choice_set(self):
+        os.makedirs(os.path.join(self.p.root, "docs", "sdlc", "intent"))
+        self.p.ok("choice", "set", "architect=off", "--topic", self.SLUG, *WHO)
+        self.p.start("--from-topic", self.SLUG)
+        self.assertEqual(self.choices()["architect"]["value"], "off")
+
+    def test_start_choice_flag(self):
+        done = self.p.run("start", "--goal", "g", "--workflow", "feature", "--files", "src/widget.py", *tas.ZERO,
+                          "--choice", "architect=maybe")
+        self.assertEqual(done.returncode, 2)
+        self.assertIn("--choice takes workers=on|off|every", done.stderr)
+        self.assertIn("architect=on|off", done.stderr)
+        self.p.start("--choice", "architect=on")
+        picks = self.choices()["architect"]
+        self.assertEqual((picks["value"], picks["via"]), ("on", "start"))
+
+
 if __name__ == "__main__":
     unittest.main()

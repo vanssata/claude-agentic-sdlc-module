@@ -317,6 +317,14 @@ class TestNewSkills(unittest.TestCase):
         self.assertNotIn("directly", pass_item)
         self.assertIn("prints `off`", pass_item)          # the one-call chain only when simplify asks nothing
 
+    def test_spec_and_plan_ask_the_architect_model(self):
+        # The architect pick is asked before `architect` starts, in both skills; the plan records it.
+        for name, stage in (("rr-spec", "spec"), ("rr-plan", "plan")):
+            text = read(name)
+            self.assertIn("choice ask --kind architect --stage %s" % stage, text, name)
+            self.assertIn("ARCHITECT_MODEL", text, name)
+        self.assertIn("--choice architect=", read("rr-plan"))
+
     def test_the_checks_bite(self):
         # The two patterns must catch the forms the old text used, or a clean
         # pass above proves nothing.

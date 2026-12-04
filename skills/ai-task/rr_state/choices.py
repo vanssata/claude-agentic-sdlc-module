@@ -1,27 +1,30 @@
-"""choices: the workers, research and simplify picks of a work item -- their keys, the questions that ask them, how a project default, a pick and a stage resolve, and the one writer of state.choices.
+"""choices: the workers, research, simplify and architect picks of a work item -- their keys, the questions that ask them, how a project default, a pick and a stage resolve, and the one writer of state.choices.
 
-shell: tier_names, changed_files, record_pick, record_answer, record_cap, parse_pick, parse_choice_flag
-core: KINDS, STAGES, SET_VALUES, START_KINDS, FIRST, HERE, RESEARCH, SIMPLIFY, ASSIGN_RE, parse_key, key_for, options_for, question_text, pick_of, put, picks_of_questions, open_keys, box_of, resolve
+shell: tier_names, architect_models, changed_files, record_pick, record_answer, record_cap, parse_pick, parse_choice_flag
+core: KINDS, NO_STAGE, STAGES, SET_VALUES, START_KINDS, FIRST, HERE, RESEARCH, SIMPLIFY, ARCHITECT, ASSIGN_RE, parse_key, key_for, options_for, question_text, pick_of, put, picks_of_questions, open_keys, box_of, resolve
 """
 import re
 
 from rr_state import fs, journal
 from rr_state import questions as rr_questions
 
-KINDS = ("workers", "research", "simplify")
+KINDS = ("workers", "research", "simplify", "architect")
+NO_STAGE = ("simplify", "architect")             # asked once per task, no stage values
 STAGES = ("intent", "spec", "plan", "build", "close")
-SET_VALUES = {"workers": ("on", "off", "every"), "research": ("on", "off"), "simplify": ("run", "skip", "done")}
-START_KINDS = ("workers", "research")          # what `start --choice` takes
+SET_VALUES = {"workers": ("on", "off", "every"), "research": ("on", "off"), "simplify": ("run", "skip", "done"),
+              "architect": ("on", "off")}
+START_KINDS = ("workers", "research", "architect")        # what `start --choice` takes
 FIRST = {"A": ("on", False), "B": ("off", False), "C": ("every", False), "D": ("on", True)}   # key `workers`
 HERE = {"A": ("on", None), "B": ("off", None), "C": ("on", "rest")}                          # key `workers.<stage>`
 RESEARCH = {"A": "on", "B": "off"}
 SIMPLIFY = {"A": "run", "B": "skip"}
+ARCHITECT = {"A": ("on", False), "B": ("off", False), "C": ("on", True)}                   # key `architect`
 
 
 def parse_key(key):
     """(kind, stage) of a question key, or None for a key this module does not know."""
     kind, _, stage = (key or "").partition(".")
-    if kind == "simplify" and not stage:
+    if kind in NO_STAGE and not stage:
         return kind, None
     if kind == "workers" and (not stage or stage in STAGES):
         return kind, stage or None
@@ -31,7 +34,8 @@ def parse_key(key):
 
 
 def key_for(kind, stage, per_stage=False):
-    """workers -> `workers`, or `workers.<stage>` when it is the per-stage re-ask; research -> `research.<stage>`."""
+    """workers -> `workers`, or `workers.<stage>` when it is the per-stage re-ask; research -> `research.<stage>`;
+    simplify and architect have no stage variant."""
     return "%s.%s" % (kind, stage) if kind == "research" or (kind == "workers" and per_stage and stage) else kind
 
 
@@ -47,6 +51,9 @@ def options_for(key):
                 ("C", "Workers for the rest of the task")]
     if kind == "research":
         return [("A", "Run deep research for this stage"), ("B", "Skip it")]
+    if kind == "architect":
+        return [("A", "The strongest model for this task"), ("B", "The STRONG model for this task"),
+                ("C", "The strongest model for this task, and make it this project's default")]
     return [("A", "Simplify"), ("B", "Skip")]
 
 
@@ -56,9 +63,27 @@ def tier_names(profile):
     return tuple(fs.one_line(((tiers.get(t) or {}).get("model")) or t, 60) for t in ("BALANCED", "FAST"))
 
 
-def question_text(key, slug, cap, models):
-    """The dialog text of a keyed question; `models` is tier_names()."""
+def _model_name(model):
+    """A model without the `[1m]` context suffix, one line; None when there is none."""
+    return fs.one_line(re.sub(r"\[1m\]$", "", model), 60) if isinstance(model, str) and model.strip() else None
+
+
+def architect_models(profile):
+    """{"off": STRONG's model, "on": EXPERT's architect_model_with_fable, else its model}, no `[1m]` suffix. When
+    either is unknown both are the tier word "STRONG": equal, so nothing is asked. Never raises."""
+    tiers = (profile or {}).get("tiers") if isinstance((profile or {}).get("tiers"), dict) else {}
+    strong, expert = (tiers.get(t) if isinstance(tiers.get(t), dict) else {} for t in ("STRONG", "EXPERT"))
+    off = _model_name(strong.get("model"))
+    on = _model_name(expert.get("architect_model_with_fable")) or _model_name(expert.get("model"))
+    return {"off": off, "on": on} if off and on else {"off": "STRONG", "on": "STRONG"}
+
+
+def question_text(key, slug, cap, models, architect):
+    """The dialog text of a keyed question; `models` is tier_names(), `architect` is architect_models()."""
     kind, stage = parse_key(key)
+    if kind == "architect":
+        return ("Which model designs %s? The architect agent runs on %s (the plan's strongest) or on %s (STRONG)."
+                % (slug, architect["on"], architect["off"]))
     if kind == "workers":
         return ("Workers for %s%s? Up to %d parallel light-model workers (%s writes code, %s reads) do the work; "
                 "every decision stays with this session." % ("the %s of " % stage if stage else "", slug, cap, *models))
@@ -85,6 +110,8 @@ def pick_of(key, letter):
         return (kind, None if rest else stage, value, False)
     if kind == "research":
         return (kind, stage, RESEARCH[letter], False) if letter in RESEARCH else None
+    if kind == "architect":
+        return (kind, None, ARCHITECT[letter][0], ARCHITECT[letter][1]) if letter in ARCHITECT else None
     return (kind, None, SIMPLIFY[letter], False) if letter in SIMPLIFY else None
 
 
@@ -103,7 +130,7 @@ def put(box, kind, value, scope=None, meta=None, default_requested=False, tree=N
         return
     entry["stages"] = {}                                           # a whole-task value supersedes the stage values
     entry.update(value=value, **meta)
-    if kind == "workers":
+    if kind in ("workers", "architect"):
         entry["default_requested"] = bool(default_requested)
 
 
@@ -139,14 +166,15 @@ def box_of(state):
     return state["choices"] if isinstance(state.get("choices"), dict) else {"upgrade": True}
 
 
-def resolve(kind, stage, settings, box, plan_free=False):
+def resolve(kind, stage, settings, box, plan_free=False, architect=None):
     """{value, source, by, ask}: what applies to `kind` at `stage`. `ask` is the question key to ask, else None.
     Order: a pick (the stage's, then the task's) -> a task started before the picks (off) -> the plan (free: off)
     -> the project default (on/off) -> ask. Workers `every` asks a per-stage question; research asks at
-    every stage under ask; simplify asks once."""
+    every stage under ask; simplify and architect ask once. Architect: a pick -> upgrade (off) -> equal models
+    (off, `plan:same`, no question) -> the project setting -> ask; `plan_free` does not apply to it."""
     entry = box.get(kind) or {}
     by = entry.get("by") or "-"
-    stage_value = (entry.get("stages") or {}).get(stage) if kind != "simplify" else None
+    stage_value = (entry.get("stages") or {}).get(stage) if kind not in NO_STAGE else None
     if stage_value:
         return {"value": stage_value, "source": "pick:%s" % stage, "by": by, "ask": None}
     value = entry.get("value")
@@ -156,7 +184,9 @@ def resolve(kind, stage, settings, box, plan_free=False):
         return {"value": None, "source": "pick:every", "by": by, "ask": key_for(kind, stage, True)}
     if box.get("upgrade"):
         return {"value": "skip" if kind == "simplify" else "off", "source": "upgrade", "by": "-", "ask": None}
-    if plan_free and kind != "simplify":
+    if kind == "architect" and architect and architect["on"] == architect["off"]:
+        return {"value": "off", "source": "plan:same", "by": "profile", "ask": None}
+    if plan_free and kind not in NO_STAGE:
         return {"value": "off", "source": "plan:free", "by": "profile", "ask": None}
     setting = settings.get(kind)
     if setting in ("on", "off"):
@@ -226,8 +256,8 @@ def parse_pick(text):
 
 
 def parse_choice_flag(text):
-    """One `start --choice workers=on|off|every` or `research=on|off`; the refusal names what is accepted."""
+    """One `start --choice workers=on|off|every`, `research=on|off` or `architect=on|off`; the refusal names what is accepted."""
     found = ASSIGN_RE.match(text or "")
     if not found or found.group(1) not in START_KINDS or found.group(2) not in SET_VALUES[found.group(1)]:
-        fs.die("--choice takes workers=on|off|every or research=on|off, not %r" % text, 2)
+        fs.die("--choice takes workers=on|off|every, research=on|off or architect=on|off, not %r" % text, 2)
     return found.group(1), found.group(2)
