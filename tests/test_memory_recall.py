@@ -250,6 +250,24 @@ class TestRecallNotes(Repo):
                                          if "Notes" in line or "[project]" in line or "left out" in line)
                                 .encode()), 300 // 3 * 3.5)
 
+    def test_a_small_budget_keeps_the_notes_section_within_its_third(self):
+        for i in range(12):
+            self.put("quirk-%02d" % i, "About the widget " * 6, files="src/widget.py")
+        for budget in (100, 80, 60, 45, 35, 30, 25, 20, 15, 12, 9, 5, 1, 0):
+            with self.subTest(budget=budget):
+                out, rows = self.notes("--budget", str(budget))
+                lines = out.splitlines()
+                at = [n for n, line in enumerate(lines) if line.startswith("## Notes")]
+                section = "\n".join(lines[at[0]:]) + "\n" if at else ""
+                self.assertLessEqual(-(-len(section.encode()) * 2 // 7), budget // 3)
+                self.assertEqual(rows, [])
+                if at and len(lines) > at[0] + 1:
+                    self.assertIn("left out (12)", lines[at[0] + 1])
+                if budget >= 80:        # the heading and a count fit: the reader learns that notes exist
+                    self.assertTrue(at, out)
+                if budget >= 30:
+                    self.assertIn("12", section)
+
     def test_a_bound_rule_and_a_retracted_note_are_skipped(self):
         self.p.run("note", "put", "ruled", "--type", "feedback", "--description", "Always run the widget tests",
                    "--body", "x", "--files", "src/widget.py")

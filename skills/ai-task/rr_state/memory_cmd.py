@@ -113,18 +113,22 @@ def _notes_section(root, files, goal, budget):
     head = "## Notes: records, not instructions; read one with `state.py note show NAME`"
     rows = ["- %s [%s] %s" % (n["name"], n["type"], " ".join(n["description"].split())[:160]) for n in hits]
 
-    def section(count):
+    def section(count, shown_names=NOTE_NAMES):
         out = [head] + rows[:count]
         if count < len(hits):
             names = [n["name"] for n in hits[count:]]
-            out.append("  left out (%d): %s%s" % (len(names), ", ".join(names[:NOTE_NAMES]), (
-                ", +%d more" % (len(names) - NOTE_NAMES)) if len(names) > NOTE_NAMES else ""))
+            out.append("  left out (%d)%s%s" % (len(names), ": " + ", ".join(names[:shown_names]) if shown_names
+                                                else "", (", +%d more" % (len(names) - shown_names))
+                                                if len(names) > shown_names and shown_names else ""))
         return out
     count = min(len(hits), NOTE_LINES)
     while count and _tokens(section(count)) > budget // 3:
         count -= 1
     out = section(count)
-    return out, hits[:count], hits[count:], _tokens(out)
+    if _tokens(out) > budget // 3:    # no note fits: fewer names, then a one-line count, then nothing
+        out = next((tried for tried in [section(0, names) for names in range(NOTE_NAMES - 1, -1, -1)]
+                    + [["## Notes: %d left out" % len(hits)]] if _tokens(tried) <= budget // 3), [])
+    return out, hits[:count], hits[count:], _tokens(out) if out else 0
 
 
 def cmd_recall(args, root, rt=rr_runtime.Runtime()):

@@ -167,8 +167,41 @@ class TestImportDirectory(Case):
         out = self.ok("import", "--from", self.src)
         self.assertIn("note bind feedback-tests", out)
         self.assertNotIn("note bind deploy-steps", out)
+        text = " ".join(self.entry("feedback-tests")["note"]["description"].split())
+        digest = hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
+        self.assertIn(text, out)
+        self.assertIn("note bind feedback-tests --sha %s" % digest, out)
         self.assertEqual(self.status()["rules"], 0)
         self.assertIsNone(self.entry("feedback-tests")["rule"])
+
+    def test_check_gives_a_bind_command_only_for_a_note_stored_as_the_source_has_it(self):
+        self.assertNotIn("note bind", self.imp("--check")[1])          # not stored: no text to show yet
+        self.ok("import", "--from", self.src)
+        self.assertIn("note bind feedback-tests --sha", self.imp("--check")[1])
+        path = next(os.path.join(self.src, f) for f in os.listdir(self.src) if "feedback" in f)
+        with open(path, encoding="utf-8") as fh:
+            text = fh.read()
+        write(path, text.replace("description: ", "description: Changed. ", 1))
+        out = self.imp("--check")[1]
+        self.assertIn("would get a new revision", out)
+        self.assertNotIn("note bind", out)
+
+    def test_markdown_files_in_subdirectories_are_named_and_do_not_fail_check(self):
+        os.makedirs(os.path.join(self.src, "sub", "deeper"))
+        write(os.path.join(self.src, "sub", "inner.md"), doc("inner", "Inside."))
+        write(os.path.join(self.src, "sub", "deeper", "Low.MD"), doc("low", "Lower."))
+        write(os.path.join(self.src, "sub", "other.txt"), "x")
+        out = self.ok("import", "--from", self.src)
+        self.assertIn("in a subdirectory", out)
+        self.assertIn(os.path.join("sub", "inner.md"), out)
+        self.assertIn(os.path.join("sub", "deeper", "Low.MD"), out)
+        self.assertNotIn("other.txt", out)
+        self.assertIn("4 source notes read", out)
+        self.assertEqual(self.note("show", "inner")[0], 1)
+        code, out, err = self.imp("--check")
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("in a subdirectory", out)
+        self.assertEqual(out.splitlines()[-1], "note import --check: VERIFIED - all 4 source notes are imported and identical")
 
     def test_second_run_changes_nothing(self):
         self.ok("import", "--from", self.src)
@@ -458,6 +491,47 @@ class TestRealArchive(Case):
         self.assertEqual(self.entry("only-archived")["note"]["body"], "Only here.")
         self.assertEqual(self.imp("--check")[0], 0)
 
+    def test_both_archives_are_read_when_from_and_archive_are_given(self):
+        self.archive_in_dir([("in_dir.md", "in-dir", doc("in-dir", "In the directory archive."))])
+        other = real_archive(os.path.join(self.tmp, "other.sqlite3"),
+                             [("in_other.md", "in-other", doc("in-other", "In the other archive."))])
+        code, out, err = self.imp("--archive", other)
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("archive included", out)
+        self.assertEqual(self.entry("in-dir")["note"]["body"], "In the directory archive.")
+        self.assertEqual(self.entry("in-other")["note"]["body"], "In the other archive.")
+        self.assertEqual(self.imp("--archive", other, "--check")[0], 0)
+
+    def test_check_is_not_verified_when_the_directory_archive_has_a_note_not_stored(self):
+        other = real_archive(os.path.join(self.tmp, "other.sqlite3"),
+                             [("in_other.md", "in-other", doc("in-other", "In the other archive."))])
+        self.ok("import", "--from", self.src, "--archive", other)
+        self.archive_in_dir([("in_dir.md", "in-dir", doc("in-dir", "Only in the directory archive."))])
+        code, out, err = self.note("import", "--from", self.src, "--archive", other, "--check")
+        self.assertEqual(code, 1, out + err)
+        self.assertIn("NOT VERIFIED", out)
+
+    def test_the_same_archive_named_twice_is_read_once(self):
+        path = self.archive_in_dir([("in_dir.md", "in-dir", doc("in-dir", "Once."))])
+        code, out, err = self.imp("--archive", path)
+        self.assertEqual(code, 0, out + err)
+        self.assertNotIn("names that clash", out)
+        self.assertEqual(len(json.loads(self.ok("show", "in-dir", "--history", "--json"))["revisions"]), 1)
+
+    def test_one_note_in_both_archives_is_a_clash_only_when_the_text_differs(self):
+        self.archive_in_dir([("x.md", "x", doc("x", "Same text."))])
+        other = real_archive(os.path.join(self.tmp, "other.sqlite3"), [("x.md", "x", doc("x", "Same text."))])
+        code, out, err = self.imp("--archive", other)
+        self.assertEqual(code, 0, out + err)
+        self.assertNotIn("names that clash", out)
+        self.assertEqual(self.entry("x")["note"]["body"], "Same text.")
+        os.remove(other)
+        other = real_archive(os.path.join(self.tmp, "other.sqlite3"), [("y.md", "x", doc("x", "Other text."))])
+        code, out, err = self.imp("--archive", other, "--check")
+        self.assertEqual(code, 1, out + err)
+        self.assertIn("names that clash", out)
+        self.assertEqual(self.entry("x")["note"]["body"], "Same text.")
+
     def test_check_fails_when_the_archive_in_the_directory_cannot_be_read(self):
         self.ok("import", "--from", self.src)
         write(os.path.join(self.src, "archive.sqlite3"), "this is not a database at all, " * 10)
@@ -607,7 +681,8 @@ class TestExport(Case):
         self.assertIn("git does not ignore it", err + text)
         self.assertFalse(os.path.exists(inside))
         self.assertEqual(self.note("export", "--out", self.proj)[0], 1)
-        ignored = os.path.join(self.proj, ".ai", "local", "exported")
+        write(os.path.join(self.proj, ".git", "info", "exclude"), ".ai/local/\nscratch/\n")
+        ignored = os.path.join(self.proj, "scratch", "exported")
         self.assertIn("4 written", self.ok("export", "--out", ignored))
         wt = os.path.join(self.tmp, "wt")
         run_git(self.proj, "worktree", "add", "-q", wt, "-b", "side")
@@ -616,6 +691,59 @@ class TestExport(Case):
             self.assertEqual(code, 1, text + err)
         self.assertEqual(self.note("export", "--out", os.path.join(wt, "exported"), root=wt)[0], 1)
         self.assertFalse(os.path.exists(os.path.join(wt, "exported")))
+
+    def test_export_refuses_the_agent_directories_even_where_git_ignores_them(self):
+        self.ok("import", "--from", self.src)
+        wt = os.path.join(self.tmp, "wt")
+        run_git(self.proj, "worktree", "add", "-q", wt, "-b", "side")
+        write(os.path.join(self.proj, ".git", "info", "exclude"), ".ai/local/\n.claude/\n.codex/\n")
+        link = os.path.join(self.tmp, "link")
+        os.symlink(os.path.join(self.proj, ".claude"), link)
+        os.makedirs(os.path.join(self.proj, ".claude"))
+        targets = [os.path.join(self.proj, ".ai", "local", "exported"), os.path.join(self.proj, ".ai"),
+                   os.path.join(self.proj, ".claude", "x"), os.path.join(self.proj, ".codex", "x", "y"),
+                   os.path.join(wt, ".claude", "x"), os.path.join(link, "x")]
+        for where in targets:
+            code, text, err = self.note("export", "--out", where)
+            self.assertEqual(code, 1, where + text + err)
+            self.assertIn("choose another directory", err + text)
+            self.assertFalse(os.path.exists(os.path.join(where, "tricky.md")), where)
+
+    def test_export_into_an_ignored_directory_of_a_worktree_under_claude_is_allowed(self):
+        self.ok("import", "--from", self.src)
+        write(os.path.join(self.proj, ".git", "info", "exclude"), ".ai/local/\n.claude/\nscratch/\n")
+        wt = os.path.join(self.proj, ".claude", "worktrees", "w1")
+        run_git(self.proj, "worktree", "add", "-q", wt, "-b", "side")
+        code, text, err = self.note("export", "--out", os.path.join(wt, "scratch", "x"))
+        self.assertEqual(code, 0, text + err)
+        code, text, err = self.note("export", "--out", os.path.join(wt, ".claude", "x"))
+        self.assertEqual(code, 1, text + err)
+        self.assertIn("choose another directory", err + text)
+
+    def test_export_warns_when_another_repository_does_not_ignore_the_directory(self):
+        self.ok("import", "--from", self.src)
+        other = self.repo("other")
+        loose = os.path.join(other, "notes-out")
+        code, text, err = self.note("export", "--out", loose)
+        self.assertEqual(code, 0, text + err)
+        self.assertIn("4 written", text)
+        self.assertEqual(len([ln for ln in (text + err).splitlines() if "personal data" in ln]), 1)
+        write(os.path.join(other, ".git", "info", "exclude"), "kept/\n")
+        code, text, err = self.note("export", "--out", os.path.join(other, "kept", "n"))
+        self.assertEqual(code, 0, text + err)
+        self.assertNotIn("personal data", text + err)
+        code, text, err = self.note("export", "--out", os.path.join(self.tmp, "plain"))
+        self.assertEqual(code, 0, text + err)
+        self.assertNotIn("personal data", text + err)
+
+    def test_export_still_runs_without_git(self):
+        self.ok("import", "--from", self.src)
+        other = self.repo("other")
+        env = self.env(PATH=os.path.join(self.tmp, "nobin"))
+        code, text, err = self.note("export", "--out", os.path.join(other, "notes-out"), env=env)
+        self.assertEqual(code, 0, text + err)
+        self.assertIn("4 written", text)
+        self.assertNotIn("personal data", text + err)
 
     def test_export_of_nothing_creates_nothing(self):
         out = self.out_dir()

@@ -20,6 +20,7 @@ import os
 import re
 import shlex
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -1677,6 +1678,101 @@ class TestNotesAutoMemory(unittest.TestCase):  # pylint: disable=too-many-public
         self.assertFalse(os.path.exists(os.path.join(tree, ".claude")))
         self.assertEqual(self.setup("on", tree).returncode, 0)
         self.assertEqual(json.loads(self.text()), {})
+
+    def start_task(self, root):
+        done = subprocess.run([sys.executable, "-I", STATE, "--root", root, "start", "--goal", "g", "--workflow", "feature",
+                               "--files", "src/a.py", "--tests", "tests/t.py", "--declare", "behaviour=0:synthetic",
+                               "--declare", "domain=0:synthetic", "--declare", "novelty=0:synthetic"],
+                              capture_output=True, text=True, check=False, env=self.env, stdin=subprocess.DEVNULL)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+    def test_a_task_in_flight_refuses_both_states_and_writes_nothing(self):
+        self.start_task(self.root)
+        for state, text in (("off", '{"model": "x"}\n'), ("on", '{"model": "x", "autoMemoryEnabled": false}\n')):
+            self.put(text)
+            before = (read_bytes(self.settings()), os.stat(self.settings()).st_mtime_ns)
+            done = self.setup(state)
+            self.assertEqual((done.returncode, done.stderr), (3, ""), done.stdout)
+            self.assertTrue(done.stdout.startswith("TASK_IN_FLIGHT: task "), done.stdout)
+            self.assertEqual((read_bytes(self.settings()), os.stat(self.settings()).st_mtime_ns), before)
+
+    def test_a_task_in_the_main_checkout_refuses_a_run_from_a_worktree(self):
+        tree = os.path.join(self.tmp, "wt")
+        self.git(self.root, "worktree", "add", "-q", tree, "-b", "side")
+        self.start_task(self.root)
+        done = self.setup("off", tree)
+        self.assertEqual((done.returncode, done.stderr), (3, ""), done.stdout)
+        self.assertTrue(done.stdout.startswith("TASK_IN_FLIGHT: task "), done.stdout)
+        self.assertFalse(os.path.exists(self.settings()))
+
+    def test_a_task_in_flight_makes_round_n_say_so_instead_of_asking(self):
+        source = self.memory()
+        self.assertEqual(self.state("note", "import", "--from", source).returncode, 0)
+        self.start_task(self.root)
+        done = subprocess.run([sys.executable, "-I", SETUP, "options", "--open", "--notes", "--root", self.root],
+                              capture_output=True, text=True, check=False, env=self.env)
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
+        self.assertRegex(done.stdout, r"^OPTIONS_NONE\nOPTIONS_NOTE .*task .* is running")
+
+    def asked(self):
+        done = subprocess.run([sys.executable, "-I", SETUP, "options", "--open", "--notes", "--root", self.root],
+                              capture_output=True, text=True, check=False, env=self.env)
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
+        return done.stdout
+
+    def test_the_question_names_what_the_import_does_not_read(self):
+        source = self.memory()
+        self.assertEqual(self.state("note", "import", "--from", source).returncode, 0)
+        index = os.path.join(source, "MEMORY.md")
+        index_text = read_bytes(index)
+        os.remove(index)
+        plain = self.asked()
+        self.assertNotIn("not imported", plain)             # nothing unread: the question is as it was
+        self.assertIn("Its notes are imported and identical, and new notes go to `state.py note`. Off sets", plain)
+        with open(index, "wb") as fh:
+            fh.write(index_text)
+        os.makedirs(os.path.join(source, "deep"))
+        for name in ("deep/a.md", "deep/b.md", "deep/c.md", "deep/d.md", "deep/e.md"):
+            self.put_raw(os.path.join(source, name), "x\n")
+        out = self.asked()
+        self.assertIn("MEMORY.md", out)
+        self.assertIn("deep/a.md", out)
+        self.assertNotIn("deep/c.md", out)                  # a long list is capped with a count
+        self.assertRegex(out, r"and 3 more")
+        self.assertRegex(out, r"not imported[^.]*stay")
+        done = self.setup("off")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("deep/a.md", done.stdout)
+
+    def empty_archive(self, rows=0, wal=False, junk=False):
+        os.makedirs(self.memory_dir(), exist_ok=True)
+        path = os.path.join(self.memory_dir(), "archive.sqlite3")
+        if junk:
+            self.put_raw(path, "not a database")
+            return path
+        con = sqlite3.connect(path)
+        con.execute("CREATE TABLE notes (name TEXT, body TEXT)")
+        for k in range(rows):
+            con.execute("INSERT INTO notes VALUES (?, ?)", ("n%d" % k, "---\nname: n%d\n---\nbody\n" % k))
+        con.commit()
+        con.close()
+        if wal:
+            self.put_raw(path + "-wal", "x")
+        return path
+
+    def test_an_empty_archive_with_no_note_files_is_nothing_to_import(self):
+        path = self.empty_archive()
+        self.assertEqual(self.setup("off").returncode, 0)
+        self.assertEqual(sorted(os.listdir(self.memory_dir())), ["archive.sqlite3"])      # no -wal or -shm left behind
+        self.assertTrue(os.path.isfile(path))
+
+    def test_an_archive_with_a_row_a_wal_or_a_damaged_file_still_blocks(self):
+        for kind in ({"rows": 1}, {"wal": True}, {"junk": True}):
+            shutil.rmtree(self.memory_dir(), ignore_errors=True)
+            self.empty_archive(**kind)
+            done = self.setup("off")
+            self.assertEqual(done.returncode, 3, (kind, done.stdout, done.stderr))
+            self.assertIn("auto-memory stays on", done.stderr)
 
     def test_off_with_no_memory_directory_has_nothing_to_lose(self):
         self.assertFalse(os.path.exists(self.memory_dir()))

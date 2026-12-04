@@ -1494,6 +1494,20 @@ class TestAiPathGuard(HookAsserts, unittest.TestCase):  # pylint: disable=too-ma
                  "python3 -c \"import sqlite3;sqlite3.connect(':memory:').execute('DELETE FROM t')\"")):
             self.decide("interpreter: " + label + " is allowed", "allow", self.b(command))
 
+    def test_22e_removing_a_parent_of_the_notes_is_refused(self):
+        """R17: a directory above a note file is the file for a removal or a move (as test_15 for .ai/state)."""
+        os.makedirs(self.root + "/.ai/local/notes", exist_ok=True)
+        self.write(self.root + "/.ai/local/notes/a-note.md", "x\n")
+        for label, command in (
+                ("rm -rf .ai/local","rm -rf .ai/local"),
+                ("rm -rf .ai/local/", "rm -rf .ai/local/"),
+                ("rm -r .ai/local/notes", "rm -r .ai/local/notes"),
+                ("rm -rf the absolute .ai/local", "rm -rf %s/.ai/local" % self.root),
+                ("mv .ai/local away", "mv .ai/local /tmp/local-away"),
+                ("mv the notes directory away", "mv .ai/local/notes /tmp/notes-away")):
+            self.decide("with a note on disk: " + label + " is denied", "deny", self.b(command))
+        self.decide("with a note on disk: reading the directory stays allowed", "allow", self.b("ls .ai/local/notes"))
+
     def test_22c_the_store_patterns_are_timed(self):
         """Every pattern of the store rules on a padded line, one second: a new pattern over command text
         gets its own timed case (CLAUDE.md, the blockers of T-2026-10-20-003)."""

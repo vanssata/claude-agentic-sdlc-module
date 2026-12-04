@@ -230,6 +230,25 @@ class Agent(Case):
         self.assertEqual(code, 0)
         self.assertNotIn("files:", self.note("show", "demo-note")[1])
 
+    def test_put_with_a_rev_does_not_hide_a_store_error_of_the_base_lookup(self):
+        self.put()
+        rev = self.rev()
+        con = sqlite3.connect(self.db())
+        con.execute("PRAGMA user_version = 2")
+        con.close()
+        code, _, err = self.note("put", "demo-note", "--rev", rev, "--description", "Second")
+        self.assertEqual(code, 9, err)
+        self.assertNotIn("put needs", err)
+
+    def test_search_refuses_a_limit_below_one_and_an_offset_below_zero(self):
+        self.put()
+        for args in (("--limit", "0"), ("--limit", "-3"), ("--offset", "-1")):
+            code, out, err = self.note("search", *args)
+            self.assertEqual(code, 2, args)
+            self.assertIn("--limit" if args[0] == "--limit" else "--offset", err)
+            self.assertNotIn(NOTICE, out)
+        self.assertEqual(self.note("search", "--limit", "1", "--offset", "0")[0], 0)
+
     def test_a_new_note_with_a_rev_still_needs_every_field(self):
         code, _, _ = self.note("put", "demo-note", "--rev", "n1-" + "0" * 24, "--description", "d")
         self.assertEqual(code, 2)

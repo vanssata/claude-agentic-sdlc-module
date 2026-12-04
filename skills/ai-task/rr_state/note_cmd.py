@@ -198,7 +198,9 @@ def _from_flags(mod, home, args):
     if args.rev:
         try:
             base = mod.store.get(home, args.name)["note"]
-        except mod.store.NoteStoreError:
+        except mod.store.NoteStoreError as exc:
+            if not str(exc).startswith("no note named"):
+                fs.die(str(exc), exc.code)
             base = None               # no such note yet: it needs every field, as without --rev
     kept = base or {"type": None, "description": None, "body": "", "files": [], "extra": {}}
     ktype = args.type or kept["type"]
@@ -275,6 +277,8 @@ def note_show(args, root, mod, rt=rr_runtime.Runtime()):
 
 def note_search(args, root, mod, rt=rr_runtime.Runtime()):
     home, _ = _where(mod, root)
+    if args.limit < 1 or args.offset < 0:
+        fs.die("--limit is at least 1 and --offset at least 0", 2)
     out = _read(mod, mod.store.search, home, args.words, type=args.type, all=args.all, limit=args.limit,
                 offset=args.offset)
     if args.json:
@@ -420,13 +424,21 @@ def note_import(args, root, mod, rt=rr_runtime.Runtime()):
         "%s: %s" % (w, "; ".join("%s line %d, %s" % h for h in hits)) for w, hits in found["secrets"]])
     _section("names that clash, none of them imported", [" and ".join(g) for g in found["collisions"]])
     _section("not read", ["%s: %s" % p for p in found["problems"]])
+    _section("not read, in a subdirectory (import reads the top level of --from only)", found["subdirs"])
     _section("not imported, the index of the memory directory", found["index"])
     _section("archive rows not used, the file on disk wins", found["superseded"])
     _section("guessed, check them", [
         "%s: %s" % (i["note"]["name"], g) for i in items for g in i["guessed"]])
-    bind = ["python3 %s --root %s note bind %s" % (shlex.quote(fs.ENTRY), shlex.quote(root), r["name"])
-            for r in results if r["status"] in done + ("new", "update") and not r.get("rule")
-            and kind.get(r["name"].casefold()) == "feedback"]
+    bind = []
+    for r in results:
+        if r["status"] in done and not r.get("rule") and kind.get(r["name"].casefold()) == "feedback":
+            cmd = "python3 %s --root %s note bind %s" % (shlex.quote(fs.ENTRY), shlex.quote(root), r["name"])
+            try:
+                plan = mod.store.rule_plan(home, r["name"])
+            except mod.store.NoteStoreError:
+                plan = None               # not bindable now: bind says why
+            bind += [cmd] if plan is None else ["%s: %s" % (r["name"], plan["text"]),
+                                                "%s --sha %s" % (cmd, plan["sha"][:12])]
     _section("feedback notes, never bound here; bind a rule yourself with", bind)
     if notice:
         print(notice)
@@ -466,6 +478,8 @@ def note_export(args, root, mod, rt=rr_runtime.Runtime()):
     print("note export: %d notes: %d written, %d already there and equal, %d not written" % (
         out["count"], out["written"], out["same"], len(out["skipped"])))
     _section("not written", ["%s: %s" % s for s in out["skipped"]])
+    if out.get("warning"):
+        print(out["warning"])
     if notice:
         print(notice)
     if out["skipped"]:

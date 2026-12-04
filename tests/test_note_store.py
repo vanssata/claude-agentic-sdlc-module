@@ -581,6 +581,66 @@ class TestRebuild(Case):
         self.assertEqual(store.rebuild(self.home)["old"], None)
         self.clean()
 
+    def test_a_damaged_database_after_erase_and_put_again_restores_the_note_and_never_says_erase(self):
+        self.put()
+        store.erase(self.home, "demo-note")
+        self.put(body="Written again.")
+        with open(self.db, "wb") as fh:
+            fh.write(b"this is not a database" * 100)
+        self.assertNotIn("erase", " ".join(store.verify(self.home)["problems"]))
+        got = store.rebuild(self.home)
+        self.assertEqual((got["restored"], got["gone"], got["not_restored"]), (1, 0, []))
+        self.assertEqual(store.get(self.home, "demo-note")["note"]["body"], "Written again.")
+        self.clean()
+
+    def test_extra_at_the_deepest_level_make_accepts_is_restored_and_one_deeper_is_refused(self):
+        def nested(levels):
+            top = cur = {}
+            for _ in range(levels - 1):
+                cur["d"] = {}
+                cur = cur["d"]
+            return top
+        deepest = max(n for n in range(1, 40) if self.accepts(nested(n)))
+        self.assertEqual(deepest, 17)
+        self.assertFalse(self.accepts(nested(deepest + 1)))
+        self.put(extra=nested(deepest))
+        os.remove(self.db)
+        got = store.rebuild(self.home)
+        self.assertEqual((got["restored"], got["not_restored"]), (1, []))
+        self.assertEqual(store.get(self.home, "demo-note")["note"]["extra"], nested(deepest))
+        self.clean()
+
+    @staticmethod
+    def accepts(extra):
+        try:
+            store.note_text.make("demo-note", "project", "d", "b", [], extra)
+        except store.note_text.NoteError:
+            return False
+        return True
+
+    def test_rebuild_does_not_restore_rules_over_the_cap_and_names_them(self):
+        names = ["rule-%d" % k for k in range(5)]
+        for k, name in enumerate(names):
+            self.put(name, type="feedback", description="%d%s" % (k, "x" * 290))
+        for name in names[:4]:
+            store.bind(self.home, name, via="terminal")
+        path = os.path.join(self.notes, "session.json")
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+        text = store.get(self.home, names[4])["note"]["description"]
+        data["rules"].append({"name": names[4], "text": text, "sha": store._sha(text)})  # pylint: disable=protected-access
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(data, fh)
+        os.remove(self.db)
+        got = store.rebuild(self.home)
+        self.assertEqual((got["restored"], got["rules"]), (5, 4))
+        self.assertEqual(len(got["not_restored"]), 1)
+        self.assertIn(names[4], got["not_restored"][0])
+        self.assertIn("cap", got["not_restored"][0])
+        self.assertIsNone(store.get(self.home, names[4])["rule"])
+        self.assertEqual(len(store.get(self.home, names[0])["rule"]), 291)
+        self.clean()
+
     def test_what_cannot_be_restored_is_returned_and_the_copies_are_not_changed(self):
         self.setup_notes()
         with open(self.copy("beta"), "w", encoding="utf-8") as fh:

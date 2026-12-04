@@ -35,8 +35,9 @@ and which companion plugins are on (spec R9, R28, SQ5, SQ12 variant B).
                                             .claude/settings.local.json after `note import --check` verifies the import
                                             itself, in the directory Claude Code uses (--from DIR names it when it cannot
                                             be resolved); on removes the key. Nothing else changes. Exit 3: not verified,
-                                            directory unknown or unreadable, or a file that is a symlink, not valid JSON
-                                            or not an object (left as it is)
+                                            directory unknown or unreadable, a file that is a symlink, not valid JSON
+                                            or not an object (left as it is), or TASK_IN_FLIGHT while a task runs in this
+                                            checkout or the main one (nothing written; round N asks nothing then)
 
 --skip KEY (memory|runtime|survey|verify|workers, repeatable) leaves that option out of what is asked, for both outputs
 and with --all; its entry in the --json facts stays. survey, check and options --json write nothing; options --open
@@ -50,6 +51,7 @@ Exit codes: 0 done; 1 VERIFY_COMMAND_MISSING; 2 usage;
 3 refused (the line is already set; TASK_IN_FLIGHT); 6 state.py refused to open the dialog (its message is passed through).
 """
 import argparse
+import contextlib
 import hashlib
 import importlib
 import json
@@ -1391,7 +1393,34 @@ def memory_files(memory):
         raise MemoryUnknown("cannot read the directory %s (%s). Name another with --from DIR" % (memory, exc.strerror)) from exc
     md = [n for n in names if n.lower().endswith(".md")]
     index = [n for n in md if n[:-3].casefold() == "memory"]
-    return [n for n in md if n not in index], "archive.sqlite3" in names, index
+    deeper = [os.path.relpath(os.path.join(base, n), memory).replace(os.sep, "/") for base, _dirs, files in os.walk(memory)
+              if base != memory for n in files if n.lower().endswith(".md")]
+    archive = "archive.sqlite3" in names and not archive_is_empty(os.path.join(memory, "archive.sqlite3"))
+    return [n for n in md if n not in index], archive, index, sorted(deeper)
+
+
+def archive_is_empty(path):
+    """True only for a plain SQLite file with no -wal or -journal beside it, exactly one table with a `body` column
+    (the shape note_store reads) and no row in it. Opened read-only and immutable: nothing is created beside it.
+    Anything else, damaged or unknown included, is not empty."""
+    if not os.path.isfile(path) or any(os.path.exists(path + s) for s in ("-wal", "-journal")):
+        return False
+    uri = "file:%s?mode=ro&immutable=1" % path.replace("%", "%25").replace("?", "%3f").replace("#", "%23")
+    try:
+        import sqlite3  # pylint: disable=import-outside-toplevel    # setup.py runs without it too
+    except ImportError:
+        return False
+    try:
+        with contextlib.closing(sqlite3.connect(uri, uri=True)) as con:
+            master = con.execute("SELECT name, sql FROM sqlite_master WHERE type = 'table'").fetchall()
+            virtual = [n for n, sql in master if re.match(r"\s*CREATE\s+VIRTUAL\s", sql or "", re.IGNORECASE)]
+            tables = [n for n, _ in master if n not in virtual and not any(n.startswith(v + "_") for v in virtual)]
+            with_body = [n for n in tables
+                         if "body" in [c[1].lower() for c in con.execute('PRAGMA table_info("%s")' % n.replace('"', '""'))]]
+            return len(with_body) == 1 and con.execute(
+                'SELECT 1 FROM "%s" LIMIT 1' % with_body[0].replace('"', '""')).fetchone() is None
+    except sqlite3.Error:
+        return False
 
 
 def notes_unverified(root, memory, archive):
@@ -1440,8 +1469,14 @@ def cmd_notes(root, state, archive, source=None):
     return code
 
 
+def notes_running(root, top):
+    """The state of a task in flight in this checkout or in the main checkout (top), whose settings file is written."""
+    task = sibling(AI_TASK, "rr_state.task")
+    return next((s for s in (task.in_flight(w) for w in dict.fromkeys((root, top))) if s), None)
+
+
 def notes_apply(root, state, archive, source):
-    path, data, text, _top = notes_settings(root)
+    path, data, text, top = notes_settings(root)
     left = None
     if state == "off":
         if data.get(AUTO_MEMORY_KEY) is False:
@@ -1457,13 +1492,18 @@ def notes_apply(root, state, archive, source):
             die("auto-memory stays on: %s" % exc, 3)
         if why:
             die("auto-memory stays on: the import is not verified. %s" % why, 3)
-        left = found[2] if found else None
+        left = (found[2] + found[3]) if found else None
         data[AUTO_MEMORY_KEY] = False
     elif AUTO_MEMORY_KEY not in data:
         print("auto-memory is already on: %s unchanged" % path)
         return 0
     else:
         del data[AUTO_MEMORY_KEY]
+    running = notes_running(root, top)
+    if running:
+        print("TASK_IN_FLIGHT: task %s is running; the settings are not changed while it does — finish or abandon it, "
+              "then run setup.py notes --auto-memory %s again" % (running["task_id"], state))
+        return 3
     indent = re.search(r"\n([ \t]+)\"", text or "")
     body = json.dumps(data, indent=indent.group(1) if indent else 2, ensure_ascii=False)
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -1471,7 +1511,8 @@ def notes_apply(root, state, archive, source):
     print("auto-memory is %s: %s %s" % (state, AUTO_MEMORY_KEY, "set to false in" if state == "off" else "removed from"),
           path)
     if left:
-        print("not imported: %s in %s (an index, not a note); the file stays" % (", ".join(left), memory))
+        print("not imported: %s in %s (an index or a file in a subdirectory, not a note); the file stays"
+              % (", ".join(left), memory))
     return 0
 
 
@@ -1481,7 +1522,7 @@ def notes_round(root, name):
     why = main_top(root)[1]
     if why:
         return [], ["OPTIONS_NOTE auto-memory stays on: the import is not verified. %s" % top_unknown(why)]
-    _path, data, _text, _top = notes_settings(root)
+    _path, data, _text, top = notes_settings(root)
     if data.get(AUTO_MEMORY_KEY) is False:
         return [], []
     home = sibling(AI_TASK, "note_home").locate(root)[0]
@@ -1490,13 +1531,23 @@ def notes_round(root, name):
         if not (os.path.isdir(memory) or os.path.exists(os.path.join(home, ".ai", "local", "notes.sqlite3"))):
             return [], []
         why = notes_unverified(root, memory, None)
+        found = memory_files(memory)
     except MemoryUnknown as exc:
         why = str(exc)
     if why:
         return [], ["OPTIONS_NOTE auto-memory stays on: the import is not verified. %s" % why]
+    running = notes_running(root, top)
+    if running:
+        return [], ["OPTIONS_NOTE auto-memory is not asked: task %s is running and the setting is not changed while it "
+                    "does; finish or abandon it, then run `setup.py options --open --notes` again" % running["task_id"]]
+    unread = (found[2] + found[3]) if found else []
+    unread_text = ""
+    if unread:
+        unread_text = (" The import does not read %s%s (an index, or files in subdirectories): they are not imported "
+                       "and they stay." % (", ".join(unread[:3]), " and %d more" % (len(unread) - 3) if len(unread) > 3 else ""))
     question = ("Turn off Claude Code's auto-memory for %s? Its notes are imported and identical, and new notes go to "
-                "`state.py note`. Off sets autoMemoryEnabled false in .claude/settings.local.json; the memory files stay; "
-                "`setup.py notes --auto-memory on` undoes it." % name)
+                "`state.py note`.%s Off sets autoMemoryEnabled false in .claude/settings.local.json; the memory files stay; "
+                "`setup.py notes --auto-memory on` undoes it." % (name, unread_text))
     return [decision("notes", question, [choice_option("Turn auto-memory off", "off"),
                                          choice_option("Keep auto-memory on", "keep")])], []
 

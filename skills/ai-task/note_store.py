@@ -857,9 +857,14 @@ def _dir_sources(path, found):
             found["problems"].append((fname, why))
         else:
             _take(found, fname, stem, raw)
+    for base, dirs, files in os.walk(path):
+        dirs.sort()
+        if base != path:
+            found["subdirs"] += [os.path.relpath(os.path.join(base, f), path) for f in sorted(files)
+                                 if f.lower().endswith(".md")]
 
 
-def _archive_sources(path, found):
+def _archive_sources(path, found, tag=""):
     if not os.path.isfile(path):
         raise _refuse("the archive %s is not a file" % path)
     if any(os.path.exists(path + s) for s in ("-wal", "-journal")):
@@ -891,7 +896,7 @@ def _archive_sources(path, found):
         raise NoteStoreError("the archive %s cannot be read as a SQLite database (%s)" % (path, exc), 3) from exc
     for k, (label, raw) in enumerate(rows, 1):
         stem = os.path.basename(label.replace("\\", "/")) if isinstance(label, str) and label.strip() else None
-        where = "archive %s" % ("row %d" % k if stem is None else stem)
+        where = "archive %s%s" % ("row %d" % k if stem is None else stem, tag)
         if stem and stem.lower().endswith(".md"):
             stem = stem[:-3]
         if stem and stem.casefold() == "memory":
@@ -917,19 +922,26 @@ def read_sources(directory=None, archive=None):
     read when no archive is given (`archive_auto`); notes whose names differ only in case, or that map to one
     name, are all left out and named in `collisions`."""
     found = {"items": [], "problems": [], "secrets": [], "collisions": [], "index": [], "superseded": [],
-             "stems": set(), "names": set(), "archive_auto": None}
+             "subdirs": [], "stems": set(), "names": set(), "archive_auto": None}
+    archives = []
     if directory:
         _dir_sources(directory, found)
         auto = os.path.join(directory, ARCHIVE_FILE)
-        if not archive and os.path.lexists(auto):
-            archive = found["archive_auto"] = auto     # the archive tool keeps its database in the memory directory
+        if os.path.lexists(auto):
+            archives.append(auto)     # the archive tool keeps its database in the memory directory
+            found["archive_auto"] = auto
+    if archive and not any(os.path.realpath(archive) == os.path.realpath(a) for a in archives):
+        archives.append(archive)
     found["names"] = {i["note"]["name"].casefold() for i in found["items"]}
-    if archive:
-        _archive_sources(archive, found)
+    for path in archives:
+        _archive_sources(path, found, " (%s)" % path if len(archives) > 1 else "")
     del found["stems"], found["names"]
     groups = {}
     for item in found["items"]:
-        groups.setdefault(item["note"]["name"].casefold(), []).append(item)
+        group = groups.setdefault(item["note"]["name"].casefold(), [])
+        if not any(str(item["source"]).startswith("archive ") and str(g["source"]).startswith("archive ")
+                   and note_text.rev_of(item["note"]) == note_text.rev_of(g["note"]) for g in group):
+            group.append(item)         # the same text in two archives is one note
     found["items"] = [g[0] for g in groups.values() if len(g) == 1]
     found["collisions"] = [[i["where"] for i in g] for g in groups.values() if len(g) > 1]
     return found
@@ -1020,10 +1032,37 @@ def _checkouts(home, root):
     return sorted(found)
 
 
+AGENT_DIRS = (".ai", ".claude", ".codex")
+
+
+def _foreign_repo_warning(real):
+    """One line when `real` lies in another git repository that does not ignore it; None when git ignores it,
+    it is in no repository, or git cannot answer."""
+    near = real
+    while not os.path.isdir(near) and os.path.dirname(near) != near:
+        near = os.path.dirname(near)
+    try:
+        code, top, _ = memory_io.git(near, "rev-parse", "--show-toplevel")
+        if code != 0 or not top.strip():
+            return None
+        top = os.path.realpath(top.strip())
+        probe = os.path.join(os.path.relpath(real, top), "x.md") if real != top else "x.md"
+        if memory_io.git(top, "check-ignore", "-q", "--no-index", "--", probe)[0] != 1:
+            return None
+    except OSError:
+        return None
+    return ("warning: %s is in the git repository %s, which does not ignore it; the notes hold personal data "
+            "and could be committed there" % (real, top))
+
+
 def _check_place(real, roots):
-    for top in roots:
-        if real != top and not real.startswith(top + os.sep):
-            continue
+    around = [top for top in roots if real == top or real.startswith(top + os.sep)]
+    inner = max(around, key=len, default=None)     # a worktree may itself lie under .claude/ of the main checkout
+    for top in around:
+        for agent in AGENT_DIRS if top == inner else ():
+            if real == os.path.join(top, agent) or real.startswith(os.path.join(top, agent) + os.sep):
+                raise _refuse("%s is inside %s of the project, where the agent keeps its own files; choose "
+                              "another directory" % (real, os.path.join(top, agent)))
         probe = os.path.join(os.path.relpath(real, top), "x.md") if real != top else "x.md"
         try:
             code = memory_io.git(top, "check-ignore", "-q", "--no-index", "--", probe)[0]
@@ -1072,7 +1111,10 @@ def export(home, out, root):
         return result
     if os.path.islink(out.rstrip(os.sep) or out):
         raise _refuse("%s is a symlink; name the directory itself" % out)
-    _check_place(os.path.realpath(out), _checkouts(home, root))
+    real, roots = os.path.realpath(out), _checkouts(home, root)
+    _check_place(real, roots)
+    if not any(real == top or real.startswith(top + os.sep) for top in roots):
+        result["warning"] = _foreign_repo_warning(real)
     try:
         os.makedirs(out, mode=0o700, exist_ok=True)
         for note in notes:
@@ -1259,6 +1301,12 @@ def _restore(home, session, ts):  # pylint: disable=too-many-locals
                 if _sha(item["text"]) != item["sha"] or not con.execute(
                         "SELECT 1 FROM notes WHERE name = ?", (item["name"],)).fetchone():
                     lost.append("the rule %s: its note is missing or the text does not match its sha" % item["name"])
+                    continue
+                try:
+                    _within_cap(con, item["name"], item["text"])
+                except NoteStoreError:
+                    lost.append("the rule %s: the rules would take more than the cap of %d bytes; bind it again "
+                                "after unbinding another" % (item["name"], RULES_MAX))
                     continue
                 log_id = _log(con, item["name"], item["sha"], "restored", ts, {})
                 con.execute("INSERT INTO rules(name, text, sha, log_id) VALUES (?, ?, ?, ?)",
