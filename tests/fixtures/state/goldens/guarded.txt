@@ -59,12 +59,12 @@ review: passed_with_findings (BALANCED, pass 2 of 2) — open: H1
 $ state.py --root <ROOT> status
 exit 0
 --- stdout
-waiting on the agent: review — 'state.py close'
+waiting on the agent: review — /rr-ship (the Simplify question, then close)
 root: <ROOT>
 task: <ID1> — tweak the widget
 mode: guarded · W 0 · workflow feature · override light → guarded by test
 axes: scope 0 behaviour 0 reversibility 0 domain 0 novelty 0 coverage 0
-stage: review · next: 'state.py close'
+stage: review · next: /rr-ship (the Simplify question, then close)
 steps: one scope
 files: 2 in scope — src/widget.py, tests/test_widget.py
 verify: suite passing · runs 1/2 · e2e passing

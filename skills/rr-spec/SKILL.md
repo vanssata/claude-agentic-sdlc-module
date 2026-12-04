@@ -89,7 +89,9 @@ only when an answer opens a new one:
 
 `--via self` is attribution only: which questions a run may answer itself is
 not settled (`ROADMAP.md`). Where a pick is the model's own, it is recorded as
-such: `$STATE answer --topic <slug> Q1=B --via self` (`--by` optional).
+such: `$STATE answer --topic <slug> Q1=B --via self` (`--by` optional). `--via self` is refused for
+the workers, research and architect picks (keyed questions): those are the human's, relayed with
+`--via picker` or `--via prose`.
 
 Never hand-edit the questions file; a human may fill an `[Answer]:` line
 themselves, and the file is the record.

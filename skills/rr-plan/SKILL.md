@@ -88,14 +88,16 @@ own terminal, or the command they picked in the dialog. Shape the plan by it:
 
 Guarded and full are planned inside plan mode, in this order:
 
-1. Weight inline first (step 2), then under Claude Code call `EnterPlanMode`; if
-   that tool is not available, ask the human for Shift+Tab or `/plan`.
-2. Readers per the research choice:
-   `$STATE choice ask --kind research --stage plan [--topic <slug>]`; on, the
-   readers of `ai/workers.md` §Research.
-3. Draft the plan, then call `ExitPlanMode`. Approving it also switches the
+1. Weight inline first (step 2).
+2. The research question, before plan mode, because the ask writes the questions file, which plan
+   mode may block: `$STATE choice ask --kind research --stage plan [--topic <slug>]`, and its
+   dialog answered.
+3. Under Claude Code call `EnterPlanMode`; if that tool is not available, ask the human for
+   Shift+Tab or `/plan`.
+4. Readers per the research choice: on, the readers of `ai/workers.md` §Research.
+5. Draft the plan, then call `ExitPlanMode`. Approving it also switches the
    permission mode to the one the human picked: say so in a few words.
-4. A rejected plan is revised, never started. `start` runs only after approval.
+6. A rejected plan is revised, never started. `start` runs only after approval.
 
 Before `architect` starts, ask which model designs:
 `$STATE choice ask --kind architect --stage plan [--topic <slug>]`. `CHOICE_ASK`
@@ -105,7 +107,7 @@ task, B STRONG for this task, C the strongest model for this task and as the
 project default. Name both models from the `ARCHITECT_MODEL on=… off=…` line;
 with the two equal (STRONG) there is no question. Record the answer with
 `start --choice architect=on|off`. For C also show the human
-`python3 "$AI_HOME/skills/rr-setup/setup.py" workers --set architect=on`, to run
+`python3 "$AI_HOME/skills/rr-setup/setup.py" workers --set architect=on --root <project>`, to run
 before `start` or after the task closes (it is refused while a task runs).
 `/rr-spec` §4 says how `on` is spawned.
 

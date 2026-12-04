@@ -305,9 +305,16 @@ def order_shared_files(steps, chained=False, graph=None):
     implied = []
     by_id = {s["id"]: s for s in graph or steps}
 
-    def waits_for(step, target, seen=()):
-        return any(d == target or (d not in seen and d in by_id and waits_for(by_id[d], target, seen + (d,)))
-                   for d in step["after"])
+    def waits_for(step, target):
+        seen, todo = set(), list(step["after"])
+        while todo:
+            d = todo.pop()
+            if d == target:
+                return True
+            if d not in seen and d in by_id:
+                seen.add(d)
+                todo.extend(by_id[d]["after"])
+        return False
 
     for n, later in enumerate(steps):
         for earlier in steps[:n]:
@@ -319,9 +326,11 @@ def order_shared_files(steps, chained=False, graph=None):
     return implied
 
 
-def check_steps(steps, implied=()):
+def check_steps(steps, implied=(), chained=False):
     """Every `after` names another, existing step, and the steps form no cycle (R2).
-    A cycle closed by an implied edge (order_shared_files) names that edge."""
+    A cycle closed by an implied edge (order_shared_files) names that edge; in a
+    `chained` task (no batch loop) one closed by an edge to the step right before it
+    also says that a step without `after` waits for that step."""
     ids = [s["id"] for s in steps]
     for step in steps:
         for dep in step["after"]:
@@ -339,9 +348,11 @@ def check_steps(steps, implied=()):
             loop = trail + [step_id]
             hints = ["%s after %s is implied: they share %s" % edge for edge in implied
                      if edge[0] in loop and edge[1] in loop]
-            fs.die("the steps' after form a cycle: %s%s" % (
-                " -> ".join(loop), " (%s — list the dependent row after the one it needs)" % "; ".join(hints)
-                if hints else ""))
+            why = ["%s — list the dependent row after the one it needs" % "; ".join(hints)] if hints else []
+            shared = [edge[:2] for edge in implied]
+            if chained and any(ids.index(a) == ids.index(b) + 1 and (a, b) not in shared for a, b in zip(loop, loop[1:])):
+                why.append("a step without after waits for the one before it: write \"after\": [] or the real dependency")
+            fs.die("the steps' after form a cycle: %s%s" % (" -> ".join(loop), " (%s)" % "; ".join(why) if why else ""))
         seen[step_id] = "visiting"
         for dep in by_id[step_id]["after"]:
             visit(dep, trail + [step_id])
@@ -380,7 +391,7 @@ def amend_step(steps, step_id, files, tests, after, batch):
             if other is not step and other.get("status") != "done":
                 implied += order_shared_files([other, step] if n < at else [step, other],
                                             not batch, steps)
-    check_steps(steps, implied)
+    check_steps(steps, implied, not batch)
     return gained, implied
 
 

@@ -26,7 +26,7 @@ In every mode, before close, after the review and the last green verify:
 $STATE choice ask --kind simplify --stage close
 ```
 
-`off` asks nothing. `CHOICE_ASK` means a question is pending: it blocks `verify` and `close`
+With `simplify: off` in the project settings it prints `simplify=skip` and asks nothing. `CHOICE_ASK` means a question is pending: it blocks `verify` and `close`
 (exit 4), so the human answers it first. **Skip** goes straight to §1. **Run:**
 
 1. Under Claude Code call `/simplify` through the Skill tool (it starts four agents itself).
@@ -41,8 +41,9 @@ The edits land after the review, so the suite is the only check on them. A spent
 (`SUITE_BUDGET`, exit 6) is the human's run, as in `/rr-build` §4; stop there.
 
 **Resume.** Asking again after a stop (also after `SUITE_BUDGET`) prints `simplify=run` and a second
-line: the pass was already started, and what remains is `verify --scope all` and
-`choice set simplify=done`. Do not simplify again unless no edit was made. The ask never touches the
+line, one of two. The pass "has not started" (no file changed since the pick): run steps 1-4. Or it
+"was already started": what remains is `verify --scope all` and `choice set simplify=done`; do not
+simplify again. The ask never touches the
 recorded tree, name or route of the first pick.
 
 ## 1. Close

@@ -344,6 +344,7 @@ class TestModes(Base):
         self.assertEqual(weak.returncode, 1)
         self.assertIn("needs a STRONG review", weak.stderr)
         self.p.ok("review", "--verdict", "pass", "--tier", "STRONG", "--report", "-", stdin=CLEAN)
+        self.assertEqual(self.p.state()["next_action"], "/rr-ship (the Simplify question, then close)")
         out = self.p.ok("close").stdout
         self.assertIn("ready for approval", out)
         self.assertEqual(self.p.state()["stage"], "ship")
@@ -3003,6 +3004,26 @@ class TestBatch(Base):
         shown = json.loads(self.p.ok("steps", "--json").stdout)
         self.assertEqual((shown["ready"], shown["batch"], len(shown["steps"])), ([], False, 4))
         self.assertEqual((shown["batch_policy"]["tier"], shown["batch_policy"]["parallel"]), ("BALANCED", 3))
+
+    def _shown_tier(self, batch, workers_level=None):
+        self._project(batch=batch)
+        if workers_level:
+            self.p.write(".ai/policies/workers.json", json.dumps({"version": 1, "workers_level": workers_level}))
+        self._start()
+        return json.loads(self.p.ok("steps", "--json").stdout)
+
+    def test_steps_json_lowers_a_strong_batch_tier_when_the_cap_is_three_or_more(self):
+        for tier in ("STRONG", "EXPERT"):
+            with self.subTest(tier=tier):
+                shown = self._shown_tier({"tier": tier, "parallel": 2})
+                self.assertGreaterEqual(shown["cap"]["n"], 3)
+                self.assertEqual(shown["batch_policy"]["tier"], "BALANCED")
+        shown = self._shown_tier({"tier": "FAST", "parallel": 2})
+        self.assertEqual(shown["batch_policy"]["tier"], "FAST")
+
+    def test_steps_json_keeps_the_batch_tier_when_the_cap_is_one_or_two(self):
+        shown = self._shown_tier({"tier": "STRONG", "parallel": 2}, workers_level="low")
+        self.assertEqual((shown["cap"]["n"], shown["batch_policy"]["tier"]), (2, "STRONG"))
 
     def test_steps_without_after_wait_for_the_step_before(self):
         # B1: outside batch an omitted `after` is the step before; a step may be sent out in a wave
