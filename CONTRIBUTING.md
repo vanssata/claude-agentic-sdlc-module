@@ -94,6 +94,11 @@ Run the suite to the end and fix every failure before you push.
   `tests/fixtures/memory/goldens/sync/`. Run them with `python3 -I
   tests/run_suite.py tests/test_memory_*.py`; after a change meant to move the
   behaviour, `UPDATE_GOLDENS=1` re-records the golden.
+- **The runtime gate** is the entry `hooks/runtime-gate.py` and eight modules
+  `hooks/guard/runtime_*.py` (layers 0 to 4); the map is in
+  [docs/architecture.md](docs/architecture.md). A change goes in the module that
+  owns the function. `tests/test_runtime_gate_layout.py` checks the layers and
+  `tests/test_runtime_gate_characterization.py` pins the output.
 - **The path guard** is the entry `hooks/guard/paths.py` (`PathGuard` and
   `check`) and eight sibling modules `hooks/guard/paths_*.py` (layers 0 to 2);
   the map is in [docs/architecture.md](docs/architecture.md). A change goes in

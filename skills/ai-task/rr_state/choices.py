@@ -1,7 +1,7 @@
 """choices: the workers, research, simplify and architect picks of a work item -- their keys, the questions that ask them, how a project default, a pick and a stage resolve, and the one writer of state.choices.
 
 shell: tier_names, architect_models, changed_files, record_pick, record_answer, record_cap, parse_pick, parse_choice_flag
-core: KINDS, NO_STAGE, STAGES, SET_VALUES, START_KINDS, FIRST, HERE, RESEARCH, SIMPLIFY, ARCHITECT, ASSIGN_RE, parse_key, key_for, options_for, question_text, pick_of, put, picks_of_questions, open_keys, box_of, resolve
+core: KINDS, NO_STAGE, STAGES, SET_VALUES, START_KINDS, FIRST, HERE, RESEARCH, SIMPLIFY, ARCHITECT, ASSIGN_RE, parse_key, key_for, options_for, question_text, pick_of, letter_for, put, picks_of_questions, open_keys, box_of, resolve
 """
 import re
 
@@ -115,6 +115,16 @@ def pick_of(key, letter):
     return (kind, None, SIMPLIFY[letter], False) if letter in SIMPLIFY else None
 
 
+def letter_for(key, value, whole):
+    """The letter of a keyed question that means `value` for a `choice set`: `whole` for a pick without --stage.
+    A letter that asks for the project default is never chosen. None when no letter means it (`every` on a stage
+    question, `done` of simplify)."""
+    letters = [letter for letter in "ABCD" if (pick_of(key, letter) or ())[2:] == (value, False)]
+    if not letters:
+        return None
+    return letters[-1 if whole else 0]         # only a workers stage question has two: this stage, the rest of the task
+
+
 def put(box, kind, value, scope=None, meta=None, default_requested=False, tree=None):
     """The one mutation of a choices dict, shared by the state and by a topic's questions file."""
     entry = box.setdefault(kind, {})
@@ -170,10 +180,14 @@ def resolve(kind, stage, settings, box, plan_free=False, architect=None):
     """{value, source, by, ask}: what applies to `kind` at `stage`. `ask` is the question key to ask, else None.
     Order: a pick (the stage's, then the task's) -> a task started before the picks (off) -> the plan (free: off)
     -> the project default (on/off) -> ask. Workers `every` asks a per-stage question; research asks at
-    every stage under ask; simplify and architect ask once. Architect: a pick -> upgrade (off) -> equal models
-    (off, `plan:same`, no question) -> the project setting -> ask; `plan_free` does not apply to it."""
+    every stage under ask; simplify and architect ask once. Architect: equal models (off, `plan:same`, no
+    question; even over a pick, since there is nothing to choose) -> a pick -> upgrade (off) -> the project
+    setting -> ask; a task started before the picks without a pick keeps `upgrade`; `plan_free` does not apply
+    to it."""
     entry = box.get(kind) or {}
     by = entry.get("by") or "-"
+    if kind == "architect" and architect and architect["on"] == architect["off"] and not (box.get("upgrade") and not entry):
+        return {"value": "off", "source": "plan:same", "by": "profile", "ask": None}
     stage_value = (entry.get("stages") or {}).get(stage) if kind not in NO_STAGE else None
     if stage_value:
         return {"value": stage_value, "source": "pick:%s" % stage, "by": by, "ask": None}
@@ -184,8 +198,6 @@ def resolve(kind, stage, settings, box, plan_free=False, architect=None):
         return {"value": None, "source": "pick:every", "by": by, "ask": key_for(kind, stage, True)}
     if box.get("upgrade"):
         return {"value": "skip" if kind == "simplify" else "off", "source": "upgrade", "by": "-", "ask": None}
-    if kind == "architect" and architect and architect["on"] == architect["off"]:
-        return {"value": "off", "source": "plan:same", "by": "profile", "ask": None}
     if plan_free and kind not in NO_STAGE:
         return {"value": "off", "source": "plan:free", "by": "profile", "ask": None}
     setting = settings.get(kind)

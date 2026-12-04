@@ -144,7 +144,7 @@ def read_workers(root):
                 warnings.append("workers.json: %s must be ask, on or off, not %r; %s applies"
                                 % (key, data[key], WORKERS_DEFAULTS[key]))
     if data.get("workers_level") is not None:
-        if data["workers_level"] in WORKERS_LEVELS:
+        if isinstance(data["workers_level"], str) and data["workers_level"] in WORKERS_LEVELS:
             out["workers_level"] = data["workers_level"]
         else:
             warnings.append("workers.json: workers_level must be low, medium, xhigh, max or null, not %r; "
@@ -228,7 +228,7 @@ def workers_cap(root, batch=False, profile=None, runtime="claude", codex_home=No
         n, source = parallel, "project:batch.parallel"
     elif level == "off":
         n, source = 1, "profile:%s→off (no workers on this plan)" % plan
-    elif level in WORKERS_LEVELS:
+    elif isinstance(level, str) and level in WORKERS_LEVELS:
         n, source = WORKERS_LEVELS[level], "profile:%s→%s" % (plan, level)
     else:
         n, source = WORKERS_LEVELS["medium"], "default:medium"
@@ -535,5 +535,5 @@ def review_next_action(state):
                     "--after-fix \"…\"', then a full review pass again")
         return "fix the blockers, 'state.py verify --scope all --after-fix \"…\"', one scoped re-review"
     if status in VERDICT_STATUS.values():
-        return "'state.py close'"
+        return "/rr-ship (the Simplify question, then close)"
     return next_action_for(state)

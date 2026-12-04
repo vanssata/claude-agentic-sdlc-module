@@ -21,6 +21,17 @@ Agents keep short notes about a project in a local store of their own, and the h
 - `safety.md` and `security.md` in the shipped templates name the notes store.
 - **Upgrade:** run `npx riskrails@4.7.0`; `/rr-setup --update` brings the new `safety.md` and `security.md`. On Codex a changed hook is skipped until you trust it again in `/hooks`.
 
+### Fixed
+- `choice ask` no longer writes to a task handed to the other runtime (exit 7).
+- `answer --via self` is refused for the workers, research and architect picks on a topic: they are the human's. A script must use `--via prose` or `--via picker`.
+- `choice set` also answers the pending question and closes its dialog, so `verify` and `close` no longer stop on it. A topic pick is recorded as relayed, not as the model's own.
+- The printed "project default" command carries `--root`, `questions --sync --topic` announces it too, and `setup.py workers --set` refuses a root without `.ai/`.
+- Simplify: a pass that was picked but not started is reported as such, and after a passing review the next action names `/rr-ship`. `/rr-review` runs the one-call `review --verdict pass … && close` only when the simplify question prints `simplify=skip` or `simplify=done`.
+- `start` no longer hangs on a large plan whose steps share a file; the cycle refusal explains the implied order; `start --amend` refuses `--choice` and `--from-topic`.
+- A malformed `workers_level` falls back to the default instead of crashing; `steps --json` lowers the workers' tier to BALANCED when three or more may run at once.
+- `architect=on` without a plan profile resolves to `off`; a task started before 4.6 is no longer offered the command that turns workers on.
+- `/rr-plan` asks the research question before entering plan mode, and `/rr-build-all` points to `workers.md` for the waves and fixers instead of repeating them.
+
 ## [4.6.0] — 2026-12-03
 
 You choose who implements: the session, or parallel light workers on file-disjoint steps. Planning runs in the runtime's plan mode, a simplify pass is offered before close, and the plan names follow the current Claude and ChatGPT plans.

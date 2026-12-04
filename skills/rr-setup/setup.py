@@ -1251,6 +1251,9 @@ def cmd_workers(root, pairs):
     path = os.path.join(root, WORKERS_FILE)
     raw, why = read_json(path) if os.path.exists(path) else ({}, None)
     if pairs:
+        if not os.path.isdir(os.path.join(root, ".ai")):
+            die("%s has no .ai/ directory: pass --root <project> or run /rr-setup there first; nothing was written"
+                % os.path.abspath(root))
         values = workers_values(pairs)
         if not isinstance(raw, dict):
             die("%s is not a JSON object (%s): fix or remove it first" % (WORKERS_FILE, why or "found another type"))
