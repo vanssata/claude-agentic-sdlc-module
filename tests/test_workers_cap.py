@@ -110,6 +110,15 @@ class TestReadWorkers(Scratch):
         self.assertEqual(len(warnings), 2)
         self.assertIn("workers.json: workers", warnings[0])
 
+    def test_a_list_or_object_level_falls_back_with_a_warning(self):
+        for bad in ([], ["low"], {}, {"a": 1}):
+            with self.subTest(bad=bad):
+                self.put("workers.json", {"version": 1, "workers_level": bad})
+                settings, warnings = rr_policy.read_workers(self.root)
+                self.assertIsNone(settings["workers_level"])
+                self.assertEqual(len(warnings), 1)
+                self.assertIn("workers_level must be", warnings[0])
+
     def test_unreadable_json_falls_back_with_a_warning(self):
         for text in ("{not json", "[1, 2]"):
             with self.subTest(text=text):
@@ -198,6 +207,12 @@ class TestWorkersCap(Scratch):
         self.assertIn("CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS", got["clamped_by"])
         self.put("weight.project.json", {"batch": {"parallel": 30}})
         self.assertEqual(self.cap(batch=True, runtime="claude")["n"], 3)
+
+    def test_a_list_or_object_profile_level_gives_the_default(self):
+        for bad in ([], ["low"], {}, {"a": 1}):
+            with self.subTest(bad=bad):
+                got = self.cap(batch=False, profile={"workers": {"level": bad}})
+                self.assertEqual((got["n"], got["from"]), (4, "default:medium"))
 
     def test_a_bad_workers_json_gives_the_defaults_and_a_warning(self):
         self.put("workers.json", "{broken")

@@ -55,8 +55,8 @@ blocking question is not started.
      [--from-topic <slug>] [--mode <higher> --by "<name>"]
    ```
 
-   `--from-topic <slug>` takes the picks (workers, research, simplify) the programme's intent or
-   spec already recorded. Asking for this loop is itself the workers choice — it always fans
+   `--from-topic <slug>` takes the picks (workers, research, architect) the programme's intent or
+   spec already recorded, not simplify: that one is asked at `/rr-ship` §0. Asking for this loop is itself the workers choice — it always fans
    out — so there is no workers question here.
 
    An `after` id must exist and form no cycle; two steps that name one file are ordered by
@@ -73,10 +73,8 @@ blocking question is not started.
 
 ## 3. Implement, by waves
 
-Read `"$AI_HOME/riskrails/ai-path" workers.md`, section **Waves**, and follow it: the ready steps
-(`$STATE steps --ready`) go to parallel implementers briefed from `agents/implementer.md`, at most
-`cap.n` of `$STATE steps --json` at once (its source and clamp are printed there); each `RESULT` is `$STATE step-done <id>`, a refused file is
-`$STATE start --amend --files "+<path>" --why "…"`. Nothing ready and nothing pending: §4.
+Read `"$AI_HOME/riskrails/ai-path" workers.md`, section **Waves**, and follow it. Nothing ready and
+nothing pending: §4.
 
 ## 4. Tests once, failures fixed as one parallel batch
 
@@ -121,7 +119,8 @@ this loop is `SUITE_BUDGET`, handled the same way.
 ## 6. Ship
 
 First add the totals row to the lessons file, ranked by cost. Then `/rr-ship` — `close` measures the two facts and, in full mode, asks the human to approve,
-exactly as for any task; for a documents-only change since the green suite it is
+exactly as for any task; for a documents-only change since the green suite, `/rr-ship` §0 (the
+Simplify question) first, then
 `$STATE verify --scope step --files "<doc_tests>" && $STATE verify --scope e2e && $STATE close`. Suggest `/clear` after it.
 
 ## Switching

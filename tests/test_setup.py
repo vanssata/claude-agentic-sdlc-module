@@ -1342,6 +1342,26 @@ class TestWorkersCommand(OptionsProject):
         self.assertIn("warning: workers.json: research must be ask, on or off, not 'maybe'; ask applies",
                       self.workers().stdout)
 
+    def test_set_without_an_ai_directory_exits_2_and_writes_nothing(self):
+        bare = os.path.join(self.tmp, "bare")
+        os.makedirs(bare)
+        done = subprocess.run([sys.executable, "-I", SETUP, "workers", "--root", bare, "--set", "workers=on"],
+                              capture_output=True, text=True, encoding="utf-8", cwd=self.tmp)
+        self.assertEqual(done.returncode, 2, done.stdout + done.stderr)
+        self.assertIn(bare, done.stderr)
+        self.assertIn("--root", done.stderr)
+        self.assertEqual(os.listdir(bare), [], "workers --set created files in a root without .ai/")
+        shown = subprocess.run([sys.executable, "-I", SETUP, "workers", "--root", bare],
+                               capture_output=True, text=True, encoding="utf-8", cwd=self.tmp)
+        self.assertEqual(shown.returncode, 0, shown.stderr)
+        self.assertEqual(os.listdir(bare), [])
+
+    def test_set_with_ai_but_no_policies_directory_still_writes(self):
+        shutil.rmtree(self.path(os.path.join(".ai", "policies")))
+        done = self.workers("--set", "workers=on")
+        self.assertEqual((done.returncode, done.stderr), (0, ""), done.stdout)
+        self.assertEqual(self.stored()["workers"], "on")
+
     def test_set_writes_the_file_and_keeps_the_keys_not_named(self):
         done = self.workers("--set", "workers=on", "research=off", "--set", "workers_level=max")
         self.assertEqual((done.returncode, done.stderr), (0, ""), done.stdout)

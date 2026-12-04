@@ -7,10 +7,12 @@ Every refusal exits 1 and leaves state.json, events.jsonl and task.md byte-ident
 import json
 import os
 import sys
+import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_ai_task_state import ZERO, Project  # noqa: E402  pylint: disable=wrong-import-position
+from rr_state import task as rr_task  # noqa: E402  pylint: disable=wrong-import-position
 
 FILES = "src/a.py,src/b.py,src/c.py,src/d.py"
 PLAN = [{"id": "s1", "files": ["src/a.py"], "tests": ["tests/test_widget.py"]},
@@ -158,6 +160,55 @@ class TestStepAmend(unittest.TestCase):
                    "--batch", "--by", "ivan")
         self.refused("the steps' after form a cycle: s1 -> s2 -> s1 (s2 after s1 is implied: they share src/a.py",
                      "start", "--amend", "--step", "s2", "--files", "+src/a.py", "--why", "w")
+
+    def test_cycle_in_a_chained_task_names_the_waiting_rule(self):
+        plan = [{"id": "s1", "files": ["src/a.py"], "after": ["s2"]}, {"id": "s2", "files": ["src/b.py"]}]
+        with open(self.plan_path, "w", encoding="utf-8") as fh:
+            json.dump(plan, fh)
+        done = self.p.run("start", "--goal", "g", "--workflow", "feature", "--files", FILES,
+                          "--plan-file", self.plan_path, *ZERO)
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertIn("the steps' after form a cycle: s1 -> s2 -> s1 (a step without after waits for the one "
+                      "before it: write \"after\": [] or the real dependency)", done.stderr)
+        self.assertFalse(self.p.in_flight())
+        plan[1]["after"] = ["s1"]
+        with open(self.plan_path, "w", encoding="utf-8") as fh:
+            json.dump(plan, fh)
+        done = self.p.run("start", "--goal", "g", "--workflow", "feature", "--files", FILES,
+                          "--plan-file", self.plan_path, *ZERO, "--batch", "--by", "ivan")
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertIn("the steps' after form a cycle: s1 -> s2 -> s1", done.stderr)
+        self.assertNotIn("waits for the one before it", done.stderr)
+
+    def test_amend_cycle_in_a_chained_task_names_the_waiting_rule(self):
+        self.begin([{"id": "s1", "files": ["src/a.py"]}, {"id": "s2", "files": ["src/b.py"]}])
+        self.refused("the steps' after form a cycle: s1 -> s2 -> s1 (a step without after waits for the one "
+                     "before it: write \"after\": [] or the real dependency)",
+                     "start", "--amend", "--step", "s1", "--after", "+s2", "--why", "w")
+
+    def test_start_amend_refuses_choice_and_from_topic(self):
+        self.begin()
+        way = "set a choice with 'state.py choice set <kind>=<value> --by <name> --why <text>'"
+        for extra in (["--choice", "mode=light"], ["--from-topic", "t"]):
+            for amend in (["--files", "+src/e.py"], ["--step", "s2", "--files", "+src/e.py"]):
+                with self.subTest(extra=extra, amend=amend):
+                    self.refused("%s belongs to the start of a task: --amend only widens the task in flight; "
+                                 "%s" % (extra[0], way), "start", "--amend", *amend, "--why", "w", *extra)
+
+    def test_order_shared_files_is_not_exponential(self):
+        def plan(n):
+            return [{"id": "s%d" % i, "files": ["own%d.py" % i, "common.py"], "tests": [], "after": []}
+                    for i in range(1, n + 1)]
+        small = plan(6)
+        rr_task.order_shared_files(small, True)
+        self.assertEqual([s["after"] for s in small],
+                         [[], ["s1"], ["s1", "s2"], ["s1", "s2", "s3"], ["s1", "s2", "s3", "s4"],
+                          ["s1", "s2", "s3", "s4", "s5"]])
+        big = plan(24)
+        began = time.monotonic()
+        rr_task.order_shared_files(big, True)
+        self.assertLess(time.monotonic() - began, 1.0)
+        self.assertEqual(big[23]["after"], ["s%d" % i for i in range(1, 24)])
 
     def test_direct_cycle(self):
         self.begin()
