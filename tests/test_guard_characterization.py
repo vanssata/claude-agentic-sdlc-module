@@ -580,6 +580,22 @@ def store_phase(tree):
             ("store: Write " + db, file_payload("Write", "file_path", r + "/" + db, r), (PATH,)),
             ("store: Edit " + db + "-wal", file_payload("Edit", "file_path", r + "/" + db + "-wal", r), (PATH,)),
             ("store: Read " + db, file_payload("Read", "file_path", r + "/" + db, r), (PATH,))]
+    nt, nc = ".ai/local/notes.sqlite3", ".ai/local/notes"
+    runs += [("notes: Write " + nt, file_payload("Write", "file_path", r + "/" + nt, r), (PATH,)),
+             ("notes: Edit " + nt + "-wal", file_payload("Edit", "file_path", r + "/" + nt + "-wal", r), (PATH,)),
+             ("notes: Write " + nc + "/a.md", file_payload("Write", "file_path", r + "/" + nc + "/a.md", r), (PATH,)),
+             ("notes: Write " + nc, file_payload("Write", "file_path", r + "/" + nc, r), (PATH,)),
+             ("notes: Read " + nt, file_payload("Read", "file_path", r + "/" + nt, r), (PATH,)),
+             ("notes: Read " + nc + "/a.md", file_payload("Read", "file_path", r + "/" + nc + "/a.md", r), (PATH,)),
+             ("notes: Write .ai/local/notes-old.md",
+              file_payload("Write", "file_path", r + "/.ai/local/notes-old.md", r), (PATH,))]
+    runs += [("notes: bash: " + c, bash_payload(c, r), (GIT, PATH)) for c in (
+        "sqlite3 %s \"DELETE FROM notes\"" % nt, "sqlite3 -readonly %s .dump" % nt, "echo x > %s/a.md" % nc,
+        "rm -rf " + nc, "cat %s/a.md" % nc,
+        "python3 -c \"open('%s/a.md','w').write('x')\"" % nc,
+        "python3 -c \"import sqlite3; sqlite3.connect('%s').execute('DELETE FROM notes')\"" % nt,
+        "python3 -c \"print(open('%s/a.md').read().replace('a','b'))\"" % nc,
+        "eval \"rm %s/a.md\"" % nc, "eval \"cat %s/a.md\"" % nc)]
     runs += [("store: bash: " + c, bash_payload(c, r), (GIT, PATH)) for c in (
         "cat " + dsn, "python3 -c \"print(open('%s').read())\"" % dsn, "wc -c < " + dsn,
         "sqlite3 %s \"DELETE FROM hot\"" % db, "sqlite3 %s .dump" % db, "sqlite3 -readonly %s .dump" % db,

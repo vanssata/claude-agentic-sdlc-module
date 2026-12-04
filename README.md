@@ -259,7 +259,7 @@ python3 -I -m unittest discover -s tests -p 'test_*.py'      # CI's serial oracl
 AI_E2E=1 python3 -I -m unittest discover -s tests -p test_end_to_end.py
 ```
 
-One hundred and ten suites, 2252 tests, about three minutes in parallel. The guards against JSON fixtures for both runtimes and a
+One hundred and eleven suites, 2288 tests, about three minutes in parallel. The guards against JSON fixtures for both runtimes and a
 golden of 1 341 recorded decisions, byte for byte, with timed cases that hold
 the hot path under its budget; the state machine, the weight, the batch loop,
 the dialog contract and the documents rule; the compact record and its
@@ -286,6 +286,7 @@ the developer's real `~/.claude` or `~/.codex`.
 | [docs/hooks.md](docs/hooks.md) | every rule the guards enforce, their configuration and limits |
 | [docs/hook-performance.md](docs/hook-performance.md) | the hot path's budget and how a change is proved behaviour-preserving |
 | [docs/local-memory.md](docs/local-memory.md) | the compact record: task ids, packages, recall, the pre-push check, migration |
+| [docs/notes.md](docs/notes.md) | agent notes: the `state.py note` commands, where notes live, the sandbox setting, recovery, `erase` |
 | [docs/known-risks.md](docs/known-risks.md) | what the guards do not protect against, and what to do about it |
 | [docs/companions.md](docs/companions.md) | plugins that work beside riskrails, those that conflict, and what `/rr-setup` prints |
 | [docs/faq.md](docs/faq.md) | why something was blocked, and how to change it |

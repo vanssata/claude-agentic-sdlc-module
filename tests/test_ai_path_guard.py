@@ -1386,6 +1386,114 @@ class TestAiPathGuard(HookAsserts, unittest.TestCase):  # pylint: disable=too-ma
         self.decide("interpreter: a one-liner that does not name the store is as before", "allow",
                     self.b("python3 -c \"import sqlite3;sqlite3.connect(':memory:').execute('DELETE FROM t')\""))
 
+    def test_22d_the_notes_are_written_by_state_py_note_only(self):
+        """R17: the notes database (any suffix) and the plain-text copies are control files: no edit tool, redirect,
+        remover or interpreter writes them; reading stays allowed. From a worktree the notes live in the primary
+        checkout, so a path in another checkout is guarded the same."""
+        db, copies = ".ai/local/notes.sqlite3", ".ai/local/notes"
+        other = self.tmp + "/primary-checkout"
+        os.makedirs(other + "/.ai/state")
+        for name in (db, db + "-wal", db + "-shm", db + "-journal", db + ".bak", copies + "/a-note.md",
+                     copies + "/sub/deep.md", copies):
+            self.decide("Write %s is denied" % name, "deny", tool(self.root, "Write", self.root + "/" + name))
+            self.decide("Edit %s in another checkout is denied" % name, "deny",
+                        tool(other, "Edit", other + "/" + name))
+        self.says("and says it is a control file", "RiskRails control file",
+                  tool(self.root, "Edit", self.root + "/" + copies + "/a-note.md"))
+        for name in (db, copies + "/a-note.md", copies):
+            self.decide("Read of %s is allowed" % name, "allow", tool(self.root, "Read", self.root + "/" + name))
+            self.decide("Read of %s in another checkout is allowed" % name, "allow",
+                        tool(other, "Read", other + "/" + name))
+        for name in (".ai/local/notes-old.md", ".ai/local/notes.md", ".ai/local/notes.sqlite",
+                     ".ai/local/mynotes/x.md"):
+            self.decide("Write %s is no notes file" % name, "allow", tool(self.root, "Write", self.root + "/" + name))
+        for label, command in (
+                ("sqlite3 with an INSERT", "sqlite3 %s \"INSERT INTO notes VALUES (1)\"" % db),
+                ("sqlite3 without -readonly", "sqlite3 %s .dump" % db),
+                ("redirect into the database", "echo x > " + db),
+                ("redirect into a copy", "echo x > %s/a-note.md" % copies),
+                ("rm of a copy", "rm %s/a-note.md" % copies),
+                ("rm -r of the directory", "rm -rf " + copies),
+                ("rm of the wal", "rm -f %s-wal" % db),
+                ("mv over a copy", "mv /tmp/x %s/a-note.md" % copies),
+                ("cp into the directory", "cp /tmp/x %s/" % copies),
+                ("tee into a copy", "echo x | tee %s/a-note.md" % copies),
+                ("truncate", "truncate " + db),
+                ("sed -i on a copy", "sed -i s/a/b/ %s/a-note.md" % copies)):
+            self.decide("shell: " + label + " is denied", "deny", self.b(command))
+        for label, command in (
+                ("sqlite3 -readonly", "sqlite3 -readonly %s 'SELECT * FROM notes'" % db),
+                ("cat of a copy", "cat %s/a-note.md" % copies),
+                ("ls of the directory", "ls " + copies),
+                ("grep in the copies", "grep -rn todo " + copies),
+                ("cp out of the copies", "cp %s/a-note.md /tmp/x" % copies)):
+            self.decide("shell: " + label + " is allowed", "allow", self.b(command))
+        for label, command in (
+                ("python -c with an INSERT", "python3 -c \"import sqlite3;"
+                                              "sqlite3.connect('%s').execute('INSERT INTO notes VALUES (1)')\"" % db),
+                ("python -c with a lower-case delete", "python3 -c \"import sqlite3;"
+                                                       "sqlite3.connect('%s').execute('delete from notes')\"" % db),
+                ("python -c removing the database", "python3 -c \"import os; os.remove('%s')\"" % db),
+                ("python -c removing a copy", "python3 -c \"import os; os.remove('%s/a-note.md')\"" % copies),
+                ("python -c writing a copy", "python3 -c \"open('%s/a-note.md','w').write('x')\"" % copies),
+                ("python -c write_text on a copy",
+                 "python3 -c \"import pathlib; pathlib.Path('%s/a-note.md').write_text('x')\"" % copies),
+                ("perl -e unlink", "perl -e 'unlink \"%s/a-note.md\"'" % copies),
+                ("node -e writeFileSync", "node -e \"require('fs').writeFileSync('%s/a-note.md','')\"" % copies),
+                ("eval of an rm", "eval \"rm %s/a-note.md\"" % copies),
+                ("eval of a redirect", "eval \"echo x > %s/a-note.md\"" % copies),
+                ("eval of sqlite3", "eval \"sqlite3 %s 'DELETE FROM notes'\"" % db),
+                ("perl -i over a copy", "perl -pi -e 's/a/b/' %s/a-note.md" % copies)):
+            self.decide("interpreter: " + label + " is denied", "deny", self.b(command))
+        # From a worktree the notes live in the primary checkout: a session whose cwd is there is guarded the same.
+        for label, command in (
+                ("sqlite3 on the database", "sqlite3 .ai/local/notes.sqlite3 'DELETE FROM notes'"),
+                ("append to a copy", "echo x >> .ai/local/notes/a-note.md"),
+                ("an absolute rm of a copy", "rm %s/%s/a-note.md" % (other, copies)),
+                ("python -c writing a copy", "python3 -c \"open('%s/%s/a-note.md','w').write('x')\""
+                 % (other, copies))):
+            self.decide("another checkout, shell: " + label + " is denied", "deny", self.b(command, other))
+        # The session stays in its own checkout and names the other one's notes by absolute path.
+        for name in (db, db + "-wal", copies + "/a-note.md", copies):
+            self.decide("Write %s of the primary, seen from a worktree, is denied" % name, "deny",
+                        tool(self.root, "Write", other + "/" + name))
+            self.decide("Read %s of the primary, seen from a worktree, is allowed" % name, "allow",
+                        tool(self.root, "Read", other + "/" + name))
+        for label, command in (
+                ("rm of a copy", "rm %s/%s/a-note.md" % (other, copies)),
+                ("redirect into a copy", "echo x > %s/%s/a-note.md" % (other, copies)),
+                ("sqlite3 on the database", "sqlite3 %s/%s 'DELETE FROM notes'" % (other, db))):
+            self.decide("the primary from a worktree, shell: " + label + " is denied", "deny", self.b(command))
+        self.decide("the primary from a worktree, shell: cat of a copy is allowed", "allow",
+                    self.b("cat %s/%s/a-note.md" % (other, copies)))
+        self.decide("the primary from a worktree: notes-old.md is no notes file", "allow",
+                    tool(self.root, "Write", other + "/.ai/local/notes-old.md"))
+        for label, command in (
+                ("cat of a copy", "cat .ai/local/notes/a-note.md"),
+                ("python -c reading a copy", "python3 -c \"print(open('%s/%s/a-note.md').read())\""
+                 % (other, copies))):
+            self.decide("another checkout, shell: " + label + " is allowed", "allow", self.b(command, other))
+        self.says("the one-liner says what is refused", "state.py note",
+                  self.b("python3 -c \"open('%s/a-note.md','w').write('x')\"" % copies))
+        self.says("and that reading is allowed", "reading them is allowed",
+                  self.b("python3 -c \"import os; os.remove('%s')\"" % db))
+        for label, command in (
+                ("a read-only SELECT through a mode=ro URI",
+                 "python3 -c \"import sqlite3;print(sqlite3.connect('file:%s?mode=ro',uri=True)"
+                 ".execute('select * from notes').fetchall())\"" % db),
+                ("reading a copy and calling .replace() on the string",
+                 "python3 -c \"print(open('%s/a-note.md').read().replace('a','b'))\"" % copies),
+                ("reading a copy through Path and replacing in the string",
+                 "python3 -c \"import pathlib; print(pathlib.Path('%s/a-note.md').read_text().replace('a','b'))\""
+                 % copies),
+                ("listing the directory", "python3 -c \"import os; print(os.listdir('%s'))\"" % copies),
+                ("eval of a cat", "eval \"cat %s/a-note.md\"" % copies),
+                ("a name that only starts like the notes",
+                 "python3 -c \"import os; os.remove('.ai/local/notes-old.md')\""),
+                ("a one-liner that does not name the notes",
+                 "python3 -c \"import sqlite3;sqlite3.connect(':memory:').execute('DELETE FROM t')\"")):
+            self.decide("interpreter: " + label + " is allowed", "allow", self.b(command))
+
     def test_22c_the_store_patterns_are_timed(self):
         """Every pattern of the store rules on a padded line, one second: a new pattern over command text
         gets its own timed case (CLAUDE.md, the blockers of T-2026-10-20-003)."""
@@ -1418,6 +1526,25 @@ class TestAiPathGuard(HookAsserts, unittest.TestCase):  # pylint: disable=too-ma
                    self.b("echo %s; cat .ai/local/storage.json" % pad_a(200000)), 1000)
         self.timed("500 words and sqlite3 on the store without -readonly is denied", "deny",
                    self.b("echo%s; sqlite3 %s .dump" % (words(500), db)), 1000)
+        notes, copies = ".ai/local/notes.sqlite3", ".ai/local/notes"
+        self.timed("a one-liner of 3000 padding characters naming the notes database and a DELETE is denied", "deny",
+                   self.b("python3 -c \"x='%s'; import sqlite3; sqlite3.connect('%s').execute('DELETE FROM n')\""
+                          % (pad_a(3000), notes)), 1000)
+        self.timed("a one-liner of 3000 padding characters writing a copy is denied", "deny",
+                   self.b("python3 -c \"x='%s'; open('%s/a.md','w').write(x)\"" % (pad_a(3000), copies)), 1000)
+        self.timed("a one-liner of 3000 padding characters reading a copy and calling replace is allowed", "allow",
+                   self.b("python3 -c \"x='%s'; print(open('%s/a.md').read().replace('a','b'))\""
+                          % (pad_a(3000), copies)), 1000)
+        self.timed("a one-liner full of words that nearly are write calls and names a copy is allowed", "allow",
+                   self.b("python3 -c \"print('%s'); print(open('%s/a.md').read())\""
+                          % ("written removed " * 150, copies)), 1000)
+        self.timed("an eval of 3000 padding characters and an rm of a copy is denied", "deny",
+                   self.b("eval \"echo %s; rm %s/a.md\"" % (pad_a(3000), copies)), 1000)
+        self.timed("an eval of 3000 padding characters and a cat of a copy is allowed", "allow",
+                   self.b("eval \"echo %s; cat %s/a.md\"" % (pad_a(3000), copies)), 1000)
+        self.timed("a redirect after 150 notes-like names is denied", "deny",
+                   self.b("python3 -c \"print('%s'); os.system('echo x > %s/a.md')\"" % (".ai/local/notes-x " * 150, copies)),
+                   1000)
 
     def test_19_project_without_ai_every_guard_is_inert(self):
         bare = self.tmp + "/bare"
