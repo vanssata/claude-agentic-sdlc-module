@@ -104,7 +104,9 @@ REDACTIONS = [
     re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{12,}"),
     re.compile(r"(?i)\b([a-z0-9_]*(?:password|passwd|secret|token|api[_-]?key|access[_-]?key)[a-z0-9_]*)"
                r"(\s*[:=]\s*)(\"[^\"]*\"|'[^']*'|\S+)"),
-    re.compile(r"(?i)\b[a-z][a-z0-9+.-]*://[^/\s:@]+:[^/\s@]+@"),
+    # The scheme is bounded to 64 characters: an open-ended run made the match quadratic.
+    # Past 64 the lookbehind anchors on the last 64, so the password is hidden and the run start stays.
+    re.compile(r"(?i)(?:\b[a-z][a-z0-9+.-]{0,63}:|:(?<=[a-z0-9+.-]{64}:))//[^/\s:@]+:[^/\s@]+@"),
 ]
 
 
