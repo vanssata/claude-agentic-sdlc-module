@@ -528,6 +528,29 @@ def parse(text):
     return note
 
 
+def from_source(text, stem):
+    """A Claude memory file -> (note, guesses): the import mapping of docs/notes.md. The name is the name
+    line when it is valid, else `stem`; the description is the first line of the text when there is none;
+    the type is `project` when there is none or it is not one of TYPES. `guesses` says what was guessed."""
+    got = parse(text)
+    guessed = []
+    name = got["name"]
+    if name is None or not NAME_RE.fullmatch(name):
+        if name is not None:
+            guessed.append("name: the name line is not a valid name, so the file name is used")
+        name = stem
+    description = got["description"]
+    if description is None or not description.strip():
+        description = next((ln.strip() for ln in got["body"].split("\n") if ln.strip()), "")
+        guessed.append("description: taken from the first line of the text")
+    kind = got["type"]
+    if kind not in TYPES:
+        guessed.append("type: %s, so project is used" % (
+            "none is given" if kind is None else "it is not one of %s" % ", ".join(TYPES)))
+        kind = "project"
+    return make(name, kind, description, got["body"], got["files"], got["extra"]), guessed
+
+
 def _unpack(fm, top, note):
     def bad(box, key, why):
         fm.fail(fm.where.get((id(box), key), 0), why)

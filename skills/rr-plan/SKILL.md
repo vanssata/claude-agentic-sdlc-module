@@ -60,7 +60,7 @@ investigation — say which and why. `using-riskrails.md` in the shared tree
 are never one task.
 
 **2. Name the files** from the request, confirmed with `grep -n`. Recall what
-the record holds about them — `$STATE recall --files "<a>,<b>"`: open risks,
+the record holds about them — `$STATE recall --files "<a>,<b>" --goal "<the goal>"`: open risks,
 residual findings and earlier decisions are evidence for the weight and the
 plan. Then weigh:
 

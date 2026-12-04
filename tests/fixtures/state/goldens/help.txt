@@ -374,7 +374,7 @@ options:
 $ state.py recall --help
 exit 0
 --- stdout
-usage: state.py recall [-h] [--files FILES] [--budget BUDGET] [--kinds KINDS] [--all-risks] [--offset OFFSET] [--json]
+usage: state.py recall [-h] [--files FILES] [--budget BUDGET] [--kinds KINDS] [--all-risks] [--offset OFFSET] [--json] [--goal GOAL]
 
 options:
   -h, --help       show this help message and exit
@@ -384,6 +384,7 @@ options:
   --all-risks
   --offset OFFSET
   --json
+  --goal GOAL
 --- stderr
 
 $ state.py memory --help
@@ -627,10 +628,10 @@ options:
 $ state.py note --help
 exit 0
 --- stdout
-usage: state.py note [-h] {put,show,search,retract,status,verify,rebuild,erase} ...
+usage: state.py note [-h] {put,show,search,retract,status,bind,unbind,import,export,verify,rebuild,erase} ...
 
 positional arguments:
-  {put,show,search,retract,status,verify,rebuild,erase}
+  {put,show,search,retract,status,bind,unbind,import,export,verify,rebuild,erase}
     put                 add a note, or a new revision of one (--rev, the
                         revision you read)
     show                one note, with its revision; --history lists every
@@ -638,6 +639,14 @@ positional arguments:
     search              notes that hold every word; no words lists them
     retract             withdraw a note and keep its history
     status              the database, the copies and the counts
+    bind                the human's, from a terminal or as the command they
+                        picked: make a feedback note's description a rule
+    unbind              the human's, from a terminal or as the command they
+                        picked: remove a rule
+    import              read Claude memory files (--from DIR, --archive FILE)
+                        into notes; --check writes nothing
+    export              write one memory-format file per live note into a
+                        directory outside the project
     verify              check the database, the hashes and the copies; read-
                         only
     rebuild             the human's, from a terminal: restore the database
@@ -719,6 +728,55 @@ usage: state.py note status [-h] [--json]
 options:
   -h, --help  show this help message and exit
   --json
+--- stderr
+
+$ state.py note bind --help
+exit 0
+--- stdout
+usage: state.py note bind [-h] [--sha SHA] name
+
+positional arguments:
+  name
+
+options:
+  -h, --help  show this help message and exit
+  --sha SHA   the first 12 hex characters of the rule text's sha256
+--- stderr
+
+$ state.py note unbind --help
+exit 0
+--- stdout
+usage: state.py note unbind [-h] [--sha SHA] name
+
+positional arguments:
+  name
+
+options:
+  -h, --help  show this help message and exit
+  --sha SHA   the first 12 hex characters of the rule text's sha256
+--- stderr
+
+$ state.py note import --help
+exit 0
+--- stdout
+usage: state.py note import [-h] [--from SOURCE] [--archive ARCHIVE] [--check]
+
+options:
+  -h, --help         show this help message and exit
+  --from SOURCE      a Claude memory directory of Markdown files
+  --archive ARCHIVE  the sqlite file of claude-memory-archive
+  --check            write nothing; exit 0 only when every source note is
+                     imported and identical
+--- stderr
+
+$ state.py note export --help
+exit 0
+--- stdout
+usage: state.py note export [-h] --out OUT
+
+options:
+  -h, --help  show this help message and exit
+  --out OUT   the directory; outside every checkout, or ignored by git
 --- stderr
 
 $ state.py note verify --help

@@ -46,19 +46,18 @@ formatting fix. Problems you find are written down, never fixed. Never read
      as printed and never run it.
    - `OPTIONS_NONE`: nothing to ask.
 
-   Exit 6 (no first line, the reason on stderr): `DECISION_LIMIT` or `DECISION_DUPLICATE`
-   means a decision is already open — settle every one first (`$STATE decision show` and
-   send it, or `$STATE decision fallback --id <Dn> --why "<why>"`), then run 0b once more.
-   Any other refusal, or a second one: ask the questions of steps 1, 3 and 5 in prose and,
-   in a git work tree, give the human for their own terminal, with `$AI_HOME` and `$PWD`
-   substituted: `python3 "<home>/skills/ai-task/state.py" --root "<project>" memory enable
-   --period quarter [--index sqlite]`.
+   Exit 6 (no first line, the reason on stderr): `DECISION_LIMIT` or `DECISION_DUPLICATE` means a
+   decision is already open — settle every one first (`$STATE decision show` and send it, or
+   `$STATE decision fallback --id <Dn> --why "<why>"`), then run 0b once more. Any other refusal, or a
+   second one: ask the questions of steps 1, 3 and 5 in prose and, in a git work tree, give the human for
+   their own terminal, with `$AI_HOME` and `$PWD` substituted: `python3 "<home>/skills/ai-task/state.py"
+   --root "<project>" memory enable --period quarter [--index sqlite]`.
 
-   **0c** — the human answers. After a dialog, a memory command they picked is run first,
-   at once, verbatim and alone; it prints `memory: via dialog (consent C<n>, decision D<n>)`
-   and its pick settles its decision. Then `$STATE decision settle --id <Dn>` for each other
-   decision: it prints `D<n> settled: <label> (set)` and `SETUP_PICK <key>=<value>`, after
-   a decline `SETUP_PICK <key>=`. Apply each pick where its step needs it:
+   **0c** — the human answers. After a dialog, a memory command they picked is run first, at once,
+   verbatim and alone; it prints `memory: via dialog (consent C<n>, decision D<n>)` and its pick settles
+   its decision. Then `$STATE decision settle --id <Dn>` for each other decision: it prints
+   `D<n> settled: <label> (set)` and `SETUP_PICK <key>=<value>`, after a decline `SETUP_PICK <key>=`.
+   Apply each pick where its step needs it:
    - `runtime=<v>` → step 1's two scaffolds with `--runtime <v>`;
    - `verify=<cmd>` → `$SETUP verify --set "<cmd>"` after step 2; `keep` and `edit` → nothing;
    - `survey=light` or `full` → step 3's depth; `keep` → no new survey;
@@ -68,46 +67,49 @@ formatting fix. Problems you find are written down, never fixed. Never read
    as it was without the dialog: step 1 passes `auto`, step 3 surveys `light`, step 5 asks
    in chat.
 
-   **0d — storage** (its own round, because one dialog holds four decisions; skipped under
-   `--survey`). Where the project's task record is kept, and what of it git sees, is asked
-   before 0b. Round S: `$SETUP options --open --storage` prints the same first lines as 0b;
-   send it likewise. Its options are keep, a local mode (each a `storage migrate --to <mode>
-   --apply` command) and `Shared with the team ▸`. A picked storage command is run at once,
-   verbatim and alone, like a memory command, and prints its own result. After
-   `SETUP_PICK storage=share` run `$SETUP options --open --share` (round S2: the sharing modes
-   and `Back`) and send that. `keep` or an empty value → nothing. Without a dialog
-   (`OPTIONS_FALLBACK`) show the `storage is switched from the human's own terminal` lines as
-   printed and never run them; for `db-shared` the human sets `RISKRAILS_DB_URL` or
-   `.ai/local/storage.json` in their own shell — never ask for the connection string, never
-   read it. In a database mode the memory option is `unavailable`.
+   **0d — storage** (its own round, because one dialog holds four decisions; skipped under `--survey`).
+   Where the project's task record is kept, and what of it git sees, is asked before 0b. Round S:
+   `$SETUP options --open --storage` prints the same first lines as 0b; send it likewise. Its options are
+   keep, a local mode (each a `storage migrate --to <mode> --apply` command) and `Shared with the team ▸`.
+   A picked storage command is run at once, verbatim and alone, like a memory command, and prints its own
+   result. After `SETUP_PICK storage=share` run `$SETUP options --open --share` (round S2: the sharing
+   modes and `Back`) and send that. `keep` or an empty value → nothing. Without a dialog
+   (`OPTIONS_FALLBACK`) show the `storage is switched from the human's own terminal` lines as printed and
+   never run them; for `db-shared` the human sets `RISKRAILS_DB_URL` or `.ai/local/storage.json` in their
+   own shell — never ask for the connection string, never read it. In a database mode the memory option
+   is `unavailable`.
 
-   **0e — workers** (round W, `--skip workers` leaves it out): after 0c settles page 1, run
-   the `OPTIONS_NEXT <command>` line of 0b verbatim once and send it likewise; it asks
-   `workers`, `research`, `simplify`, `workers_level` (the unset ones; all under `--options`).
-   Show `OPTIONS_NOTE …` (a plan without workers) as printed. Map the picks
-   and hold them: `workers=session` → `workers=off`, `workers=workers` → `workers=on`,
-   `ask|on|off` → the same word, `workers_level=<word>` → that word, `keep`/empty → nothing. After the last page run ONE command with every pair:
-   `$SETUP workers --set workers=on research=ask simplify=ask workers_level=medium`.
-   Exit 3 `TASK_IN_FLIGHT`: nothing is written; give the human the command to run after the
-   task closes. Exit 2: a bad value, nothing written.
-1. **Scaffold.** Both scripts are idempotent, never overwrite, and print what
-   they created; note it, 0a's too. They take `--runtime auto|claude|codex|both`
-   (`auto` follows `CLAUDE.md`/`.claude/` and `AGENTS.md`/`.codex/`); pass the
-   `runtime` pick, else `auto` — `both` when the repository is worked on from
-   both runtimes.
+   **0e — workers** (round W, `--skip workers` leaves it out): after 0c settles page 1, run the
+   `OPTIONS_NEXT <command>` line of 0b verbatim once and send it likewise; it asks `workers`, `research`,
+   `simplify`, `workers_level` (the unset ones; all under `--options`). Show `OPTIONS_NOTE …` (a plan
+   without workers) as printed. Map the picks and hold them: `workers=session` → `workers=off`,
+   `workers=workers` → `workers=on`, `ask|on|off` → the same word, `workers_level=<word>` → that word,
+   `keep`/empty → nothing. After the last page run ONE command with every pair:
+   `$SETUP workers --set workers=on research=ask simplify=ask workers_level=medium`. Exit 3
+   `TASK_IN_FLIGHT`: nothing is written; give the human the command to run after the task closes.
+   Exit 2: a bad value, nothing written.
+
+   **0f — notes** (Claude Code only): `$SETUP options --open --notes`, sent likewise. It asks only where
+   notes or a Claude memory directory exist and auto-memory is on, and only once setup itself has run
+   `note import --check` and it verified; `OPTIONS_NOTE …` says why not, print it as is.
+   `SETUP_PICK notes=off` → `$SETUP notes --auto-memory off`; `keep` or empty → nothing. Exit 3: not
+   verified or the settings file is unusable, nothing written; show the message. Way back:
+   `$SETUP notes --auto-memory on`.
+1. **Scaffold.** Both scripts are idempotent, never overwrite, and print what they created; note it,
+   0a's too. They take `--runtime auto|claude|codex|both` (`auto` follows `CLAUDE.md`/`.claude/` and
+   `AGENTS.md`/`.codex/`); pass the `runtime` pick, else `auto` — `both` when the repository is worked
+   on from both runtimes.
 
    ```bash
    "$AI_HOME/hooks/project-scaffold.sh" "$PWD" --runtime <pick>      # docs/sdlc/, the runtime dir, .gitignore
    "$AI_HOME/skills/ai-init/scaffold-ai.sh" "$PWD" --runtime <pick>  # the instruction file; .ai/ is 0a's
    ```
 
-   If 0a did **not** create `.ai/project/overview.md`, the project was set up
-   before: run **--update** below, then ask whether the survey should be
-   refreshed; a refresh never overwrites a `.ai/project/` file a human edited
-   without saying so first. If 0a and this step together created only an
-   instruction file (no `.ai/` wanted), fill its Commands / Conventions /
-   Architecture from the manifests — one line per command, five sentences of
-   architecture — and stop.
+   If 0a did **not** create `.ai/project/overview.md`, the project was set up before: run **--update**
+   below, then ask whether the survey should be refreshed; a refresh never overwrites a `.ai/project/`
+   file a human edited without saying so first. If 0a and this step together created only an
+   instruction file (no `.ai/` wanted), fill its Commands / Conventions / Architecture from the
+   manifests — one line per command, five sentences of architecture — and stop.
 2. **Stack.** `$SETUP survey` first: the project's own toolbox
    (`.claude/{skills,commands,rules,agents,hooks}`, `.codex/*`, `bin/*.sh`, Makefile targets) with each
    item's purpose, the guards a project hook already covers, a proposed `verify_command`, and the
@@ -139,22 +141,19 @@ formatting fix. Problems you find are written down, never fixed. Never read
    - `e2e_command` — the end-to-end suite, or `none` when there is none;
    - two or three lines of what healthy output looks like.
 
-   `verify_command` comes from the human: the `verify=<cmd>` pick is their yes,
-   written at the end of step 2; without one, show the one `$SETUP survey`
-   proposed, ask, and only after a yes in chat write it with
-   `$SETUP verify --set "<command>"` (exit 3: one is already set — the human
-   edits it). `$SETUP check` then exits 0; `VERIFY_COMMAND_MISSING` (exit 1)
-   means setup is not finished, and the report says so.
+   `verify_command` comes from the human: the `verify=<cmd>` pick is their yes, written at the end of
+   step 2; without one, show the one `$SETUP survey` proposed, ask, and only after a yes in chat write it
+   with `$SETUP verify --set "<command>"` (exit 3: one is already set — the human edits it).
+   `$SETUP check` then exits 0; `VERIFY_COMMAND_MISSING` (exit 1) means setup is not finished, and the
+   report says so.
 
-   Copy them under `## Verification` in the project instruction file. Shared
-   policies (`database.md`, `tooling.md`, `release.md` …) live in
-   `<home>/riskrails/ai/` and are never written there; when the project has
-   something to say in one, copy the whole file that
-   `"$AI_HOME/riskrails/ai-path" policies/<name>.md` prints to
-   `.ai/policies/<name>.md` and fill that copy — it is now an override. Check
-   that `.claude/settings.json` keeps `"enableAllProjectMcpServers": false` and
-   that each server in a checked-in `.mcp.json` sits in `enabledMcpjsonServers`
-   only if it earned it, else in `disabledMcpjsonServers`; say what you found.
+   Copy them under `## Verification` in the project instruction file. Shared policies (`database.md`,
+   `tooling.md`, `release.md` …) live in `<home>/riskrails/ai/` and are never written there; when the
+   project has something to say in one, copy the whole file that
+   `"$AI_HOME/riskrails/ai-path" policies/<name>.md` prints to `.ai/policies/<name>.md` and fill that
+   copy — it is now an override. Check that `.claude/settings.json` keeps
+   `"enableAllProjectMcpServers": false` and that each server in a checked-in `.mcp.json` sits in
+   `enabledMcpjsonServers` only if it earned it, else in `disabledMcpjsonServers`; say what you found.
 6. **Weight table.** The plugin ships the table; this codebase's own paths go in
    `.ai/policies/weight.project.json`, laid over it: `domain.modules` (money,
    identity, personal data), `domain.customer_visible`, `scope.hot_paths`,

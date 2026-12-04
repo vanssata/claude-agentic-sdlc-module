@@ -1,16 +1,17 @@
 """note_cmd: the `note` commands over the note_home and note_store modules -- put, show, search, retract, status, verify for the agent; rebuild and erase for the human's own terminal.
 
-shell: note_modules, note_name, note_human, note_put, note_show, note_search, note_retract, note_status, note_verify, note_rebuild, note_erase, cmd_note, NOTE_ACTIONS
+shell: note_modules, note_name, note_human, note_rule_route, note_bind, note_unbind, note_put, note_show, note_search, note_retract, note_status, note_verify, note_rebuild, note_erase, note_import, note_export, cmd_note, NOTE_ACTIONS
 core: NOTICE
 """
 # pylint: disable=unused-argument  # every action in NOTE_ACTIONS is called with the same arguments, rt included
+import hashlib
 import json
 import os
 import shlex
 import sys
 import types
 
-from rr_state import fs
+from rr_state import fs, labels
 from rr_state import dialog as rr_dialog
 from rr_state import runtime as rr_runtime
 
@@ -51,6 +52,82 @@ def note_human(root, what, rt=rr_runtime.Runtime()):
                "  python3 %s --root %s %s\nRefused because %s." % (
                    what, shlex.quote(fs.ENTRY), shlex.quote(root),
                    shlex.join(sys.argv[sys.argv.index("note"):]), why), 5)
+
+
+def note_rule_route(root, verb, name, sha, text, old, rt=rr_runtime.Runtime()):
+    """The route of bind and unbind: "terminal", or "dialog" with the human's pick of this very command. Not an
+    unattended run, which human_route reports as a route of its own. With neither, the refusal (exit 5): it opens
+    a decision whose command carries `--sha` when the dialog is on, and names the terminal command either way.
+    `text` is the rule's whole text and `old` the text it replaces, or None."""
+    via, why = rr_dialog.human_route(root, allow_dialog=True, rt=rt)
+    if via in ("terminal", "dialog"):
+        return via
+    if via == "unattended":
+        why = "AI_UNATTENDED is set, and rules are never bound or unbound unattended"
+    argv = ["note", verb, name, "--sha", sha]
+    cmd = "python3 %s --root %s %s" % (shlex.quote(fs.ENTRY), shlex.quote(root), shlex.join(argv))
+    question = ("%s rule %s? It loads in every session of this project as: %s" % (
+        "Bind" if verb == "bind" else "Unbind", name, text))
+    if old is not None and old != text:
+        question += " It replaces: %s" % old
+    decision = None
+    if via is None and len(question) <= rr_dialog.QUESTION_MAX:   # never cut a rule silently
+        decision = rr_dialog.offer_decision(
+            root, None, "note_rule", "Rule", question,
+            [{"kind": "choice", "effect": "keep", "label": "Not now"},
+             {"kind": "command", "label": labels.state_label(root, labels.subcommand_prefix(sys.argv[1:]) + argv)}],
+            "note %s" % verb, rt=rt)
+    what = "%s of the rule %s" % ("binding" if verb == "bind" else "unbinding", name)
+    fs.die(rr_dialog.human_refusal(what, cmd, why, decision and decision["id"])
+           or "APPROVAL_REFUSED — %s is the human's. Run it in your own terminal, outside Claude Code and Codex:\n"
+           "  %s\nRefused because %s." % (what, cmd, why), 5)
+    return None
+
+
+def _note_rule(args, root, mod, rt, verb):
+    name = note_name(mod, args.name)
+    home, notice = _where(mod, root)
+    if args.sha is not None and not labels.NOTE_SHA_RE.fullmatch(args.sha):
+        fs.die("--sha is the first 12 lowercase hex characters of the rule text's sha256", 2)
+    if verb == "bind":
+        plan = _read(mod, mod.store.rule_plan, home, name)
+        text, old, digest, changed = plan["text"], plan["old"], plan["sha"], plan["changed"]
+        name = plan["name"]
+    else:
+        entry = _read(mod, mod.store.get, home, name)
+        name, text = entry["name"], entry["rule"]
+        old, changed = None, text is not None
+        digest = hashlib.sha256(text.encode("utf-8")).hexdigest() if changed else None
+    if not changed:
+        print("note: %s %s" % (name, "is already a rule with this text" if verb == "bind" else "is not a rule"))
+        return
+    if args.sha is not None and not digest.startswith(args.sha):   # before a pick is spent on it
+        fs.die("the text changed since it was shown (%s is not %s...); read it again and ask for the new sha"
+               % (args.sha, digest[:12]), 3)
+    via = note_rule_route(root, verb, name, digest[:12], text, old, rt=rt)
+    who = {"via": via, "human": labels.human_name(root), "checkout": root}
+    if via == "dialog":
+        if args.sha is None:
+            fs.die("APPROVAL_REFUSED — a pick binds the text it showed: the command needs --sha", 5)
+        pick = rr_dialog.DIALOG_PICK[0] or {}
+        who.update(decision=pick.get("decision"), pick=pick.get("id"), session=pick.get("session"))
+    call = mod.store.bind if verb == "bind" else mod.store.unbind
+    out = _write(mod, home, call, name, sha=args.sha, **who)
+    if verb == "bind":
+        print("note: %s is now a rule: %s" % (out["name"], out["text"]))
+    else:
+        print("note: %s is no longer a rule" % out["name"])
+    print("rules: %d" % len(out["rules"]))
+    if notice:
+        print(notice)
+
+
+def note_bind(args, root, mod, rt=rr_runtime.Runtime()):
+    _note_rule(args, root, mod, rt, "bind")
+
+
+def note_unbind(args, root, mod, rt=rr_runtime.Runtime()):
+    _note_rule(args, root, mod, rt, "unbind")
 
 
 def _where(mod, root):
@@ -297,8 +374,107 @@ def note_erase(args, root, mod, rt=rr_runtime.Runtime()):
         print(notice)
 
 
-NOTE_ACTIONS = {"put": note_put, "show": note_show, "search": note_search, "retract": note_retract,
-                "status": note_status, "verify": note_verify, "rebuild": note_rebuild, "erase": note_erase}
+def _section(title, lines):
+    if lines:
+        print("%s:" % title)
+        for line in lines:
+            print("  %s" % line)
+
+
+def note_import(args, root, mod, rt=rr_runtime.Runtime()):
+    if not args.source and not args.archive:
+        fs.die("import needs a source: --from DIR (a Claude memory directory) or --archive FILE (the "
+               "claude-memory-archive database)", 2)
+    found = _read(mod, mod.store.read_sources, args.source, args.archive)
+    home, notice = _where(mod, root)
+    items = found["items"]
+    if args.check:
+        results = _read(mod, mod.store.import_notes, home, items, check=True)
+    else:
+        results = _write(mod, home, mod.store.import_notes, items) if items else []
+    done = ("same", "created", "updated")
+    count = {}
+    for res in results:
+        count[res["status"]] = count.get(res["status"], 0) + 1
+    kind = {i["note"]["name"].casefold(): i["note"]["type"] for i in items}
+    verb = {"new": "would be created", "update": "would get a new revision"} if args.check else {}
+    print("note import: %d source notes read" % (len(items) + len(found["secrets"]) + len(found["problems"])
+                                                 + sum(len(g) for g in found["collisions"])))
+    print("  " + ", ".join("%d %s" % (n, verb.get(s, s)) for s, n in sorted(count.items())) if count else
+          "  nothing to import")
+    named = lambda status: [r["name"] for r in results if r["status"] == status]  # noqa: E731
+    _section("conflicts: the source text differs from the stored note, which was edited since it was imported or "
+             "came from a file on disk; nothing was changed. To keep the source text run `note put NAME --rev "
+             "REV` with it, then check again", named("conflict"))
+    _section("not imported, the note was erased and is not brought back", named("gone"))
+    kept = [r["name"] for r in results if r["status"] == "retracted" and r.get("stored")]
+    lost = [r["name"] for r in results if r["status"] == "retracted" and not r.get("stored")]
+    _section("not imported, the note is retracted and is not brought back; its text is a stored revision", kept)
+    _section("not imported, the note is retracted and the source text was never stored", lost)
+    _section("not imported, the note came from a file on disk and the archive row differs; the file wins",
+             named("superseded"))
+    if found.get("archive_auto"):
+        print("archive included: %s (found in the --from directory)" % found["archive_auto"])
+    _section("read-back differs", named("mismatch"))
+    _section("refused, a recognisable secret (the value is not shown)", [
+        "%s: %s" % (w, "; ".join("%s line %d, %s" % h for h in hits)) for w, hits in found["secrets"]])
+    _section("names that clash, none of them imported", [" and ".join(g) for g in found["collisions"]])
+    _section("not read", ["%s: %s" % p for p in found["problems"]])
+    _section("not imported, the index of the memory directory", found["index"])
+    _section("archive rows not used, the file on disk wins", found["superseded"])
+    _section("guessed, check them", [
+        "%s: %s" % (i["note"]["name"], g) for i in items for g in i["guessed"]])
+    bind = ["python3 %s --root %s note bind %s" % (shlex.quote(fs.ENTRY), shlex.quote(root), r["name"])
+            for r in results if r["status"] in done + ("new", "update") and not r.get("rule")
+            and kind.get(r["name"].casefold()) == "feedback"]
+    _section("feedback notes, never bound here; bind a rule yourself with", bind)
+    if notice:
+        print(notice)
+    open_ = len(found["secrets"]) + len(found["problems"]) + len(found["collisions"]) + len(lost) + sum(
+        count.get(s, 0) for s in ("new", "update", "conflict", "mismatch"))
+    if args.check:
+        if not items and not open_:
+            print("note import --check: NOT VERIFIED - no source notes found")
+            sys.exit(1)
+        if open_:
+            print("note import --check: NOT VERIFIED - %d source notes are not imported and identical (listed above)"
+                  % open_)
+            sys.exit(1)
+        apart = [(count.get("gone", 0), "%d erased by your decision"),
+                 (len(kept), "%d retracted, with their text kept in the store"),
+                 (count.get("superseded", 0), "%d archive rows whose text is a stored revision"),
+                 (len(found["superseded"]), "%d archive rows skipped because the file on disk wins")]
+        apart = [text % n for n, text in apart if n]
+        if not apart:
+            print("note import --check: VERIFIED - all %d source notes are imported and identical" % len(items))
+            return
+        same = len(items) - sum(count.get(s, 0) for s in ("gone", "superseded")) - len(kept)
+        print("note import --check: VERIFIED - %d source notes are imported and identical; not imported, and "
+              "not a gap: %s" % (same, ", ".join(apart)))
+        return
+    if count.get("mismatch"):
+        print("note import: FAILED - %d notes read back differently; run it again" % count["mismatch"])
+        sys.exit(1)
+    print("note import: done - %d notes are in the store and read back equal%s" % (
+        sum(count.get(s, 0) for s in done),
+        "; %d source notes are not imported (listed above)" % open_ if open_ else ""))
+
+
+def note_export(args, root, mod, rt=rr_runtime.Runtime()):
+    home, notice = _where(mod, root)
+    out = _read(mod, mod.store.export, home, args.out, root)
+    print("note export: %d notes: %d written, %d already there and equal, %d not written" % (
+        out["count"], out["written"], out["same"], len(out["skipped"])))
+    _section("not written", ["%s: %s" % s for s in out["skipped"]])
+    if notice:
+        print(notice)
+    if out["skipped"]:
+        sys.exit(1)
+
+
+NOTE_ACTIONS = {"bind": note_bind, "unbind": note_unbind, "put": note_put, "show": note_show, "search": note_search, "retract": note_retract,
+                "status": note_status, "verify": note_verify, "rebuild": note_rebuild, "erase": note_erase,
+                "import": note_import, "export": note_export}
 
 
 def cmd_note(args, root, rt=rr_runtime.Runtime()):

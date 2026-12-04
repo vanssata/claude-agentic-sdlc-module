@@ -793,6 +793,51 @@ class TestWorktrees(Case):
         self.assertEqual(store.verify(main)["problems"], [])
 
 
+class TestSessionHook(Case):
+    """H2: the rules and the pointer keep loading when session.json grows past the hook's cap."""
+
+    def hook_text(self):
+        path = os.path.join(ROOT, "hooks", "notes_context.py")
+        spec = importlib.util.spec_from_file_location("notes_context_t", path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod, mod.session_text(self.home)
+
+    def grow(self, count=200):
+        """Retract `count` notes with long Cyrillic reasons, written straight into the database."""
+        why = "Причина за оттегляне, дълга и подробна. " * 8
+        con = sqlite3.connect(self.db)
+        try:
+            for k in range(count):
+                con.execute("INSERT INTO notes(name, head_seq, created_at, updated_at, retracted_at, retracted_why) "
+                            "VALUES (?, 1, 'x', 'x', '2026-01-01T00:00:00Z', ?)", ("old-%04d" % k, why))
+            con.commit()
+        finally:
+            con.close()
+
+    def test_rules_and_pointer_load_when_session_json_is_far_over_the_hook_cap(self):
+        self.put(type="feedback", description="Never skip the tests")
+        store.bind(self.home, "demo-note")
+        mod, text = self.hook_text()
+        self.assertIn("Never skip the tests", text)
+        self.grow()
+        self.put("another-note")                                 # a write refreshes session.json
+        size = os.path.getsize(os.path.join(self.notes, "session.json"))
+        self.assertGreater(size, mod.MAX_FILE, "the test must outgrow the hook's cap")
+        _, text = self.hook_text()
+        self.assertIn("Never skip the tests", text)
+        self.assertIn("RiskRails notes: 2 notes", text)
+
+    def test_a_companion_that_does_not_match_is_reported_by_verify(self):
+        self.put(type="feedback", description="Never skip the tests")
+        store.bind(self.home, "demo-note")
+        companion = os.path.join(self.notes, "hook.json")
+        os.remove(companion)
+        self.assertIn("hook.json", " ".join(store.verify(self.home)["problems"]))
+        self.put("another-note")                                 # the next write repairs it
+        self.clean()
+
+
 class TestTimed(Case):
     """2,000 notes of about 2.5 KB (5 MB) searched, and one put at that size."""
 

@@ -176,6 +176,22 @@ class TestPayload(unittest.TestCase):
                 self.assertIsNotNone(rr_labels.validate_label(label))
         self.assertIn("memory enable", rr_labels.validate_label("git status"))
 
+    def test_note_verb_pattern_ignores_ordinary_text_and_is_fast(self):
+        """HUMAN_VERB_RE gained `note bind|unbind`: ordinary text that holds the word `note` is not a human verb,
+        the verb is, and a 4096-character command of near misses costs a few milliseconds."""
+        for text in ("state.py note put x", "state.py note show bind", "state.py note", "echo a note bind-x",
+                     "state.py notes bind x", "state.py note binder x", "state.py footnote bind x"):
+            self.assertFalse(dialog.guarded(text), text)
+        for text in ("state.py note bind x --sha 0123456789ab", "python3 state.py --root /p note unbind x",
+                     "state.py note  bind x"):
+            self.assertTrue(dialog.guarded(text), text)
+        for command in ("state.py " + "note " * 820, "state.py " + "note  " * 680 + "x", "state.py " + " " * 4000 + "note",
+                        "state.py " + "note bin " * 500):
+            started = time.perf_counter()
+            for _ in range(20):
+                dialog.guarded(command)
+            self.assertLess((time.perf_counter() - started) / 20, 0.05, command[:30])
+
     def test_batch_on_label(self):
         """R1: `batch on --by S [--why S]` is a label, in the validator and the hooks' copy; every other form
         is refused."""
@@ -1150,7 +1166,7 @@ def edited(spec, path, value):
     return spec
 
 
-class TestSetupOpener(unittest.TestCase):
+class TestSetupOpener(unittest.TestCase):  # pylint: disable=too-many-public-methods
     """R11, R12: `state.py decision open --kind setup --spec`, the /rr-setup questions. Every check runs before the
     first write and the decisions open in the spec's order or not at all; a settled choice prints SETUP_PICK."""
 
@@ -1295,6 +1311,32 @@ class TestSetupOpener(unittest.TestCase):
         self.assertEqual(run.returncode, 1, run.stdout)
         self.assertIn("has a live pick: run it verbatim", run.stderr)
         self.assertNotIn("SETUP_PICK", run.stdout + run.stderr)
+
+    def notes_spec(self, *options):
+        return {"schema": 1, "decisions": [
+            {"key": "notes", "header": "Notes", "question": "Turn off Claude Code's auto-memory for p?",
+             "options": list(options) or [self.choice("Turn auto-memory off", "off"),
+                                          self.choice("Keep auto-memory on", "keep")]}]}
+
+    def test_notes_round_is_a_choice_the_skill_applies(self):
+        """The auto-memory question rides the choice route of the workers rounds: the human's pick settles as
+        `SETUP_PICK notes=off`, a decline as `notes=`, and no option of it is a command."""
+        for picked, printed in (("Turn auto-memory off", "D1 settled: Turn auto-memory off (set)\nSETUP_PICK notes=off\n"),
+                                ("Keep auto-memory on", "D2 settled: Keep auto-memory on (set)\nSETUP_PICK notes=keep\n"),
+                                ("something else entirely", "D3 settled: declined in the dialog (other text); nothing "
+                                                            "runs\nSETUP_PICK notes=\n")):
+            done = self.open(self.notes_spec())
+            self.assertEqual(done.returncode, 0, done.stderr)
+            [question] = [q["question"] for q in json.loads(done.stdout.splitlines()[1])["questions"]]
+            self.answered(self.p, done, {question: picked}, call="toolu_" + picked[:4])
+            self.assertEqual(self.p.ok("decision", "settle", "--id", printed.split(" ")[0]).stdout, printed)
+
+    def test_notes_round_refusals(self):
+        self.refused(self.notes_spec(self.choice("Turn it on", "on"), self.choice("Keep", "keep")),
+                     2, "a notes choice sets one of: off, keep")
+        self.refused(self.notes_spec(self.choice("Turn it off", "off"), self.command(self.p, "--author", "vanssa")),
+                     6, "only the memory, storage and share decisions offer a command")
+        self.assertEqual(self.p.decisions(), [])
 
     def test_setup_spec_opens_atomically(self):
         spec = self.spec()
@@ -1443,7 +1485,8 @@ class TestSetupOpener(unittest.TestCase):
                  "survey": ("light", "full", "keep"), "verify": ("", "other", "keep", "edit"),
                  "storage": ("keep", "share"), "share": ("keep",),
                  "workers": ("session", "workers", "ask", "keep"), "research": ("ask", "on", "off", "keep"),
-                 "simplify": ("ask", "on", "off", "keep"), "workers_level": ("low", "medium", "xhigh", "max")}
+                 "simplify": ("ask", "on", "off", "keep"), "workers_level": ("low", "medium", "xhigh", "max"),
+                 "notes": ("off", "keep")}
         self.assertEqual(rr_dialog_cmd.SETUP_VALUES, words, "step C4 generates exactly this vocabulary")
         # another word, a different case, a blank or a word of another key is a bad spec (exit 2)
         index = {"memory": 0, "runtime": 1, "survey": 2}

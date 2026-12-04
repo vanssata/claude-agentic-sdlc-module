@@ -1532,5 +1532,348 @@ class TestWorkersOpen(OpenProject):
                           "workers_level": "unavailable"})
 
 
+NOTES_FIXTURE = os.path.join(ROOT, "tests", "fixtures", "notes", "memory")
+AUTO_KEY = "autoMemoryEnabled"
+SETTINGS = ".claude/settings.local.json"
+
+
+class TestNotesAutoMemory(unittest.TestCase):  # pylint: disable=too-many-public-methods
+    """`setup.py notes --auto-memory off|on` (agent-notes R11) and round N of `options --open`: one key of one file,
+    the primary checkout's, and `off` only after `note import --check` verifies the import, which setup runs itself."""
+
+    def setUp(self):
+        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="notes setup "))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.home = os.path.join(self.tmp, "home")
+        self.root = os.path.join(self.tmp, "shop")
+        os.makedirs(self.home)
+        os.makedirs(os.path.join(self.root, ".ai"))
+        self.env = {k: v for k, v in os.environ.items()
+                    if k not in ("CLAUDECODE", "HOME", "CLAUDE_CONFIG_DIR") and not k.startswith(("AI_", "CLAUDE_CODE_", "GIT_"))}
+        self.env.update(HOME=self.home, CLAUDE_CONFIG_DIR=self.home, AI_RUNTIME="claude", GIT_CONFIG_NOSYSTEM="1",
+                        GIT_CEILING_DIRECTORIES=self.tmp)
+        self.git(self.root, "init", "-q", ".")
+        with open(os.path.join(self.root, ".ai", ".keep"), "w", encoding="utf-8"):
+            pass
+        with open(os.path.join(self.root, ".git", "info", "exclude"), "w", encoding="utf-8") as fh:
+            fh.write(".ai/local/\n")
+        self.git(self.root, "add", "-A")
+        self.git(self.root, "commit", "-q", "-m", "start")
+
+    def git(self, cwd, *args):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", *args],
+                       cwd=cwd, check=True, capture_output=True, env=self.env)
+
+    def memory_dir(self):
+        return os.path.join(self.home, "projects", re.sub(r"[^A-Za-z0-9]", "-", self.root), "memory")
+
+    def memory(self):
+        shutil.copytree(NOTES_FIXTURE, self.memory_dir())
+        return self.memory_dir()
+
+    def state(self, *args):
+        return subprocess.run([sys.executable, "-I", STATE, "--root", self.root, *args], capture_output=True, text=True,
+                              check=False, env=self.env, stdin=subprocess.DEVNULL)
+
+    def setup(self, state, root=None, *args):  # pylint: disable=keyword-arg-before-vararg
+        return subprocess.run([sys.executable, "-I", SETUP, "notes", "--root", root or self.root, "--auto-memory", state, *args],
+                              capture_output=True, text=True, check=False, env=self.env)
+
+    def settings(self, root=None):
+        return os.path.join(root or self.root, SETTINGS)
+
+    def put(self, text, root=None):
+        os.makedirs(os.path.dirname(self.settings(root)), exist_ok=True)
+        with open(self.settings(root), "w", encoding="utf-8") as fh:
+            fh.write(text)
+
+    def text(self, root=None):
+        with open(self.settings(root), encoding="utf-8") as fh:
+            return fh.read()
+
+    def put_raw(self, path, text):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(text)
+
+    def put_user(self, data):
+        self.put_raw(os.path.join(self.home, "settings.json"), json.dumps(data))
+
+    def test_off_creates_a_missing_file_and_on_does_not(self):
+        done = self.setup("on")
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
+        self.assertFalse(os.path.exists(self.settings()))
+        done = self.setup("off")
+        self.assertEqual((done.returncode, done.stderr), (0, ""), done.stdout)
+        self.assertEqual(self.text(), '{\n  "autoMemoryEnabled": false\n}\n')
+
+    def test_one_key_changes_and_the_rest_keeps_its_order_and_layout(self):
+        before = ('{\n    "permissions": {\n        "allow": [\n            "Bash(ls)"\n        ]\n    },\n'
+                  '    "autoMemoryEnabled": true,\n    "env": {\n        "A": "é"\n    }\n}\n')
+        self.put(before)
+        self.assertEqual(self.setup("off").returncode, 0)
+        self.assertEqual(self.text(), before.replace("true", "false"))
+        self.assertEqual(list(json.loads(self.text())), ["permissions", "autoMemoryEnabled", "env"])
+        self.assertEqual(self.setup("on").returncode, 0)
+        self.assertEqual(list(json.loads(self.text())), ["permissions", "env"])
+        self.assertNotIn(AUTO_KEY, self.text())
+        self.assertTrue(self.text().endswith("}\n"))
+
+    def test_a_file_without_a_final_newline_and_its_mode_are_kept(self):
+        self.put('{\n  "model": "x"}')
+        os.chmod(self.settings(), 0o600)
+        self.assertEqual(self.setup("off").returncode, 0)
+        self.assertEqual(self.text(), '{\n  "model": "x",\n  "autoMemoryEnabled": false\n}')
+        self.assertEqual(os.stat(self.settings()).st_mode & 0o777, 0o600)
+        self.assertEqual(os.listdir(os.path.dirname(self.settings())), ["settings.local.json"])
+
+    def test_a_second_run_changes_nothing_not_a_byte_and_not_the_mtime(self):
+        self.put('{"model": "x"}\n')
+        for state in ("off", "on"):
+            self.assertEqual(self.setup(state).returncode, 0)
+            first = (read_bytes(self.settings()), os.stat(self.settings()).st_mtime_ns)
+            again = self.setup(state)
+            self.assertEqual((again.returncode, again.stderr), (0, ""))
+            self.assertIn("already", again.stdout)
+            self.assertEqual((read_bytes(self.settings()), os.stat(self.settings()).st_mtime_ns), first)
+
+    def test_a_file_that_is_not_a_json_object_is_refused_and_left_alone(self):
+        for text in ('{"a": ', "[1, 2]", "null", '"x"', ""):
+            for state in ("off", "on"):
+                with self.subTest(text=text, state=state):
+                    self.put(text)
+                    done = self.setup(state)
+                    self.assertEqual((done.returncode, done.stdout), (3, ""), done.stderr)
+                    self.assertIn("not a JSON object", done.stderr)
+                    self.assertEqual(self.text(), text)
+
+    def test_a_symlinked_settings_file_is_not_replaced(self):
+        target = os.path.join(self.tmp, "dotfiles.json")
+        with open(target, "w", encoding="utf-8") as fh:
+            fh.write('{"a": 1}\n')
+        os.makedirs(os.path.dirname(self.settings()))
+        os.symlink(target, self.settings())
+        for state in ("off", "on"):
+            done = self.setup(state)
+            self.assertEqual((done.returncode, done.stdout), (3, ""), done.stderr)
+            self.assertIn("symlink", done.stderr)
+        self.assertEqual((os.readlink(self.settings()), read_bytes(target)), (target, b'{"a": 1}\n'))
+
+    def test_an_interrupted_write_leaves_the_old_file_and_no_temporary_one(self):
+        self.put('{"model": "x"}\n')
+        setup = load_setup()
+        with mock.patch.dict(os.environ, self.env, clear=True), mock.patch.object(setup.os, "replace", side_effect=OSError("boom")):
+            with self.assertRaises(OSError):
+                setup.cmd_notes(self.root, "off", None)
+        self.assertEqual(self.text(), '{"model": "x"}\n')
+        self.assertEqual(os.listdir(os.path.dirname(self.settings())), ["settings.local.json"])
+
+    def test_a_worktree_changes_the_primary_checkouts_file_only(self):
+        tree = os.path.join(self.tmp, "wt")
+        self.git(self.root, "worktree", "add", "-q", tree, "-b", "side")
+        done = self.setup("off", tree)
+        self.assertEqual((done.returncode, done.stderr), (0, ""), done.stdout)
+        self.assertEqual(json.loads(self.text()), {AUTO_KEY: False})
+        self.assertFalse(os.path.exists(os.path.join(tree, ".claude")))
+        self.assertEqual(self.setup("on", tree).returncode, 0)
+        self.assertEqual(json.loads(self.text()), {})
+
+    def test_off_with_no_memory_directory_has_nothing_to_lose(self):
+        self.assertFalse(os.path.exists(self.memory_dir()))
+        self.assertEqual(self.setup("off").returncode, 0)
+
+    def test_off_is_refused_until_the_import_is_verified_and_setup_checks_it_itself(self):
+        source = self.memory()
+        done = self.setup("off")                                  # nothing imported
+        self.assertEqual((done.returncode, done.stdout), (3, ""), done.stderr)
+        self.assertIn("auto-memory stays on", done.stderr)
+        self.assertIn("exited 1", done.stderr)
+        self.assertFalse(os.path.exists(self.settings()))
+        imported = self.state("note", "import", "--from", source)
+        self.assertEqual(imported.returncode, 0, imported.stdout + imported.stderr)
+        done = self.setup("off")
+        self.assertEqual((done.returncode, done.stderr), (0, ""), done.stdout)
+        self.assertEqual(json.loads(self.text()), {AUTO_KEY: False})
+        with open(os.path.join(source, "plain-note.md"), "a", encoding="utf-8") as fh:   # the source moves on
+            fh.write("A later line.\n")
+        self.assertEqual(self.setup("on").returncode, 0)
+        done = self.setup("off")
+        self.assertEqual((done.returncode, done.stdout), (3, ""), done.stderr)
+        self.assertFalse(os.path.exists(self.settings()) and AUTO_KEY in self.text())
+
+    def test_the_memory_directory_is_found_under_the_config_dir_by_the_checkouts_path(self):
+        source = self.memory()
+        self.assertEqual(self.state("note", "import", "--from", source).returncode, 0)
+        os.makedirs(os.path.join(self.home, "projects", "-nowhere"))   # a memory directory for another path is not this one
+        os.rename(source, os.path.join(self.home, "projects", "-nowhere", "memory"))
+        self.assertEqual(self.setup("off").returncode, 0)              # none here: nothing to lose
+
+    def refused(self, done, text):
+        self.assertEqual((done.returncode, done.stdout), (3, ""), done.stderr)
+        self.assertIn(text, done.stderr)
+        self.assertFalse(os.path.exists(self.settings()) and AUTO_KEY in self.text())
+
+    def elsewhere(self):
+        """Unimported notes in a directory Claude Code is told to use."""
+        target = os.path.join(self.tmp, "elsewhere")
+        shutil.copytree(NOTES_FIXTURE, target)
+        return target
+
+    def test_h1_a_user_settings_autoMemoryDirectory_is_the_directory_that_is_checked(self):
+        self.put_user({"autoMemoryDirectory": self.elsewhere()})
+        self.refused(self.setup("off"), "auto-memory stays on")
+
+    def test_h1_a_tilde_path_is_expanded_and_a_project_file_counts(self):
+        shutil.copytree(NOTES_FIXTURE, os.path.join(self.home, "mem"))
+        self.put(json.dumps({"autoMemoryDirectory": "~/mem"}), os.path.join(self.root))
+        os.rename(self.settings(), os.path.join(self.root, ".claude", "settings.json"))
+        self.refused(self.setup("off"), "auto-memory stays on")
+
+    def test_h1_local_settings_win_over_project_and_user_settings(self):
+        self.put_user({"autoMemoryDirectory": self.elsewhere()})
+        os.makedirs(os.path.join(self.tmp, "empty"))
+        self.put(json.dumps({"autoMemoryDirectory": os.path.join(self.tmp, "empty")}))
+        self.assertEqual(self.setup("off").returncode, 0)
+
+    def test_h1_the_default_directory_comes_from_the_git_top_not_from_where_ai_is(self):
+        shutil.copytree(NOTES_FIXTURE, self.memory_dir())
+        sub = os.path.join(self.root, "sub")
+        os.makedirs(os.path.join(sub, ".ai"))
+        self.refused(self.setup("off", sub), "auto-memory stays on")
+
+    def test_h1_the_project_dir_name_variable_names_the_directory_with_a_config_dir(self):
+        self.env["CLAUDE_CODE_PROJECT_DIR_NAME"] = "work"
+        shutil.copytree(NOTES_FIXTURE, os.path.join(self.home, "projects", "work", "memory"))
+        self.refused(self.setup("off"), "auto-memory stays on")
+
+    def test_h1_where_the_directory_cannot_be_told_off_is_refused_unless_from_names_it(self):
+        cases = {"user settings not JSON": lambda: self.put_raw(os.path.join(self.home, "settings.json"), "{"),
+                 "relative path": lambda: self.put_user({"autoMemoryDirectory": "mem"}),
+                 "path not a string": lambda: self.put_user({"autoMemoryDirectory": 5})}
+        for label, arrange in cases.items():
+            with self.subTest(label):
+                arrange()
+                self.refused(self.setup("off"), "--from")
+        self.put_raw(os.path.join(self.home, "settings.json"), "{")
+        done = self.setup("off", None, "--from", self.elsewhere())      # named, but not imported
+        self.refused(done, "exited 1")
+        self.assertEqual(self.state("note", "import", "--from", os.path.join(self.tmp, "elsewhere")).returncode, 0)
+        self.assertEqual(self.setup("off", None, "--from", os.path.join(self.tmp, "elsewhere")).returncode, 0)
+
+    def test_h1_a_path_so_long_that_claude_code_shortens_its_name_is_refused(self):
+        long = os.path.join(self.tmp, "a" * 120, "b" * 120)
+        os.makedirs(os.path.join(long, ".ai"))
+        self.refused(self.setup("off", long), "--from")
+
+    def test_m5_a_readable_directory_without_note_files_is_nothing_to_import(self):
+        os.makedirs(self.memory_dir())
+        self.assertEqual(self.setup("off").returncode, 0)
+        self.assertEqual(self.setup("on").returncode, 0)
+        with open(os.path.join(self.memory_dir(), "MEMORY.md"), "w", encoding="utf-8") as fh:
+            fh.write("- an index line\n")
+        done = self.setup("off")
+        self.assertEqual((done.returncode, done.stderr), (0, ""), done.stdout)
+        self.assertIn("MEMORY.md", done.stdout)
+        self.assertIn("not imported", done.stdout)
+
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root reads any directory")
+    def test_m5_a_directory_that_cannot_be_read_is_a_refusal(self):
+        os.makedirs(self.memory_dir())
+        os.chmod(self.memory_dir(), 0)
+        self.addCleanup(os.chmod, self.memory_dir(), 0o700)
+        self.refused(self.setup("off"), "cannot read")
+
+    def keyed(self, root):
+        path = os.path.join(root, SETTINGS)
+        if not os.path.exists(path):
+            return None
+        with open(path, encoding="utf-8") as fh:
+            return json.load(fh).get(AUTO_KEY)
+
+    def test_h4_a_worktree_of_a_primary_without_ai_uses_the_primarys_memory_directory(self):
+        prim = os.path.join(self.tmp, "plain")
+        os.makedirs(prim)
+        self.git(prim, "init", "-q", ".")
+        with open(os.path.join(prim, "a.txt"), "w", encoding="utf-8") as fh:
+            fh.write("a\n")
+        self.git(prim, "add", "-A")
+        self.git(prim, "commit", "-q", "-m", "start")
+        tree = os.path.join(self.tmp, "plain-wt")
+        self.git(prim, "worktree", "add", "-q", tree, "-b", "side")
+        shutil.copytree(NOTES_FIXTURE, os.path.join(self.home, "projects", re.sub(r"[^A-Za-z0-9]", "-", prim), "memory"))
+        done = self.setup("off", tree)                      # unimported notes in the primary's directory
+        self.assertEqual((done.returncode, done.stdout), (3, ""), done.stderr)
+        self.assertIn("auto-memory stays on", done.stderr)
+        self.assertFalse(os.path.exists(os.path.join(tree, ".claude")))
+        self.assertIsNone(self.keyed(prim))
+
+    def test_h4_where_the_repository_is_not_told_off_the_directory_is_not_called_empty(self):
+        bare = os.path.join(self.tmp, "bare.git")
+        self.git(self.tmp, "init", "-q", "--bare", bare)
+        self.git(bare, "worktree", "add", "-q", os.path.join(self.tmp, "bare-wt"), "-b", "main")
+        sub = os.path.join(self.tmp, "module")
+        os.makedirs(os.path.join(self.tmp, "gd"))
+        os.makedirs(sub)
+        self.put_raw(os.path.join(sub, ".git"), "gitdir: ../gd\n")
+        junk = os.path.join(self.tmp, "junk")
+        os.makedirs(junk)
+        self.put_raw(os.path.join(junk, ".git"), "not a git link\n")
+        for label, root in {"bare repository": os.path.join(self.tmp, "bare-wt"), "submodule": sub, "unreadable .git": junk}.items():
+            for state in ("off", "on"):
+                with self.subTest(label, state=state):
+                    done = self.setup(state, root)
+                    self.assertEqual((done.returncode, done.stdout), (3, ""), done.stderr)
+                    self.assertIn("--from DIR", done.stderr)
+                    self.assertFalse(os.path.exists(os.path.join(root, ".claude")))
+
+    def test_m7_with_ai_below_the_git_top_the_setting_is_read_and_written_at_the_top(self):
+        sub = os.path.join(self.root, "sub")
+        os.makedirs(os.path.join(sub, ".ai"))
+        self.put(json.dumps({"model": "x"}))
+        self.assertEqual(self.setup("off", sub).returncode, 0)
+        self.assertEqual(json.loads(self.text()), {"model": "x", AUTO_KEY: False})
+        self.assertFalse(os.path.exists(os.path.join(sub, ".claude")))
+        self.assertEqual(self.setup("on", sub).returncode, 0)             # on undoes what off wrote
+        self.assertEqual(json.loads(self.text()), {"model": "x"})
+        self.assertFalse(os.path.exists(os.path.join(sub, ".claude")))
+
+    def test_m7_a_legacy_file_in_the_ai_directory_is_reported_and_not_edited(self):
+        sub = os.path.join(self.root, "sub")
+        os.makedirs(os.path.join(sub, ".ai"))
+        legacy = '{"autoMemoryEnabled": false}\n'
+        self.put(legacy, sub)
+        for state in ("off", "on"):
+            done = self.setup(state, sub)
+            self.assertEqual((done.returncode, done.stderr), (0, ""), done.stdout)
+            self.assertIn(os.path.join(sub, SETTINGS), done.stdout)
+            self.assertIn("not edited", done.stdout)
+            self.assertEqual(self.text(sub), legacy)
+
+    def test_m7_outside_git_the_project_root_holds_the_file(self):
+        plain = os.path.join(self.tmp, "nogit")
+        os.makedirs(os.path.join(plain, ".ai"))
+        self.assertEqual(self.setup("off", plain).returncode, 0)
+        self.assertEqual(self.keyed(plain), False)
+        self.assertEqual(self.setup("on", plain).returncode, 0)
+        self.assertIsNone(self.keyed(plain) if AUTO_KEY in self.text(plain) else None)
+
+    def test_round_n_is_asked_only_where_notes_or_a_memory_directory_exist_and_the_import_is_verified(self):
+        def asked():
+            done = subprocess.run([sys.executable, "-I", SETUP, "options", "--open", "--notes", "--root", self.root],
+                                  capture_output=True, text=True, check=False, env=self.env)
+            self.assertEqual((done.returncode, done.stderr), (0, ""))
+            return done.stdout
+        self.assertEqual(asked(), "OPTIONS_NONE\n")                   # no notes, no memory directory: nothing is asked
+        source = self.memory()
+        self.assertRegex(asked(), r"^OPTIONS_NONE\nOPTIONS_NOTE auto-memory stays on: the import is not verified\. ")
+        self.assertEqual(self.state("note", "import", "--from", source).returncode, 0)
+        out = asked()
+        self.assertTrue(out.startswith("OPTIONS_FALLBACK "), out)      # the dialog is off in this project: the question as prose
+        self.assertIn("Notes: Turn off Claude Code's auto-memory for shop?", out)
+        self.assertIn("a) Turn auto-memory off", out)
+        self.assertEqual(self.setup("off").returncode, 0)
+        self.assertEqual(asked(), "OPTIONS_NONE\n")                   # already off
+
+
 if __name__ == "__main__":
     unittest.main()

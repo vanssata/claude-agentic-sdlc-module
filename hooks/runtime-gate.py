@@ -975,6 +975,21 @@ def codex_missed_reroute(payload):
         "or an unavailable model, stop and say so instead of retrying.")}})
 
 
+def subagent_start(payload, *first):
+    """SubagentStart: the handlers in `first` (they may add their own text), then the rules the
+    human picked, without the pointer (hooks/notes_context.py); respond() joins the texts."""
+    for handler in first:
+        handler(payload)
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import notes_context  # pylint: disable=import-outside-toplevel
+        text = notes_context.session_text(notes_context.find_root(payload.get("cwd")), pointer=False)
+    except Exception:  # pylint: disable=broad-exception-caught
+        text = ""
+    if text:
+        respond({"hookSpecificOutput": {"hookEventName": "SubagentStart", "additionalContext": text}})
+
+
 def ai_unattended():
     """AI_UNATTENDED is set when it is non-empty and not 0, false or no (case
     and blanks ignored): one rule in every reader (risk 0587)."""
@@ -1054,9 +1069,10 @@ def pre_tool_use(payload):
 # ------------------------------------------------------------------ entry points
 HANDLERS = {
     "claude": {"PreToolUse": pre_tool_use, "PostToolUse": claude_post_tool_use,
-               "StopFailure": claude_stop_failure},
+               "StopFailure": claude_stop_failure, "SubagentStart": subagent_start},
     "codex": {"PreToolUse": pre_tool_use, "PostToolUse": codex_post_tool_use,
-              "SubagentStart": codex_missed_reroute, "SubagentStop": codex_subagent_stop},
+              "SubagentStart": lambda payload: subagent_start(payload, codex_missed_reroute),
+              "SubagentStop": codex_subagent_stop},
 }
 
 

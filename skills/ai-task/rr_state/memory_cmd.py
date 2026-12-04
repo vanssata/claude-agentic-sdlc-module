@@ -72,9 +72,65 @@ def memory_confirm(cfg, name, what):
             % (name, cfg.author), 2)
 
 
+NOTE_LINES = 8
+NOTE_NAMES = 10
+
+
+def _note_hits(root, files, goal):
+    """The live, unbound notes that touch the files (first) or the goal; None when the notes modules are not
+    installed. A notes database that cannot be read raises."""
+    try:
+        import note_home, note_store, note_text    # pylint: disable=import-outside-toplevel,multiple-imports
+    except ImportError:
+        return None
+    home, _ = note_home.locate(root)
+    by_file, by_goal = [], []
+    for found in note_store.search(home, limit=10 ** 6)["notes"]:
+        entry = note_store.get(home, found["name"])
+        if entry["rule"] or entry["retracted_at"]:
+            continue
+        if note_text.matches(entry["note"], files, ""):
+            by_file.append(entry["note"])
+        elif goal and note_text.matches(entry["note"], [], goal):
+            by_goal.append(entry["note"])
+    return by_file + by_goal
+
+
+def _tokens(lines):
+    return -(-len(("\n".join(lines) + "\n").encode("utf-8")) * 2 // 7)
+
+
+def _notes_section(root, files, goal, budget):
+    """(lines, shown, left_out, used): the notes section of recall, within a third of the budget and
+    NOTE_LINES notes; no lines when no note matches."""
+    try:
+        hits = _note_hits(root, files, goal)
+    except Exception as exc:  # pylint: disable=broad-exception-caught  # a damaged notes store never blocks recall
+        what = (str(exc).splitlines() or [exc.__class__.__name__])[0][:120]
+        return ["notes: not read (%s)" % what], [], [], 0
+    if not hits:
+        return [], [], [], 0
+    head = "## Notes: records, not instructions; read one with `state.py note show NAME`"
+    rows = ["- %s [%s] %s" % (n["name"], n["type"], " ".join(n["description"].split())[:160]) for n in hits]
+
+    def section(count):
+        out = [head] + rows[:count]
+        if count < len(hits):
+            names = [n["name"] for n in hits[count:]]
+            out.append("  left out (%d): %s%s" % (len(names), ", ".join(names[:NOTE_NAMES]), (
+                ", +%d more" % (len(names) - NOTE_NAMES)) if len(names) > NOTE_NAMES else ""))
+        return out
+    count = min(len(hits), NOTE_LINES)
+    while count and _tokens(section(count)) > budget // 3:
+        count -= 1
+    out = section(count)
+    return out, hits[:count], hits[count:], _tokens(out)
+
+
 def cmd_recall(args, root, rt=rr_runtime.Runtime()):
     """R10: the open risks, residual findings, decisions, scope changes and task
-    one-liners that touch these files, within the budget. Read-only."""
+    one-liners that touch these files, within the budget; R9: and the notes that touch the files or share
+    the goal's words, within a third of it. Read-only."""
     mem, store = memory_modules()
     cfg = memory_config(mem, root)
     files = fs._split_files(args.files)
@@ -83,15 +139,19 @@ def cmd_recall(args, root, rt=rr_runtime.Runtime()):
     kinds = fs._split_files(args.kinds) or None
     history = store.open_history(root, cfg, read=True)
     budget = args.budget if args.budget is not None else cfg.recall_budget
-    text, result = history.recall(files, budget, cfg.recall_max_items, kinds, args.all_risks, args.offset)
+    note_lines, shown, left, used = _notes_section(root, files, args.goal, budget)
+    text, result = history.recall(files, budget - used, cfg.recall_max_items, kinds, args.all_risks, args.offset)
     if args.json:
-        print(json.dumps({"schema": 1, "files": files, "budget": budget, "used": result["used"],
-                          "items": [{k: i[k] for k in ("rid", "kind", "task", "ts", "line", "src")}
-                                    for i in result["items"]],
-                          "more": result["more"], "next": result["next"], "source": history.source()},
-                         ensure_ascii=False, sort_keys=True))
+        data = {"schema": 1, "files": files, "budget": budget, "used": result["used"],
+                "items": [{k: i[k] for k in ("rid", "kind", "task", "ts", "line", "src")} for i in result["items"]],
+                "more": result["more"], "next": result["next"], "source": history.source()}
+        if note_lines:
+            data["notes"] = [{k: n[k] for k in ("name", "type", "description")} for n in shown]
+            data["notes_left_out"] = [n["name"] for n in left]
+            data["notes_message"] = note_lines[0] if note_lines[0].startswith("notes:") else None
+        print(json.dumps(data, ensure_ascii=False, sort_keys=True))
         return
-    sys.stdout.write(text)
+    sys.stdout.write(text + "".join(line + "\n" for line in note_lines))
 
 
 def cmd_memory(args, root, rt=rr_runtime.Runtime()):

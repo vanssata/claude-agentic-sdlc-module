@@ -782,5 +782,86 @@ class TestRuntimeGate(unittest.TestCase):  # pylint: disable=too-many-public-met
                     self.assertEqual(quota, {}, "no finite number: the record is not written")
 
 
+class TestSubagentRules(unittest.TestCase):
+    """WP4: a subagent gets the rules the human picked, without the pointer, in both runtimes."""
+
+    def setUp(self):
+        self.tmp = tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        env = {k: v for k, v in os.environ.items() if k not in UNSET and not GATE_VARS.match(k)}
+        env["HOME"] = tmp + "/home"
+        self.env = env
+        self.gates = {}
+        for runtime in ("claude", "codex"):
+            base = "%s/home/.%s" % (tmp, runtime)
+            os.makedirs(base + "/hooks")
+            os.makedirs(base + "/skills/ai-task")
+            for name in ("runtime-gate.py", "notes_context.py"):
+                shutil.copy(os.path.join(PLUGIN, "hooks", name), base + "/hooks/" + name)
+            shutil.copy(os.path.join(PLUGIN, "skills", "ai-task", "note_home.py"), base + "/skills/ai-task/note_home.py")
+            self.gates[runtime] = base + "/hooks/runtime-gate.py"
+        self.proj = tmp + "/proj"
+        os.makedirs(self.proj + "/.ai/local/notes")
+        self.session = self.proj + "/.ai/local/notes/session.json"
+
+    def put(self, rules=(), live=5, text=None):
+        if text is None:
+            text = json.dumps({"version": 1, "live": live, "rules": [{"name": n, "text": t, "sha": "0" * 64} for n, t in rules],
+                               "retractions": [{"name": "unrelated", "at": "x", "why": "an unrelated note"}], "gone": []})
+        write(self.session, text)
+
+    def start(self, runtime, model="gpt-6.2-sol", cwd=None):
+        payload = {"hook_event_name": "SubagentStart", "session_id": "s", "turn_id": "u", "cwd": cwd or self.proj,
+                   "agent_id": "a1", "agent_type": "worker", "model": model}
+        proc = subprocess.run([sys.executable, self.gates[runtime]], input=json.dumps(payload), capture_output=True,
+                              text=True, env=self.env, check=False)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        return proc.stdout
+
+    def test_no_notes_no_output(self):
+        for runtime in ("claude", "codex"):
+            self.assertEqual(self.start(runtime), "")
+        self.put(live=3)
+        self.assertEqual(self.start("claude"), "", "notes but no rules: the pointer is not for subagents")
+
+    def test_rules_without_pointer_in_both_runtimes(self):
+        self.put(rules=[("no-mocks", "Never mock the database.")])
+        for runtime in ("claude", "codex"):
+            doc = json.loads(self.start(runtime))
+            self.assertEqual(sorted(doc), ["hookSpecificOutput"])
+            h = doc["hookSpecificOutput"]
+            self.assertEqual(h["hookEventName"], "SubagentStart")
+            self.assertEqual(h["additionalContext"],
+                             "Rules the human picked for this project:\n- Never mock the database. [no-mocks]")
+            self.assertNotIn("RiskRails notes", h["additionalContext"])
+            self.assertNotIn("unrelated", h["additionalContext"])
+
+    def test_rules_with_cyrillic_and_bad_file(self):
+        self.put(rules=[("правило", "Не мокай базата.")])
+        self.assertIn("- Не мокай базата. [правило]", hso(self.start("claude")).get("additionalContext", ""))
+        for text in ("{", "[" * 200000, '{"version": 2, "live": 1, "rules": []}'):
+            self.put(text=text)
+            self.assertEqual(self.start("claude"), "")
+            self.assertEqual(self.start("codex"), "")
+        os.remove(self.session)
+        os.mkdir(self.session)
+        self.assertEqual(self.start("codex"), "")
+
+    def test_codex_reroute_message_and_rules_both_arrive(self):
+        self.put(rules=[("r", "Rule text.")])
+        subprocess.run([sys.executable, self.gates["codex"], "set", "600", "rate_limit"], env=self.env, check=True,
+                       stdout=subprocess.DEVNULL)
+        h = hso(self.start("codex", model="gpt-6.2-astra"))
+        ctx = h.get("additionalContext", "")
+        self.assertIn("not rerouted", ctx)
+        self.assertIn("gpt-6.2-astra", ctx)
+        self.assertIn("- Rule text. [r]", ctx)
+        self.assertEqual(h["hookEventName"], "SubagentStart")
+        self.put(live=1)
+        self.assertIn("not rerouted", hso(self.start("codex", model="gpt-6.2-astra")).get("additionalContext", ""),
+                      "no rules: the reroute message alone, as before")
+        self.assertNotIn("Rules the human", hso(self.start("codex", model="gpt-6.2-astra")).get("additionalContext", ""))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -6,7 +6,8 @@ it) and who may call what is the caller's decision. Under `<home>/.ai/local/`:
 
     notes.sqlite3          the notes, every revision, the rules, the erased names (mode 0600)
     notes/<name>.md        one readable copy per note, the latest revision (note_text.render)
-    notes/session.json     what the session hooks and `rebuild` need
+    notes/session.json     what `rebuild` needs (grows with every retraction and erased name)
+    notes/hook.json        what the session hook reads: the live count and the rules (bounded)
     notes/edited/          copies somebody edited by hand, moved aside, never deleted
     notes/.lock            the write lock
 
@@ -26,7 +27,9 @@ import os
 import random
 import re
 import sqlite3
+import stat
 import sys
+import tempfile
 import time
 
 import memory_io
@@ -234,14 +237,18 @@ def _session_bytes(con):
         "SELECT name, retracted_at, retracted_why FROM notes WHERE retracted_at IS NOT NULL"
         " ORDER BY name COLLATE NOCASE")]
     gone = [h for (h,) in con.execute("SELECT name_sha FROM gone ORDER BY name_sha")]
+    return _hook_bytes(con, retractions=retractions, gone=gone)
+
+
+def _hook_bytes(con, **more):
+    """What the session hook reads: the live count and the rules only, so it stays small however many
+    notes are retracted or erased (session.json adds those as `more`, and the hook refuses a large file)."""
     live = con.execute("SELECT count(*) FROM notes WHERE retracted_at IS NULL").fetchone()[0]
-    data = {"version": 1, "live": live, "rules": _rules(con), "retractions": retractions, "gone": gone}
+    data = {"version": 1, "live": live, "rules": _rules(con), **more}
     return (json.dumps(data, ensure_ascii=False, indent=1, sort_keys=True) + "\n").encode("utf-8")
 
 
-def _write_session(home, con):
-    path = os.path.join(_notes(home), "session.json")
-    want = _session_bytes(con)
+def _write_if_different(path, want):
     try:
         with open(path, "rb") as fh:
             if fh.read() == want:
@@ -249,6 +256,11 @@ def _write_session(home, con):
     except FileNotFoundError:
         pass
     memory_io.atomic_write(path, want)
+
+
+def _write_session(home, con):
+    _write_if_different(os.path.join(_notes(home), "session.json"), _session_bytes(con))
+    _write_if_different(os.path.join(_notes(home), "hook.json"), _hook_bytes(con))
 
 
 def _read_session(home):
@@ -586,35 +598,58 @@ def _log(con, name, sha, action, ts, who):
     return cur.lastrowid
 
 
+def _candidate(con, name):
+    """(name, text, digest, old) of the rule bind would make of this note; the refusals are bind's."""
+    row = con.execute(HEAD + " WHERE n.name = ?", (name,)).fetchone()
+    if row is None:
+        raise _refuse("no note named %s" % name)
+    if row[10] is not None:
+        raise _refuse("%s is retracted; only a live note can be a rule" % row[0])
+    if row[1] != "feedback":
+        raise _refuse("%s is a %s note; only feedback notes can be rules" % (row[0], row[1]))
+    try:
+        text = note_text.rule_text(_note(row))
+    except note_text.NoteError as exc:
+        raise _refuse(str(exc)) from exc
+    old = con.execute("SELECT text FROM rules WHERE name = ?", (row[0],)).fetchone()
+    return row[0], text, _sha(text), old[0] if old else None
+
+
+def _within_cap(con, name, text):
+    others = [r for r in _rules(con) if r["name"].lower() != name.lower()]
+    size = sum(len(_rule_line(r["text"], r["name"]).encode("utf-8")) for r in others)
+    size += len(_rule_line(text, name).encode("utf-8"))
+    if size > RULES_MAX:
+        raise NoteStoreError("the rules would take %d bytes, the cap is %d; unbind one first. "
+                             "Current rules: %s" % (size, RULES_MAX, "; ".join(
+                                 "%s: %s" % (r["name"], r["text"]) for r in others) or "none"), 9)
+
+
+def rule_plan(home, name):
+    """What bind would do now, read-only and with bind's refusals, the cap included.
+    -> {name, text, sha, old, changed}; old is the text now bound, or None."""
+    with _read(home) as (con, warning):
+        if con is None:
+            if warning:
+                raise NoteStoreError(warning, 3)
+            raise _refuse("no note named %s" % name)
+        name, text, digest, old = _candidate(con, name)
+        if old != text:
+            _within_cap(con, name, text)
+    return {"name": name, "text": text, "sha": digest, "old": old, "changed": old != text}
+
+
 def bind(home, name, sha=None, **who):
     """Make the description of a feedback note a rule. `who` may hold via ('terminal' or 'dialog'), human,
     decision, pick, session, checkout, for the log. `sha` is the first 12 or more hex characters of the
     text's SHA-256 that the human was shown. -> {name, text, sha, changed, rules, moved, unfinished_erase}."""
     with _write(home, name) as (con, _):
         with _txn(con):
-            row = con.execute(HEAD + " WHERE n.name = ?", (name,)).fetchone()
-            if row is None:
-                raise _refuse("no note named %s" % name)
-            if row[10] is not None:
-                raise _refuse("%s is retracted; only a live note can be a rule" % row[0])
-            if row[1] != "feedback":
-                raise _refuse("%s is a %s note; only feedback notes can be rules" % (row[0], row[1]))
-            try:
-                text = note_text.rule_text(_note(row))
-            except note_text.NoteError as exc:
-                raise _refuse(str(exc)) from exc
-            name, digest = row[0], _sha(text)
+            name, text, digest, old = _candidate(con, name)
             _sha_matches(sha, digest)
-            old = con.execute("SELECT text FROM rules WHERE name = ?", (name,)).fetchone()
-            changed = old is None or old[0] != text
+            changed = old != text
             if changed:
-                others = [r for r in _rules(con) if r["name"].lower() != name.lower()]
-                size = sum(len(_rule_line(r["text"], r["name"]).encode("utf-8")) for r in others)
-                size += len(_rule_line(text, name).encode("utf-8"))
-                if size > RULES_MAX:
-                    raise NoteStoreError("the rules would take %d bytes, the cap is %d; unbind one first. "
-                                         "Current rules: %s" % (size, RULES_MAX, "; ".join(
-                                             "%s: %s" % (r["name"], r["text"]) for r in others) or "none"), 9)
+                _within_cap(con, name, text)
                 log_id = _log(con, name, digest, "bind", memory_io.now(), who)
                 con.execute("INSERT OR REPLACE INTO rules(name, text, sha, log_id) VALUES (?, ?, ?, ?)",
                             (name, text, digest, log_id))
@@ -748,6 +783,322 @@ def search(home, words=(), type=None, all=False, limit=20, offset=0):  # pylint:
     return {"total": len(found), "notes": page, **_source(con, warning)}
 
 
+# ------------------------------------------------------------------ import
+MAX_SOURCE = 1 << 20
+ARCHIVE_FILE = "archive.sqlite3"
+NAME_COLUMNS =("file", "filename", "file_name", "path", "name", "slug", "title")
+
+
+def _quote(text):
+    return '"%s"' % text.replace('"', '""')
+
+
+def _take(found, where, stem, raw):
+    """Parse one source into found['items'], or name why not in found['problems'] or found['secrets']."""
+    if len(raw) > MAX_SOURCE:
+        found["problems"].append((where, "larger than %d bytes; not read" % MAX_SOURCE))
+        return
+    try:
+        text = raw.decode("utf-8")
+        note, guessed = note_text.from_source(text, stem)
+    except UnicodeDecodeError:
+        found["problems"].append((where, "not UTF-8 text; not read"))
+        return
+    except (note_text.NoteError, TypeError) as exc:
+        found["problems"].append((where, str(exc)))
+        return
+    hits = note_text.secrets(note)
+    if hits:
+        found["secrets"].append((where, hits))
+        return
+    found["items"].append({"note": note, "where": where, "guessed": guessed, "source": where,
+                           "sha": hashlib.sha256(raw).hexdigest()})
+
+
+def _read_file(full):
+    """The bytes of a regular file, without changing its access time where the system lets us; a reason when not."""
+    if not stat.S_ISREG(os.stat(full).st_mode):
+        return None, "not a regular file; not read"
+    flags = os.O_RDONLY | os.O_NONBLOCK
+    try:
+        fd = os.open(full, flags | getattr(os, "O_NOATIME", 0))
+    except PermissionError:
+        fd = os.open(full, flags)
+    with os.fdopen(fd, "rb") as fh:
+        raw = fh.read(MAX_SOURCE + 1)
+    return raw, None
+
+
+def _dir_sources(path, found):
+    try:
+        real = os.path.realpath(path)
+        names = sorted(os.listdir(path))
+    except (FileNotFoundError, NotADirectoryError):
+        raise _refuse("%s is not a directory" % path) from None
+    except OSError as exc:
+        raise NoteStoreError("cannot read the directory %s (%s)" % (path, exc.strerror), 3) from exc
+    for fname in names:
+        if not fname.lower().endswith(".md"):
+            continue
+        stem = fname[:-3]
+        found["stems"].add(stem.casefold())
+        if stem.casefold() == "memory":
+            found["index"].append(fname)
+            continue
+        full = os.path.join(path, fname)
+        if os.path.islink(full) and not os.path.realpath(full).startswith(real + os.sep):
+            found["problems"].append((fname, "a link to a file outside the directory; not read"))
+            continue
+        try:
+            raw, why = _read_file(full)
+        except OSError as exc:
+            raw, why = None, "cannot be read (%s)" % (exc.strerror or exc.__class__.__name__)
+        if why:
+            found["problems"].append((fname, why))
+        else:
+            _take(found, fname, stem, raw)
+
+
+def _archive_sources(path, found):
+    if not os.path.isfile(path):
+        raise _refuse("the archive %s is not a file" % path)
+    if any(os.path.exists(path + s) for s in ("-wal", "-journal")):
+        raise NoteStoreError("the archive %s has an unfinished write (a -wal or -journal file beside it); close "
+                             "the program that uses it and run import again" % path, 3)
+    uri = "file:%s?mode=ro&immutable=1" % path.replace("%", "%25").replace("?", "%3f").replace("#", "%23")
+    try:
+        with contextlib.closing(sqlite3.connect(uri, uri=True)) as con:
+            master = con.execute("SELECT name, sql FROM sqlite_master WHERE type = 'table' ORDER BY name").fetchall()
+            virtual = [n for n, sql in master if re.match(r"\s*CREATE\s+VIRTUAL\s", sql or "", re.IGNORECASE)]
+            # a virtual table (the full-text index) and its shadow tables repeat the real one's columns
+            tables = [n for n, _ in master if n not in virtual and not any(n.startswith(v + "_") for v in virtual)]
+            with_body = {}
+            for table in tables:
+                cols = [c[1] for c in con.execute("PRAGMA table_info(%s)" % _quote(table))]
+                if "body" in [c.lower() for c in cols]:
+                    with_body[table] = cols
+            if len(with_body) != 1:
+                raise _refuse("the archive %s has %s; import needs exactly one table with a `body` column "
+                              "that holds the whole source file" % (path, (
+                                  "tables with a body column: %s" % ", ".join(with_body)) if with_body
+                                  else "no table with a body column (tables: %s)" % (", ".join(tables) or "none")))
+            table, cols = next(iter(with_body.items()))
+            body = next(c for c in cols if c.lower() == "body")
+            label = next((c for w in NAME_COLUMNS for c in cols if c.lower() == w), None)
+            rows = con.execute("SELECT %s, %s FROM %s" % (_quote(label) if label else "NULL", _quote(body),
+                                                          _quote(table))).fetchall()
+    except sqlite3.Error as exc:
+        raise NoteStoreError("the archive %s cannot be read as a SQLite database (%s)" % (path, exc), 3) from exc
+    for k, (label, raw) in enumerate(rows, 1):
+        stem = os.path.basename(label.replace("\\", "/")) if isinstance(label, str) and label.strip() else None
+        where = "archive %s" % ("row %d" % k if stem is None else stem)
+        if stem and stem.lower().endswith(".md"):
+            stem = stem[:-3]
+        if stem and stem.casefold() == "memory":
+            found["index"].append(where)
+        elif stem and stem.casefold() in found["stems"]:
+            found["superseded"].append(where)
+        elif isinstance(raw, (str, bytes)):
+            row = {"items": [], "problems": [], "secrets": []}
+            _take(row, where, stem, raw.encode("utf-8") if isinstance(raw, str) else raw)
+            if any(i["note"]["name"].casefold() in found["names"] for i in row["items"]):
+                found["superseded"].append(where)      # the file on disk has the same note name
+            else:
+                for key in row:
+                    found[key] += row[key]
+        else:
+            found["problems"].append((where, "the body is empty or not text; not read"))
+
+
+def read_sources(directory=None, archive=None):
+    """Read, parse and check the import sources; writes nothing and takes no lock. -> {items, problems,
+    secrets, collisions, index, superseded}. An item is {note, where, guessed, source, sha}. A file on disk
+    wins over its archive row by file name or note name (`superseded`); `archive.sqlite3` in `directory` is
+    read when no archive is given (`archive_auto`); notes whose names differ only in case, or that map to one
+    name, are all left out and named in `collisions`."""
+    found = {"items": [], "problems": [], "secrets": [], "collisions": [], "index": [], "superseded": [],
+             "stems": set(), "names": set(), "archive_auto": None}
+    if directory:
+        _dir_sources(directory, found)
+        auto = os.path.join(directory, ARCHIVE_FILE)
+        if not archive and os.path.lexists(auto):
+            archive = found["archive_auto"] = auto     # the archive tool keeps its database in the memory directory
+    found["names"] = {i["note"]["name"].casefold() for i in found["items"]}
+    if archive:
+        _archive_sources(archive, found)
+    del found["stems"], found["names"]
+    groups = {}
+    for item in found["items"]:
+        groups.setdefault(item["note"]["name"].casefold(), []).append(item)
+    found["items"] = [g[0] for g in groups.values() if len(g) == 1]
+    found["collisions"] = [[i["where"] for i in g] for g in groups.values() if len(g) > 1]
+    return found
+
+
+def _judge(con, item):
+    """What importing this note would do: {name, status[, rev, rule]}; status new, update, same, conflict,
+    retracted (with stored: the source text is a stored revision), superseded or gone. An update needs the
+    current revision to be an import's from a file or an archive: nobody edited it since, and a rebuild
+    does not count as an import. An archive row never replaces a note imported from a file on disk."""
+    note = item["note"]
+    name = note["name"]
+    row = con.execute(HEAD + " WHERE n.name = ?", (name,)).fetchone() if con is not None else None
+    if row is None:
+        gone = con is not None and con.execute("SELECT 1 FROM gone WHERE name_sha = ?", (_hash(name),)).fetchone()
+        return {"name": name, "status": "gone" if gone else "new"}
+    name, current = row[0], row[6]
+    out = {"name": name, "rev": current, "rule": con.execute(
+        "SELECT 1 FROM rules WHERE name = ?", (name,)).fetchone() is not None}
+    wanted = note_text.rev_of({**note, "name": name})
+    if row[10] is not None:
+        out["status"] = "retracted"
+        out["stored"] = con.execute("SELECT 1 FROM revs WHERE name = ? AND rev = ?", (name, wanted)).fetchone() \
+            is not None
+    elif wanted == current:
+        out["status"] = "same"
+    else:
+        actor, source = con.execute("SELECT actor, source FROM revs WHERE name = ? AND seq = ?",
+                                    (name, row[7])).fetchone()
+        if actor != "import" or source == "rebuild":
+            out["status"] = "conflict"          # an edit, or a note restored from its copy, which may hold one
+        elif str(item["source"]).startswith("archive ") and source and not source.startswith("archive "):
+            # imported from a file on disk, which wins over an archive row; but text that no revision holds
+            # would be lost, so it is a conflict the human resolves
+            kept = con.execute("SELECT 1 FROM revs WHERE name = ? AND rev = ?", (name, wanted)).fetchone()
+            out["status"] = "superseded" if kept else "conflict"
+        else:
+            out["status"] = "update"
+    return out
+
+
+def import_notes(home, items, check=False):
+    """Put each note of `items` (read_sources) in its own transaction and read it back. -> one
+    {name, status} per item: created, updated, same, conflict, retracted, gone or mismatch (the read-back
+    differs). A retracted or erased note is never brought back. With check=True nothing is written, not
+    even the database: the statuses are what an import would do (new, update, ...)."""
+    if check:
+        with _read(home) as (con, warning):
+            if warning:
+                raise NoteStoreError(warning, 3)
+            return [_judge(con, item) for item in items]
+    out = []
+    if not items:
+        return out
+    with _write(home) as (con, fresh):
+        try:
+            for item in items:
+                res = {"name": item["note"]["name"], "status": "new"} if fresh else _judge(con, item)
+                if res["status"] in ("new", "update"):
+                    note = {**item["note"], "name": res["name"]}
+                    with _txn(con, fresh):
+                        _put_rows(con, home, note, res.get("rev"), memory_io.now(), "import",
+                                  (None, None, None, item["source"], item["sha"]))
+                        _crash("put:before-commit")
+                    fresh = False
+                    _crash("put:after-commit")
+                    row = con.execute(HEAD + " WHERE n.name = ?", (res["name"],)).fetchone()
+                    ok = row is not None and note_text.rev_of(_note(row)) == note_text.rev_of(note)
+                    res["status"] = ("created" if res["status"] == "new" else "updated") if ok else "mismatch"
+                out.append(res)
+        finally:
+            if not fresh:
+                _refresh(home, con)
+    return out
+
+
+# ------------------------------------------------------------------ export
+def _checkouts(home, root):
+    """The real paths of the primary checkout, every worktree and the places this run works in."""
+    found = {os.path.realpath(home), os.path.realpath(root)}
+    for base in (home, root):
+        try:
+            code, text, _ = memory_io.git(base, "worktree", "list", "--porcelain")
+        except OSError:
+            continue
+        if code == 0:
+            found.update(os.path.realpath(ln[9:]) for ln in text.splitlines() if ln.startswith("worktree "))
+    return sorted(found)
+
+
+def _check_place(real, roots):
+    for top in roots:
+        if real != top and not real.startswith(top + os.sep):
+            continue
+        probe = os.path.join(os.path.relpath(real, top), "x.md") if real != top else "x.md"
+        try:
+            code = memory_io.git(top, "check-ignore", "-q", "--no-index", "--", probe)[0]
+        except OSError:
+            code = 128
+        if code != 0:
+            raise _refuse("%s is inside the project %s and git does not ignore it; export to a directory "
+                          "outside every checkout of the project, or to one that .gitignore or "
+                          ".git/info/exclude lists" % (real, top))
+
+
+def _put_file(folder, fname, data):
+    """Write a new file of mode 0600 without replacing one that appeared meanwhile; False when it did."""
+    handle, tmp = tempfile.mkstemp(prefix=".tmp-", dir=folder)
+    try:
+        with os.fdopen(handle, "wb") as fh:
+            os.fchmod(fh.fileno(), 0o600)
+            fh.write(data)
+            fh.flush()
+            os.fsync(fh.fileno())
+        try:
+            os.link(tmp, os.path.join(folder, fname))
+        except FileExistsError:
+            return False
+        except OSError:
+            if os.path.lexists(os.path.join(folder, fname)):
+                return False
+            os.replace(tmp, os.path.join(folder, fname))
+        return True
+    finally:
+        with contextlib.suppress(OSError):
+            os.remove(tmp)
+
+
+def export(home, out, root):
+    """One file per live note in `out`, in the Claude memory format, mode 0600. Only outside every checkout
+    of the project, or where git ignores it. A file that exists and differs is left and named; a symlink
+    is never written through. -> {count, written, same, skipped: [(file, why)]}."""
+    with _read(home) as (con, warning):
+        if con is None and warning:
+            raise NoteStoreError(warning, 3)
+        entries = [] if con is None else [_entry(r) for r in con.execute(HEAD)]
+    notes = [e["note"] for e in entries if e["retracted_at"] is None]
+    result = {"count": len(notes), "written": 0, "same": 0, "skipped": []}
+    if not notes:
+        return result
+    if os.path.islink(out.rstrip(os.sep) or out):
+        raise _refuse("%s is a symlink; name the directory itself" % out)
+    _check_place(os.path.realpath(out), _checkouts(home, root))
+    try:
+        os.makedirs(out, mode=0o700, exist_ok=True)
+        for note in notes:
+            fname, data = note["name"] + ".md", note_text.render(note).encode("utf-8")
+            path = os.path.join(out, fname)
+            if os.path.islink(path):
+                result["skipped"].append((fname, "is a symlink; not written through"))
+            elif os.path.lexists(path):
+                try:
+                    with open(path, "rb") as fh:
+                        same = fh.read(len(data) + 1) == data
+                except OSError:
+                    same = False
+                if same:
+                    result["same"] += 1
+                else:
+                    result["skipped"].append((fname, "exists and differs; not overwritten"))
+            elif _put_file(out, fname, data):
+                result["written"] += 1
+            else:
+                result["skipped"].append((fname, "appeared meanwhile; not overwritten"))
+    except OSError as exc:
+        raise NoteStoreError("cannot write to %s (%s)" % (out, exc.strerror or exc.__class__.__name__), 3) from exc
+    return result
+
+
 # ------------------------------------------------------------------ status, verify
 def _old_databases(home):
     try:
@@ -834,6 +1185,14 @@ def _check_copies(home, con, problems):
         problems.append("notes/session.json is missing")
     elif have is not None and have != want:
         problems.append("notes/session.json does not match the database (the next write repairs it)")
+    try:
+        with open(os.path.join(_notes(home), "hook.json"), "rb") as fh:
+            hook = fh.read()
+    except FileNotFoundError:
+        hook = None
+    if hook != _hook_bytes(con) and (hook is not None or data["live"] or data["rules"]):
+        problems.append("notes/hook.json (what the session start reads) is missing or does not match the "
+                        "database (the next write repairs it)")
 
 
 def verify(home):

@@ -4,8 +4,22 @@ Notable changes to RiskRails (npm package `riskrails`). Format: [Keep a Changelo
 
 ## [Unreleased]
 
+## [4.7.0] — 2026-12-04
+
+Agents keep short notes about a project in a local store of their own, and the human decides which ones become rules. A project without notes sees no change: no notes file, no notes output.
+
 ### Added
+- `state.py note`, the agent notes (see `docs/notes.md`): `put`, `show`, `search`, `retract`, `status`, `verify`, `import` and `export` for the agent; `bind` and `unbind` by the human's pick in the dialog or from a terminal; `rebuild` and `erase` from a terminal only. Every change adds a revision, a stale `--rev` is refused, a note with a recognisable secret is refused, and `import --check` says VERIFIED or NOT VERIFIED.
+- Notes live in `.ai/local/` of the primary checkout (`notes.sqlite3` and a readable copy per note) and are never shared: not in git, the storage archives, the migration backup, the Postgres sync or `storage export`. Worktrees use the primary checkout's notes.
+- Session text. At a session start the context guard prints a pointer to the notes and the bound rules (up to 1,400 bytes of rules); a subagent gets the rules without the pointer. Only a feedback note the human has bound is a rule.
+- `state.py recall --goal` also lists the notes that touch the task's files or the goal's words.
+- New denies in the guards: a tool, redirect or interpreter one-liner that writes `.ai/local/notes.sqlite3` or `.ai/local/notes/` is refused in every checkout; `note bind` and `note unbind` are human-only verbs and appear in the dialog only as `note bind|unbind NAME --sha <12 hex>`; `AI_UNATTENDED` never binds.
+- `setup.py notes --auto-memory off|on` (Claude Code): `off` sets `autoMemoryEnabled` to `false` in `.claude/settings.local.json` of the primary checkout, and only after `note import --check` is VERIFIED for the project's memory directory; `on` removes the key. `/rr-setup` offers it.
 - A choice for the model `architect` designs on. `/rr-spec` and `/rr-plan` run `state.py choice ask --kind architect`: the plan's strongest model for this task, STRONG for this task, or the strongest as the project default (the human then gets `setup.py workers --set architect=on`, refused while a task runs). The setting is `architect` = `ask` | `on` | `off` in `.ai/policies/workers.json`. The default `ask` means a new question for plans whose strongest model is above STRONG; nothing is asked when the two are equal, and `off` stops the question and keeps STRONG. The runtime gate is unchanged, so an EXPERT launch may still need a permission confirmation, also with `on`.
+
+### Changed
+- `safety.md` and `security.md` in the shipped templates name the notes store.
+- **Upgrade:** run `npx riskrails@4.7.0`; `/rr-setup --update` brings the new `safety.md` and `security.md`. On Codex a changed hook is skipped until you trust it again in `/hooks`.
 
 ## [4.6.0] — 2026-12-03
 

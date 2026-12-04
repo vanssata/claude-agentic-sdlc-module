@@ -8,6 +8,7 @@ never shows, an unwritable `.ai/local/`, a linked worktree, and notes that stay 
 storage commands. Every run is `python3 -I state.py` in a temporary git repository with a temporary HOME;
 notes are invented and fake secrets are built by concatenation.
 """
+import hashlib
 import importlib.util
 import json
 import os
@@ -524,6 +525,112 @@ class Human(Case):
         code, out = self.tty("rebuild", root=wt)
         self.assertEqual(code, 0, out)
         self.assertIn("so notes stay in this checkout", out)
+
+
+class Rules(Case):
+    """bind and unbind: a terminal, or the human's pick (tests/test_dialog_human_verbs.py); never the agent alone."""
+    TEXT = "Never mock the database in tests."
+
+    def feedback(self, name, text):
+        code, out, err = self.note("put", name, "--type", "feedback", "--description", text, "--body", "why")
+        self.assertEqual(code, 0, out + err)
+
+    def sha(self, text):
+        return hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
+
+    def test_without_a_pick_or_a_terminal_it_exits_5_and_binds_nothing(self):
+        self.feedback("no-mocks", self.TEXT)
+        for args in (("bind", "no-mocks"), ("bind", "no-mocks", "--sha", self.sha(self.TEXT))):
+            code, out, err = self.note(*args)
+            self.assertEqual((code, out), (5, ""), args)
+            self.assertIn("APPROVAL_REFUSED", err)
+            self.assertIn("note bind no-mocks --sha %s" % self.sha(self.TEXT), err)
+            self.assertIn("this run has no terminal", err)
+        self.assertIn("rules 0", self.note("status")[1])
+
+    def test_an_unattended_run_binds_and_unbinds_nothing(self):
+        self.feedback("no-mocks", self.TEXT)
+        sha = self.sha(self.TEXT)
+        for args in (("bind", "no-mocks"), ("bind", "no-mocks", "--sha", sha)):
+            code, out, err = self.note(*args, env=self.env(AI_UNATTENDED="1"))
+            self.assertEqual((code, out), (5, ""), args)
+            self.assertIn("AI_UNATTENDED", err)
+        code, out = self.tty("bind", "no-mocks", "--sha", sha, CLAUDECODE="1", AI_UNATTENDED="1")
+        self.assertEqual(code, 5, out)
+        self.assertIn("rules 0", self.note("status")[1])
+        self.assertEqual(self.tty("bind", "no-mocks", "--sha", sha)[0], 0)
+        code, out, err = self.note("unbind", "no-mocks", "--sha", sha, env=self.env(AI_UNATTENDED="1"))
+        self.assertEqual((code, out), (5, ""), err)
+        self.assertIn("rules 1", self.note("status")[1])
+
+    def test_a_terminal_binds_and_unbinds_and_the_log_says_who(self):
+        self.feedback("no-mocks", self.TEXT)
+        code, out = self.tty("bind", "no-mocks")
+        self.assertEqual(code, 0, out)
+        self.assertIn("no-mocks is now a rule: " + self.TEXT, out)
+        self.assertIn("rules 1", self.note("status")[1])
+        self.assertIn("rule: bound by the human", self.note("show", "no-mocks")[1])
+        con = sqlite3.connect(self.db())
+        self.addCleanup(con.close)
+        row = con.execute("SELECT name, action, via, checkout FROM rule_log").fetchall()
+        self.assertEqual(row, [("no-mocks", "bind", "terminal", self.proj)])
+        self.assertIn("is already a rule", self.tty("bind", "no-mocks")[1])
+        code, out = self.tty("unbind", "no-mocks", "--sha", self.sha(self.TEXT))
+        self.assertEqual(code, 0, out)
+        self.assertIn("rules 0", self.note("status")[1])
+        self.assertEqual(con.execute("SELECT action FROM rule_log ORDER BY id").fetchall(), [("bind",), ("unbind",)])
+        self.assertIn("is not a rule", self.note("unbind", "no-mocks")[1])
+
+    def test_a_stale_hash_is_refused_with_code_3_on_a_terminal_and_without_a_pick(self):
+        self.feedback("no-mocks", self.TEXT)
+        stale = self.sha("Always mock the database in tests.")
+        code, out = self.tty("bind", "no-mocks", "--sha", stale)
+        self.assertEqual(code, 3, out)
+        self.assertIn("the text changed since it was shown", out)
+        code, out, _ = self.note("bind", "no-mocks", "--sha", stale)
+        self.assertEqual((code, out), (3, ""))
+        self.assertIn("rules 0", self.note("status")[1])
+        self.assertEqual(self.note("bind", "no-mocks", "--sha", "abc")[0], 2)
+        self.assertEqual(self.note("bind", "no-mocks", "--sha", self.sha("x").upper())[0], 2)
+
+    def test_a_note_edited_after_it_was_bound_keeps_the_approved_text(self):
+        self.feedback("no-mocks", self.TEXT)
+        self.assertEqual(self.tty("bind", "no-mocks")[0], 0)
+        code, out, err = self.note("put", "no-mocks", "--description", "Mock everything.",
+                                   "--rev", self.rev("no-mocks"))
+        self.assertEqual(code, 0, out + err)
+        shown = json.loads(self.note("show", "no-mocks", "--json")[1])
+        self.assertEqual((shown["rule"], shown["note"]["description"]), (self.TEXT, "Mock everything."))
+        self.assertEqual(self.tty("unbind", "no-mocks", "--sha", self.sha("Mock everything."))[0], 3)
+        self.assertEqual(self.tty("bind", "no-mocks", "--sha", self.sha(self.TEXT))[0], 3)
+        self.assertEqual(self.tty("bind", "no-mocks", "--sha", self.sha("Mock everything."))[0], 0)
+        self.assertEqual(json.loads(self.note("show", "no-mocks", "--json")[1])["rule"], "Mock everything.")
+
+    def test_only_a_live_feedback_note_with_a_valid_text_can_be_a_rule(self):
+        self.put("plain")
+        self.feedback("long", "x" * 301)
+        self.feedback("gone", "Gone soon.")
+        self.assertEqual(self.note("retract", "gone", "--why", "old")[0], 0)
+        for name in ("plain", "long", "gone", "never-written"):
+            code, out, err = self.note("bind", name)
+            self.assertEqual((code, out), (1, ""), name)
+            self.assertNotIn("APPROVAL_REFUSED", err)
+        self.assertEqual(self.note("bind", "bad name")[0], 2)
+
+    def test_the_cap_is_exit_9_names_the_rules_and_counts_bytes_not_characters(self):
+        full, over = "в" * 88, "в" * 88 + "x"         # Cyrillic: two bytes a character
+        for name, text in (("ra", "а" * 300), ("rb", "б" * 300), ("rc", full), ("rd", over)):
+            self.feedback(name, text)                 # 608 + 608 + 184 = 1400; rd is 1401
+        for name in ("ra", "rb"):
+            self.assertEqual(self.tty("bind", name)[0], 0)
+        code, out, err = self.note("bind", "rd")      # the cap is checked before the human is asked
+        self.assertEqual((code, out), (9, ""), err)
+        self.assertIn("1401 bytes", err)
+        self.assertIn("ra: " + "а" * 300, err)
+        self.assertNotIn("APPROVAL_REFUSED", err)
+        self.assertEqual(self.tty("bind", "rd")[0], 9)
+        self.assertEqual(self.tty("bind", "rc")[0], 0)    # exactly 1400 bytes
+        self.assertIn("rules 3", self.note("status")[1])
 
 
 class Outside(Case):

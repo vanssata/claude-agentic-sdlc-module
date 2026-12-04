@@ -114,7 +114,7 @@ tools/state-partition.py`):
 | 2 | `journal` | the append-only `events.jsonl` |
 | 3 | `policy`, `task` | pure reads of `weight.json` / `dialog.json`, modes; load and save the task dict |
 | 4 | `dialog`, `report`, `choices` | the dialog, its picks and the authority checks; the two facts and the `task.md` lines; the workers, research, simplify and architect picks |
-| 5 | `gate`, `profile`, `memory_cmd` | the approval gate, which names the dialog in its refusal; the resolved plan and its advice; `recall` and `memory` |
+| 5 | `gate`, `profile`, `memory_cmd` | the approval gate, which names the dialog in its refusal; the resolved plan and its advice; `recall` and `memory`; `note`, whose `bind` and `unbind` take a terminal or the exact picked command `note bind\|unbind <name> --sha <12 hex>` (the dialog's label rule, in `labels.py` and `hooks/guard/dialog.py`) |
 | 6 | `handoff` | `handoff.md` and the resume point |
 | 7 | `questions_cmd`, `gate_cmd`, `report_cmd`, `steps`, `start`, `verify`, `review`, `close` | one module per command group |
 | 8 | `dialog_cmd` | `decision` and `consent` |

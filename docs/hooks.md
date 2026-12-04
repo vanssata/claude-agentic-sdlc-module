@@ -277,6 +277,19 @@ in.
 - **`SessionStart`**: writes `.ai/state/session.json` (runtime, prompt count,
   last human turn) and, with a task in flight, injects `handoff.md` and the
   pending questions. Codex has the same three events, so the handoff crosses.
+  With notes, `notes_context.py` puts a block first in the injected text: a
+  pointer to the `state.py note` commands with the count of live notes, then
+  the rules the human picked (`note bind`), at most 1,900 bytes, rules at most
+  1,400. Over that, whole rules load up to the cap and a `Not loaded` line
+  names the rest. The block is taken off the handoff's 8,000-character limit
+  (and off the snapshot's 12,000 after a compaction), so the total stays put.
+  It reads only `.ai/local/notes/hook.json` of the primary checkout (`session.json` if that is absent) — never
+  the database — prints only rule text and names (cut to one printable line),
+  and creates nothing. With no notes, or a missing, corrupt, oversized or
+  newer-version file, nothing is added and the output is as before.
+- **`SubagentStart`** (`runtime-gate.py`, both runtimes): a subagent gets the
+  same rules without the pointer. On Codex the "model unavailable" message
+  and the rules are sent together.
 - **`Notification:auth_success`** (Claude): after a login, checks whether the
   account's plan drifted from the installed profile and opens the
   `profile set` decision; `drift-ack.json` silences a known drift: the
