@@ -1345,14 +1345,12 @@ class TestWorkersCommand(OptionsProject):
     def test_set_without_an_ai_directory_exits_2_and_writes_nothing(self):
         bare = os.path.join(self.tmp, "bare")
         os.makedirs(bare)
-        done = subprocess.run([sys.executable, "-I", SETUP, "workers", "--root", bare, "--set", "workers=on"],
-                              capture_output=True, text=True, encoding="utf-8", cwd=self.tmp, check=False)
+        done = self.run_setup("workers", "--root", bare, "--set", "workers=on")
         self.assertEqual(done.returncode, 2, done.stdout + done.stderr)
         self.assertIn(bare, done.stderr)
         self.assertIn("--root", done.stderr)
         self.assertEqual(os.listdir(bare), [], "workers --set created files in a root without .ai/")
-        shown = subprocess.run([sys.executable, "-I", SETUP, "workers", "--root", bare],
-                               capture_output=True, text=True, encoding="utf-8", cwd=self.tmp, check=False)
+        shown = self.run_setup("workers", "--root", bare)
         self.assertEqual(shown.returncode, 0, shown.stderr)
         self.assertEqual(os.listdir(bare), [])
 
