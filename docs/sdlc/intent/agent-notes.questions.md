@@ -48,3 +48,45 @@ A. Run deep research for this stage
 B. Skip it
 X. Other — answer as `X: <text>`
 [Answer]: A — by ikakarov via picker at 2026-12-04T11:55:32Z
+
+## Q7. Accept the spec's concerns 2, 3, 4 and 6 as described in the context?
+asked: 2026-12-04T12:31:39Z · stage: intent
+context: 2: the notes database owns its schema version, because update.py has no database migrations. 3: whether a sandboxed worktree session can write to the primary checkout is tested in the first plan row, with a session the human starts. 4: in a worktree a rule is bound from a terminal. 6: the context cost is measured as the difference between two sessions.
+A. Accept all four (recommended)
+B. Discuss them before the plan
+X. Other — answer as `X: <text>`
+[Answer]: A — by ikakarov via picker at 2026-12-04T12:33:50Z
+
+## Q8. How does an agent record a long note (over about 4,000 characters) while a task is in flight?
+asked: 2026-12-04T12:31:39Z · stage: intent
+context: The scope guard refuses the Write tool outside the task's files, and the Bash guard refuses long state.py commands.
+A. It waits until the task is closed; short notes work at any time (recommended)
+B. The scope guard allows one drafts folder (weakens a refusal, behaviour 2)
+C. note put gains --append, so a long note is sent in parts
+X. Other — answer as `X: <text>`
+[Answer]: A — by ikakarov via picker at 2026-12-04T12:33:50Z
+
+## Q9. What is the size cap for rules loaded into every session?
+asked: 2026-12-04T12:31:39Z · stage: intent
+context: 1,400 bytes holds about 8 of the 20 feedback notes in new-shop-2019, about half as many in Cyrillic.
+A. 1,400 bytes (recommended)
+B. 2,800 bytes, about 400 more tokens per session when full
+X. Other — answer as `X: <text>`
+[Answer]: A — by ikakarov via picker at 2026-12-04T12:33:50Z
+
+## Q10. Which existing texts does this plan also change?
+asked: 2026-12-04T12:31:39Z · stage: intent
+context: safety.md and security.md do not list the note verbs; the scaffolded memory/README.md tells agents to keep a MEMORY.md.
+A. safety.md and security.md only; memory/README.md is a separate task (recommended)
+B. All three
+C. None of them
+X. Other — answer as `X: <text>`
+[Answer]: B — by ikakarov via picker at 2026-12-04T12:33:50Z
+
+## Q11. Deep research before the plan of agent-notes? Up to 4 parallel haiku readers; this session writes the conclusions.
+asked: 2026-12-04T12:38:27Z · stage: intent · by: choice ask
+key: research.plan
+A. Run deep research for this stage
+B. Skip it
+X. Other — answer as `X: <text>`
+[Answer]: A — by ikakarov via picker at 2026-12-04T12:38:58Z
