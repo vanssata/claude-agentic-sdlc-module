@@ -113,7 +113,7 @@ list:
 |---|---|---|
 | `deny_patterns` — secrets | read **and** write | `.env` and its `.local|prod|production|staging|live` variants, `secrets/`, `credentials/`, `.ssh/`, `id_rsa|dsa|ecdsa|ed25519`, `*.pem|p12|pfx|jks|keystore`, `.aws/credentials`, `.docker/config.json`, `kubeconfig` / `.kube/config`, dumps and exports in `.sql|.sql.gz|.sql.bz2|.csv|.xlsx`, any `*.sql|*.sql.gz`, production logs under `var/log/`, `auth.json` |
 | `allow_patterns` | lifts a deny | `.env.dist|example|sample|test|template`, docs and templates under `secrets/`, `migrations/*.sql|.php`, `tests/*.sql`, `fixtures/*.sql|.csv` |
-| `protected_config_patterns` — the pipeline's own files | write refused, read allowed | `.ai/state/` (the task state, the handoff, the consent ledger), `.ai/reports/<id>/task.md`, `questions.md`, `events.jsonl`; `.ai/policies/*.json`; the compact record `.ai/memory/` and `.ai/local/memory/`; the installed guards and their configuration (`.claude/hooks/ai-*`, `.codex/hooks/ai-*`, `runtime-gate.py`, `hooks/guard/`, `hooks/lib/`), `skills/ai-task/` (where `state.py` lives) and the plugin cache `plugins/cache/*/riskrails` |
+| `protected_config_patterns` — the pipeline's own files | write refused, read allowed | `.ai/state/` (the task state, the handoff, the consent ledger), `.ai/reports/<id>/task.md`, `questions.md`, `events.jsonl`; `.ai/policies/*.json`; the compact record `.ai/memory/` and `.ai/local/memory/`; the agent notes `.ai/local/notes.sqlite3*` and `.ai/local/notes/`, in every checkout ([notes.md](notes.md)); the installed guards and their configuration (`.claude/hooks/ai-*`, `.codex/hooks/ai-*`, `runtime-gate.py`, `hooks/guard/`, `hooks/lib/`), `skills/ai-task/` (where `state.py` lives) and the plugin cache `plugins/cache/*/riskrails` |
 | `task_protected_patterns` — the rules a run is judged by | write refused only while a task is in flight (`.ai/state/state.json` exists and has not reached `done`) | `.claude/settings*.json`, `.codex/config.toml`, `.claude/plugins/installed_plugins.json`, `.ai/policies/`, the shared tree `<home>/riskrails/ai/` and its `ai-path` resolver |
 
 A project's `dependency_instruction_patterns`, from an older policy file, is
@@ -183,6 +183,12 @@ hooks never parse the mode, and a state file that exists is the task.
   call, and no `sqlite3` command that names it without `-readonly` (the shell cannot be told a read from a
   write by its SQL). Read it with `sqlite3 -readonly <db> …` or `state.py storage export`.
   The statusline (`runtime-gate.py`) and its task lookup read the same rows.
+- **New refusals, agent notes** (path check): `.ai/local/notes.sqlite3` (with any suffix) and
+  `.ai/local/notes/` are control files, written by `state.py note` only. The pattern matches the absolute
+  path, so it protects the notes of every checkout, including the primary checkout seen from a worktree. No tool or
+  redirect writes them. An interpreter one-liner or an `eval` that names the database with an SQL write verb or a
+  write call is refused; one that names the copies is refused when it writes through a write call, an in-place
+  edit, a redirect or `tee`, or (in an `eval`) a shell verb such as `rm`, `mv`, `cp` or `touch`. Reading stays allowed.
 
 ## The scope check — during an implementation step
 
@@ -271,6 +277,19 @@ in.
 - **`SessionStart`**: writes `.ai/state/session.json` (runtime, prompt count,
   last human turn) and, with a task in flight, injects `handoff.md` and the
   pending questions. Codex has the same three events, so the handoff crosses.
+  With notes, `notes_context.py` puts a block first in the injected text: a
+  pointer to the `state.py note` commands with the count of live notes, then
+  the rules the human picked (`note bind`), at most 1,900 bytes, rules at most
+  1,400. Over that, whole rules load up to the cap and a `Not loaded` line
+  names the rest. The block is taken off the handoff's 8,000-character limit
+  (and off the snapshot's 12,000 after a compaction), so the total stays put.
+  It reads only `.ai/local/notes/hook.json` of the primary checkout (`session.json` if that is absent) — never
+  the database — prints only rule text and names (cut to one printable line),
+  and creates nothing. With no notes, or a missing, corrupt, oversized or
+  newer-version file, nothing is added and the output is as before.
+- **`SubagentStart`** (`runtime-gate.py`, both runtimes): a subagent gets the
+  same rules without the pointer. On Codex the "model unavailable" message
+  and the rules are sent together.
 - **`Notification:auth_success`** (Claude): after a login, checks whether the
   account's plan drifted from the installed profile and opens the
   `profile set` decision; `drift-ack.json` silences a known drift: the

@@ -10,29 +10,19 @@ method (a moved method is a function with `self` first, under its new name when 
 module, core or shell per name, the signature each function has today, a constant's value hash, the module import
 edges, the entry's contract. The call graph is read from paths.py with `ast` in this file; no tool is needed.
 
-Three phases, told by what is on disk (nothing to flip when a step lands):
-
-  single (no paths_*.py exists, paths.py is whole) - the partition against paths.py: every top-level name and every
-    PathGuard method is in it exactly once and vice versa, kinds, signatures and value hashes match, the recorded
-    edges are the call graph's, every edge goes to a lower layer and there is no cycle (R10, on paper), a core name
-    touches no file, clock or subprocess and refers to no shell name (R16), no `global`.
-  copy (some paths_*.py exist, paths.py still defines all 36 methods) - the single checks, and each module present is
-    checked on its own: exactly the partition's names, signatures, values, no `global`, no `__file__`, imports that
-    match the recorded edges and go downward, nothing from rr_state, state or skills/ (R15); and `move_problems`
-    on the paths.py on disk is empty (D6).
-  final (paths.py defines only PathGuard and check) - everything in `layout_problems`: the entry under 200 lines and
-    nothing else at its top level, no re-export (Q25); all eight modules present and each the partition's;
-    PathGuard's body is the nine kept methods and one class-level binding per moved method, each to its home
-    module's function (an unbound method would make the guard fail open); the real import graph (R10); three
-    classes (R4); no `global`, no `__file__`; no import of rr_state, state or skills/ (R15); sizes printed (600
-    lines advisory).
+The entry paths.py defines only PathGuard and check; `layout_problems` checks everything on it (TestCutOver): the
+entry under 200 lines and nothing else at its top level, no re-export (Q25); all eight modules present and each the
+partition's: exactly its names, signatures, values, no `global`, no `__file__`, imports that match the recorded edges
+and go downward, nothing from rr_state, state or skills/ (R15); PathGuard's body is the nine kept methods and one
+class-level binding per moved method, each to its home module's function (an unbound method would make the guard
+fail open); the real import graph (R10); three classes (R4); sizes printed (600 lines advisory).
 
 `python3 -I tests/test_guard_layout.py --moved-from <rev>` runs `move_problems` (D6) between the paths.py of <rev>
 (`git show <rev>:hooks/guard/paths.py`) and the working tree: every moved node equals its source node, once D3's
 renames are applied. It prints each problem and exits 1, or prints `move_problems: none` and exits 0.
 
 `layout_problems` and `move_problems` take the tree to read, so TestSyntheticTree runs them on a small tree built in
-a temporary directory and shows that each check can fail, before the real tree reaches the final phase.
+a temporary directory and shows that each check can fail.
 """
 import ast
 import copy
@@ -248,12 +238,6 @@ def is_self(node):
     return isinstance(node, ast.Name) and node.id == "self"
 
 
-def self_attrs(node):
-    """The `self.<name>` attributes a node reads or calls: [(line, name)]."""
-    return [(n.lineno, n.attr) for n in ast.walk(node)
-            if isinstance(n, ast.Attribute) and is_self(n.value) and isinstance(n.ctx, ast.Load)]
-
-
 def reaches_io(node):
     """The first thing in a statement that touches a file, the clock, a process or the screen, or ''."""
     for item in ast.walk(node):
@@ -325,47 +309,8 @@ def moved_methods(part):
             if rec["kind"] == "method"}
 
 
-def method_labels(part):
-    labels = {old: part["defs"][new]["label"] for old, (new, _mod) in moved_methods(part).items()}
-    labels.update({name: rec["label"] for name, rec in part["kept_methods"].items()})
-    return labels
-
-
 def layers_of(part):
     return {m: s["layer"] for m, s in part["modules"].items()}
-
-
-def source_graph(tree, part):
-    """{unit: set(units it refers to)} of the source: a top-level name, or a moved method under its new name.
-    PathGuard is its kept methods plus the table: it refers to every moved method's name."""
-    names = set(module_names(tree))
-    methods = class_methods(tree)
-    graph = {}
-    for name, (_kind, node, _value) in module_names(tree).items():
-        if name == CLASS:
-            refs = {new for new, _mod in moved_methods(part).values()}
-            for kept in part["kept_methods"]:
-                refs |= references(methods[kept], names) if kept in methods else set()
-            graph[name] = refs
-        else:
-            graph[name] = references(node, names) - {name}
-    for old, (new, _mod) in moved_methods(part).items():
-        if old in methods:
-            graph[new] = references(methods[old], names) - {new}
-    return graph
-
-
-def module_edges(part, graph):
-    """{module: {module it must import}} from a call graph."""
-    owner = owners_of(part)
-    edges = {mod: set() for mod in part["modules"]}
-    for name, refs in graph.items():
-        if name not in owner:
-            continue
-        for ref in refs:
-            if ref in owner and owner[ref][0] != owner[name][0]:
-                edges[owner[name][0]].add(owner[ref][0])
-    return edges
 
 
 def graph_problems(layer, edges):
@@ -390,44 +335,6 @@ def graph_problems(layer, edges):
             colour[node] = 2
     for mod in sorted(edges):
         visit(mod, [])
-    return problems
-
-
-def label_units(tree, part):
-    """[(name, label, node, top-level names it refers to, methods it calls through self)] of the source:
-    every top-level name, every kept method and every moved method. PathGuard is its kept methods."""
-    names = set(module_names(tree))
-    methods = class_methods(tree)
-    called = set(methods)
-    units = []
-    for name, (_kind, node, _value) in module_names(tree).items():
-        rec = part["defs"].get(name)
-        if rec is None or name == CLASS:
-            continue
-        units.append((name, rec["label"], node, references(node, names) - {name}, set()))
-    for old, rec in list(part["kept_methods"].items()) + [(o, part["defs"][n]) for o, (n, _m)
-                                                             in moved_methods(part).items()]:
-        if old in methods:
-            node = methods[old]
-            units.append((CLASS + "." + old, rec["label"], node, references(node, names),
-                          {a for _l, a in self_attrs(node) if a in called}))
-    return units
-
-
-def label_problems(part, units):
-    """R16: a core name touches no file, clock or subprocess, refers to no shell name and calls no shell method."""
-    problems = []
-    shell_methods = {o for o, label in method_labels(part).items() if label == "shell"}
-    for name, label, node, refs, calls in sorted(units, key=lambda u: u[0]):
-        if label != "core":
-            continue
-        hit = reaches_io(node)
-        if hit:
-            problems.append("core name %s reaches I/O (%s) (R16)" % (name, hit))
-        problems += ["core name %s refers to the shell name %s (R16)" % (name, ref)
-                     for ref in sorted(refs) if part["defs"].get(ref, {}).get("label") == "shell"]
-        problems += ["core name %s calls the shell method self.%s (R16)" % (name, ref)
-                     for ref in sorted(calls & shell_methods)]
     return problems
 
 
@@ -701,7 +608,7 @@ def entry_problems(part, path):
 
 
 def layout_problems(base, part, quiet=True):
-    """The final-phase checks on the tree at `base` (hooks/guard/ beneath it); [] when right."""
+    """The checks on the tree at `base` (hooks/guard/ beneath it); [] when right."""
     problems = []
     trees = {}
     for mod in new_modules(part):
@@ -732,7 +639,7 @@ def layout_problems(base, part, quiet=True):
 
 
 # --------------------------------------------------------------------------------------
-# the copy check (D6): every moved node is its source node
+# the move check (D6): every moved node is its source node
 
 
 def move_problems(source_text, base, part=None):
@@ -797,81 +704,7 @@ def moved_from(rev):
 
 
 # --------------------------------------------------------------------------------------
-# the single-phase checks, on the file that still holds the code
-
-
-def home_problems(tree, part):
-    """Every top-level name and every PathGuard method of the source has one home in the partition, and
-    the partition names nothing the source lacks."""
-    names = set(module_names(tree))
-    methods = set(class_methods(tree))
-    owner = owners_of(part)
-    top = {n for n, rec in part["defs"].items() if rec["kind"] != "method"}
-    moved = set(moved_methods(part))
-    kept = set(part["kept_methods"])
-    problems = ["%s is not in the partition" % n for n in sorted(names - top)]
-    problems += ["%s is not in the source" % n for n in sorted(top - names)]
-    problems += ["PathGuard.%s is not in the partition" % n for n in sorted(methods - moved - kept)]
-    problems += ["PathGuard.%s is not in the source" % n for n in sorted((moved | kept) - methods)]
-    problems += ["%s is homed in %s" % (n, homes) for n, homes in sorted(owner.items()) if len(homes) != 1]
-    problems += ["%s is in no module's defs" % n for n in sorted(set(part["defs"]) - set(owner))]
-    problems += ["%s: module of the record is not the module that lists it" % n for n, rec in sorted(part["defs"].items())
-                 if n in owner and owner[n] != [rec["module"]]]
-    problems += ["%s is both a moved method and a top-level name" % n
-                 for n in sorted({new for new, _m in moved_methods(part).values()} & names)]
-    return problems
-
-
-def shape_of_source_problems(tree, part):
-    """Kinds, signatures and value hashes against the source."""
-    problems = []
-    top = module_names(tree)
-    methods = class_methods(tree)
-    for name, (kind, node, value) in top.items():
-        rec = part["defs"].get(name)
-        if rec is None:
-            continue
-        if rec["kind"] != kind:
-            problems.append("%s is a %s, the partition says %s" % (name, kind, rec["kind"]))
-        elif kind == "function" and param_tokens(signature_of(node)) != param_tokens(rec["signature"]):
-            problems.append("%s%s, the partition has %s" % (name, signature_of(node), rec["signature"]))
-        elif kind == "const" and rec["value_hash"] and (value is None or hash_of(value) != rec["value_hash"]):
-            problems.append("%s has another value than the partition's" % name)
-    for old, (new, _mod) in moved_methods(part).items():
-        if old in methods and param_tokens(signature_of(methods[old])) != param_tokens(part["defs"][new]["signature"]):
-            problems.append("PathGuard.%s%s, the partition has %s" % (old, signature_of(methods[old]),
-                                                                      part["defs"][new]["signature"]))
-    for old, rec in part["kept_methods"].items():
-        if old in methods and param_tokens(signature_of(methods[old])) != param_tokens(rec["signature"]):
-            problems.append("PathGuard.%s%s, the partition has %s" % (old, signature_of(methods[old]), rec["signature"]))
-    return problems
-
-
-def whole_problems(base, part):
-    """All the single-phase checks on paths.py under `base`, as [(check name, [problems])]."""
-    tree = parse(entry_path(base, part))
-    graph = source_graph(tree, part)
-    derived = module_edges(part, graph)
-    edge_problems = ["%s: derive the partition again: it imports %s, the call graph has %s" % (
-        mod, spec["imports"], sorted(derived[mod])) for mod, spec in part["modules"].items()
-        if sorted(derived[mod]) != sorted(spec["imports"])]
-    doc = ast.get_docstring(tree, clean=False) or ""
-    pin = [] if hashlib.sha256(doc[:part["entry_docstring_chars"]].encode()).hexdigest() == \
-        part["entry_docstring_sha256"] else ["the docstring is not the one the partition pins"]
-    return [
-        ("homes", home_problems(tree, part)),
-        ("shapes", shape_of_source_problems(tree, part)),
-        ("edges", edge_problems),
-        ("graph", graph_problems(layers_of(part), derived)),
-        ("labels", label_problems(part, label_units(tree, part))),
-        ("global", ["line %d" % n.lineno for n in ast.walk(tree) if isinstance(n, ast.Global)]),
-        ("self calls", unbound_problems(part, {"source": tree}, source=True)),
-        ("docstring", pin),
-    ]
-
-
-# --------------------------------------------------------------------------------------
-# which phase the tree is in
+# whether paths.py is the entry
 
 
 def entry_is_final(base, part):
@@ -880,21 +713,11 @@ def entry_is_final(base, part):
     return names <= set(part["entry"]["names"])
 
 
-def phase_of(base, part):
-    if entry_is_final(base, part):
-        return "final"
-    return "copy" if present_modules(base, part) else "single"
-
-
 PART = read_partition()
-PHASE = phase_of(ROOT, PART)
-
-
-# --------------------------------------------------------------------------------------
 
 
 class TestPartitionFile(unittest.TestCase):
-    """The authority itself, whatever the phase."""
+    """The authority itself, whatever else is checked."""
 
     @classmethod
     def setUpClass(cls):
@@ -962,71 +785,8 @@ class TestPartitionFile(unittest.TestCase):
         self.assertGreater(self.part["entry_docstring_chars"], 100)
 
 
-@unittest.skipIf(PHASE == "final", "paths.py is the entry: the partition stands alone")
-class TestPartitionAgainstWhole(unittest.TestCase):
-    """Phases single and copy: the partition against the file that still holds the code, on paper."""
-
-    @classmethod
-    def setUpClass(cls):
-        cls.checks = dict(whole_problems(ROOT, PART))
-
-    def only(self, name):
-        self.assertEqual(self.checks[name], [], "\n".join(self.checks[name]))
-
-    def test_every_name_and_method_of_paths_is_assigned_once(self):
-        self.only("homes")
-
-    def test_kinds_signatures_and_values_are_pathss(self):
-        self.only("shapes")
-
-    def test_the_recorded_edges_are_the_call_graphs(self):
-        self.only("edges")
-
-    def test_the_import_graph_on_paper_is_acyclic_and_downward(self):
-        """R10: found before any module is written, not after a move."""
-        self.only("graph")
-
-    def test_core_names_touch_nothing(self):
-        self.only("labels")
-
-    def test_no_global_in_the_file(self):
-        self.only("global")
-
-    def test_every_self_call_has_a_method_in_the_partition(self):
-        self.only("self calls")
-
-    def test_the_docstring_is_pinned_to_the_file(self):
-        self.only("docstring")
-
-
-@unittest.skipIf(PHASE == "final", "paths.py is the entry: the full form below applies")
-class TestModulesPresent(unittest.TestCase):
-    """Phases single and copy: each module the steps have written so far, on its own (none is fine)."""
-
-    def test_each_present_module_is_the_partitions(self):
-        problems = []
-        for mod in present_modules(ROOT, PART):
-            problems += module_problems(PART, mod, module_path(ROOT, mod))
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_each_moved_node_is_its_source_node(self):
-        """D6, in the copy phase: the paths.py on disk is the source."""
-        if not present_modules(ROOT, PART):
-            self.skipTest("no module written yet")
-        problems = move_problems(read_text(entry_path(ROOT, PART)), ROOT)
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_sizes_are_reported(self):
-        """Advisory: over 600 lines is noted in the task report, never a failure."""
-        for mod in present_modules(ROOT, PART):
-            count = line_count(module_path(ROOT, mod))
-            print("%s.py: %d lines%s" % (mod, count, "  (over %d: note it in task.md)" % ADVISORY_LINES
-                                         if count > ADVISORY_LINES else ""))
-
-
-@unittest.skipUnless(PHASE == "final", "paths.py still defines the code: phases single and copy above apply")
 class TestCutOver(unittest.TestCase):
-    """Phase final: paths.py is the entry. One call to `layout_problems` on the real tree; the
+    """paths.py is the entry. One call to `layout_problems` on the real tree; the
     pieces are separate tests so a failure names its requirement."""
 
     @classmethod
@@ -1267,46 +1027,13 @@ class SyntheticCase(unittest.TestCase):
 
 
 class TestSyntheticTree(SyntheticCase):
-    """The checks on the modules, the graph and the copy check: a good tree passes, and each rule fails on one
-    edit of it. They show the checks work before the real tree reaches the final phase."""
+    """The checks on the modules, the graph and the move check: a good tree passes, and each rule fails on one
+    edit of it. They show that each check can fail."""
 
     def test_a_good_tree_passes(self):
         tree = self.tree()
         self.assertEqual(layout_problems(tree, SYNTHETIC), [])
         self.assertEqual(move_problems(SYNTH_SOURCE, tree, SYNTHETIC), [])
-        self.assertEqual(phase_of(tree, SYNTHETIC), "final")
-
-    def test_the_phase_is_told_from_the_disk(self):
-        whole = {"hooks/guard/paths.py": SYNTH_SOURCE}
-        tree = self.tree(extra=whole)
-        self.assertEqual(phase_of(tree, SYNTHETIC), "copy")
-        for mod in new_modules(SYNTHETIC):
-            os.remove(module_path(tree, mod))
-        self.assertEqual(phase_of(tree, SYNTHETIC), "single")
-
-    def test_the_single_phase_checks_pass_on_the_whole_source_and_fail_on_a_wrong_partition(self):
-        tree = self.tree(extra={"hooks/guard/paths.py": SYNTH_SOURCE})
-        self.assertEqual([(n, p) for n, p in whole_problems(tree, SYNTHETIC) if p], [])
-        wrong = json.loads(json.dumps(SYNTHETIC))
-        wrong["modules"]["paths_classify"]["defs"].remove("probe")
-        wrong["modules"]["paths_classify"]["imports"] = ["paths_base", "paths_fs"]
-        wrong["defs"]["T"]["value_hash"] = "0" * 12
-        wrong["defs"]["lexnorm"]["signature"] = "(path, more)"
-        wrong["defs"]["probe"]["label"] = "core"
-        bad = dict(whole_problems(tree, wrong))
-        for name in ("homes", "shapes", "edges", "labels"):
-            self.assertTrue(bad[name], name)
-        self.assertIn("core name PathGuard.probe reaches I/O (exists) (R16)", bad["labels"])
-
-    def test_the_single_phase_sees_a_global_a_stray_self_call_and_an_upward_edge(self):
-        text = SYNTH_SOURCE.replace("return LIMIT\n", "global X\n        return self.nope() + LIMIT\n", 1)
-        tree = self.tree(extra={"hooks/guard/paths.py": text})
-        bad = dict(whole_problems(tree, SYNTHETIC))
-        self.assertTrue(bad["global"])
-        self.assertTrue(any("self.nope() is no method" in p for p in bad["self calls"]))
-        up = json.loads(json.dumps(SYNTHETIC))
-        up["modules"]["paths_base"]["layer"] = 5
-        self.assertTrue(dict(whole_problems(tree, up))["graph"])
 
     def test_a_changed_body_is_found(self):
         got = self.moved({"hooks/guard/paths_classify.py": ("return self.loc_mode() + T(p)", "return self.loc_mode() - T(p)")})

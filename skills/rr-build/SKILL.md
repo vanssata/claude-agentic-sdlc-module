@@ -51,7 +51,7 @@ $STATE handoff --print
 
 Before the first edit, recall what the record already holds about the task's
 files — open risks, residual findings, decisions and why, within a token budget,
-read-only: `$STATE recall --files "<the task's files>"` (`memory show <id>` for
+read-only: `$STATE recall --files "<the task's files>" --goal "<the goal>"` (`memory show <id>` for
 one task in full).
 
 At the build stage ask who implements:

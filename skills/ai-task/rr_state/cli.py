@@ -1,11 +1,11 @@
 """cli: the argument parser and the dispatch -- the one place that resolves the runtime and builds the Runtime every command receives.
 
-shell: BLOCKING_COMMANDS, MUTATING_COMMANDS, DIALOG_SYNC_COMMANDS, memory_parsers, storage_parsers, main
+shell: BLOCKING_COMMANDS, MUTATING_COMMANDS, DIALOG_SYNC_COMMANDS, memory_parsers, note_parsers, storage_parsers, main
 """
 import argparse
 import os
 
-from rr_state import close, dialog, dialog_cmd, fs, gate, gate_cmd, memory_cmd, policy, questions_cmd
+from rr_state import close, dialog, dialog_cmd, fs, gate, gate_cmd, memory_cmd, note_cmd, policy, questions_cmd
 from rr_state import report_cmd, review, start, steps, storage_cmd, task, verify
 from rr_state import runtime as rr_runtime
 
@@ -27,6 +27,7 @@ def memory_parsers(sub):
     p.add_argument("--files", default=""); p.add_argument("--budget", type=int)
     p.add_argument("--kinds", default=""); p.add_argument("--all-risks", dest="all_risks", action="store_true")
     p.add_argument("--offset", type=int, default=0); p.add_argument("--json", action="store_true")
+    p.add_argument("--goal", default="")
     p.set_defaults(func=memory_cmd.cmd_recall)
     p = sub.add_parser("memory", help="the compact project record (docs/local-memory.md)")
     p.set_defaults(func=memory_cmd.cmd_memory)
@@ -68,6 +69,42 @@ def memory_parsers(sub):
     m.add_argument("--confirm-delete", dest="confirm_delete")
     m = msub.add_parser("redact"); m.add_argument("rid"); m.add_argument("--field", required=True)
     m.add_argument("--why", required=True)
+
+
+def note_parsers(sub):
+    p = sub.add_parser("note", help="durable notes of the project, kept outside git (docs/notes.md)")
+    p.set_defaults(func=note_cmd.cmd_note)
+    nsub = p.add_subparsers(dest="note_action", required=True)
+    n = nsub.add_parser("put", help="add a note, or a new revision of one (--rev, the revision you read)")
+    n.add_argument("name"); n.add_argument("--file", help="a file in the memory format, or - for stdin")
+    n.add_argument("--type", choices=note_cmd.TYPES); n.add_argument("--description"); n.add_argument("--body")
+    n.add_argument("--files", help="the files the note is about, \"a,b\""); n.add_argument("--rev")
+    n = nsub.add_parser("show", help="one note, with its revision; --history lists every revision")
+    n.add_argument("name"); n.add_argument("--rev"); n.add_argument("--history", action="store_true")
+    n.add_argument("--json", action="store_true")
+    n = nsub.add_parser("search", help="notes that hold every word; no words lists them")
+    n.add_argument("words", nargs="*"); n.add_argument("--type", choices=note_cmd.TYPES)
+    n.add_argument("--all", action="store_true", help="retracted notes too")
+    n.add_argument("--limit", type=int, default=20); n.add_argument("--offset", type=int, default=0)
+    n.add_argument("--json", action="store_true")
+    n = nsub.add_parser("retract", help="withdraw a note and keep its history")
+    n.add_argument("name"); n.add_argument("--why", required=True)
+    n = nsub.add_parser("status", help="the database, the copies and the counts")
+    n.add_argument("--json", action="store_true")
+    for verb, what in (("bind", "make a feedback note's description a rule"), ("unbind", "remove a rule")):
+        n = nsub.add_parser(verb, help="the human's, from a terminal or as the command they picked: %s" % what)
+        n.add_argument("name"); n.add_argument("--sha", help="the first 12 hex characters of the rule text's sha256")
+    n = nsub.add_parser("import", help="read Claude memory files (--from DIR, --archive FILE) into notes; --check writes nothing")
+    n.add_argument("--from", dest="source", help="a Claude memory directory of Markdown files")
+    n.add_argument("--archive", help="the sqlite file of claude-memory-archive")
+    n.add_argument("--check", action="store_true", help="write nothing; exit 0 only when every source note is imported and identical")
+    n = nsub.add_parser("export", help="write one memory-format file per live note into a directory outside the project")
+    n.add_argument("--out", required=True, help="the directory; outside every checkout, or ignored by git")
+    nsub.add_parser("verify", help="check the database, the hashes and the copies; read-only")
+    nsub.add_parser("rebuild", help="the human's, from a terminal: restore the database from the copies")
+    n = nsub.add_parser("erase", help="the human's, from a terminal: remove a note for good")
+    n.add_argument("name"); n.add_argument("--confirm-delete", dest="confirm_delete")
+    n.add_argument("--backups", action="store_true", help="also remove the old databases kept by rebuild")
 
 
 def storage_parsers(sub):
@@ -251,6 +288,7 @@ def main():
     p.add_argument("--json", action="store_true"); p.set_defaults(func=dialog_cmd.cmd_consent)
 
     memory_parsers(sub)
+    note_parsers(sub)
     storage_parsers(sub)
 
     args = parser.parse_args()

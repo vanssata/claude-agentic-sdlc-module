@@ -9,26 +9,17 @@ tests/fixtures/memory/partition.json is the authority: which module owns which n
 core or shell per name, the signature each function has today, the module import edges, the entry's contract.
 The call graph is read from memory_sync.py with `ast` in this file; no tool is needed.
 
-Three phases, told by what is on disk (nothing to flip when a step lands):
-
-  single (none of the ten modules exists, memory_sync.py is whole) - the partition against memory_sync.py:
-    every top-level name is in it exactly once and vice versa (HERE, new in D2, aside), kinds, signatures and
-    values match, the recorded edges are the call graph's, every edge goes to a lower layer and there is no
-    cycle (R10, on paper), a core name touches no file, clock or subprocess and refers to no shell name (R16),
-    no `global`.
-  copy (some of the ten exist, memory_sync.py is still whole) - the single checks, and each module present is
-    checked on its own: exactly the partition's names, signatures, values, no `global`, `__file__` only in
-    memory_io, no `from memory_<x> import` / `from json import` / `from os import`, imports that match the
-    recorded edges and go downward, `basename(memory_io.SELF) == "memory_sync.py"` (D2).
-  final (memory_sync.py defines only the entry's four names) - everything in `layout_problems`: the entry under
-    150 lines with D1's four defs, no re-export, its sys.path line before any sibling import; all ten modules
-    present and each the partition's; the real import graph (R10); no `global`, one `__file__` in memory_io and
-    one in the entry (R4, R6a); the forbidden constructs of R4; nothing under skills/ and tests/ imports
-    memory_sync (R6; hooks/memory-pre-push.py is the one importer, D1); no import of hooks/ from the modules
-    (R15); sizes printed (600 lines advisory).
+The entry memory_sync.py defines only its four names; `layout_problems` checks everything on it (TestCutOver): the
+entry under 150 lines with D1's four defs, no re-export, its sys.path line before any sibling import; all ten modules
+present and each the partition's: exactly its names, signatures, values, no `global`, `__file__` only in memory_io,
+no `from memory_<x> import` / `from json import` / `from os import`, imports that match the recorded edges and go
+downward, `basename(memory_io.SELF) == "memory_sync.py"` (D2); the real import graph (R10); no `global`, one
+`__file__` in memory_io and one in the entry (R4, R6a); the forbidden constructs of R4; nothing under skills/ and
+tests/ imports memory_sync (R6; hooks/memory-pre-push.py is the one importer, D1); no import of hooks/ from the
+modules (R15); sizes printed (600 lines advisory).
 
 `layout_problems` takes the tree to read, so TestSyntheticTree runs it on a small tree built in a temporary
-directory and shows that each check can fail, before the real tree reaches the final phase.
+directory and shows that each check can fail.
 """
 import ast
 import hashlib
@@ -83,10 +74,6 @@ def entry_path(base, part):
 def new_modules(part):
     """The modules the split adds: every module of the partition but the entry."""
     return sorted(m for m in part["modules"] if m != part["entry"]["module"])
-
-
-def present_modules(base, part):
-    return [m for m in new_modules(part) if os.path.isfile(os.path.join(skill_dir(base), m + ".py"))]
 
 
 def line_count(path):
@@ -266,19 +253,6 @@ def owners_of(part):
         for name in spec["defs"]:
             owner.setdefault(name, []).append(mod)
     return owner
-
-
-def module_edges(part, graph):
-    """{module: {module it must import}} from a call graph."""
-    owner = owners_of(part)
-    edges = {mod: set() for mod in part["modules"]}
-    for name, refs in graph.items():
-        if name not in owner:
-            continue
-        for ref in refs:
-            if ref in owner and owner[ref][0] != owner[name][0]:
-                edges[owner[name][0]].add(owner[ref][0])
-    return edges
 
 
 def graph_problems(layer, edges):
@@ -540,7 +514,7 @@ def importer_problems(base, part):
 
 
 def layout_problems(base, part, quiet=True):
-    """The final-phase checks on the tree at `base` (skills/ai-task, tests, hooks beneath it); [] when right."""
+    """The checks on the tree at `base` (skills/ai-task, tests, hooks beneath it); [] when right."""
     skill = skill_dir(base)
     problems = []
     trees = {}
@@ -572,31 +546,11 @@ def layout_problems(base, part, quiet=True):
     return problems
 
 
-# --------------------------------------------------------------------------------------
-# which phase the tree is in
-
-
-def entry_is_final(base, part):
-    """True once memory_sync.py defines only the entry's names."""
-    names = set(module_names(parse(entry_path(base, part))))
-    return names <= set(part["modules"][part["entry"]["module"]]["defs"])
-
-
-def phase_of(base, part):
-    if entry_is_final(base, part):
-        return "final"
-    return "copy" if present_modules(base, part) else "single"
-
-
 PART = read_partition()
-PHASE = phase_of(ROOT, PART)
-
-
-# --------------------------------------------------------------------------------------
 
 
 class TestPartitionFile(unittest.TestCase):
-    """The authority itself, whatever the phase."""
+    """The authority itself, whatever else is checked."""
 
     @classmethod
     def setUpClass(cls):
@@ -652,101 +606,8 @@ class TestPartitionFile(unittest.TestCase):
         self.assertGreater(self.part["entry_docstring_chars"], 100)
 
 
-@unittest.skipIf(PHASE == "final", "memory_sync.py is the entry: the partition stands alone")
-class TestPartitionAgainstWhole(unittest.TestCase):
-    """Phases single and copy: the partition against the file that still holds the code, on paper."""
-
-    @classmethod
-    def setUpClass(cls):
-        cls.part = PART
-        cls.tree = parse(entry_path(ROOT, PART))
-        cls.names = module_names(cls.tree)
-        cls.graph = call_graph(cls.tree)
-        cls.old = {n: r for n, r in PART["defs"].items() if "new" not in r}
-
-    def test_every_name_of_memory_sync_is_assigned_once(self):
-        self.assertEqual(sorted(set(self.names) - set(self.part["defs"])), [], "unassigned")
-        self.assertEqual(sorted(set(self.old) - set(self.names)), [], "not in memory_sync.py")
-
-    def test_kinds_signatures_and_values_are_memory_syncs(self):
-        problems = []
-        for name, (kind, node, value) in self.names.items():
-            rec = self.part["defs"][name]
-            if rec["kind"] != kind:
-                problems.append("%s is a %s, the partition says %s" % (name, kind, rec["kind"]))
-            elif kind == "function" and signature_of(node) != rec["signature"]:
-                problems.append("%s%s, the partition has %s" % (name, signature_of(node), rec["signature"]))
-            elif kind == "const" and rec["value_hash"] and (value is None or hash_of(value) != rec["value_hash"]):
-                problems.append("%s has another value than the partition's" % name)
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_the_recorded_edges_are_the_call_graphs(self):
-        derived = module_edges(self.part, self.graph)
-        for mod, spec in self.part["modules"].items():
-            self.assertEqual(sorted(derived[mod]), sorted(spec["imports"]), "%s: derive the partition again" % mod)
-
-    def test_the_import_graph_on_paper_is_acyclic_and_downward(self):
-        """R10: found before any module is written, not after a move."""
-        problems = graph_problems(layers_of(self.part), module_edges(self.part, self.graph))
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_core_names_touch_nothing(self):
-        nodes = {name: node for name, (_kind, node, _value) in self.names.items()}
-        problems = label_problems(self.part, self.graph, nodes)
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_no_global_in_the_file(self):
-        self.assertEqual([n.lineno for n in ast.walk(self.tree) if isinstance(n, ast.Global)], [])
-
-    def test_the_docstring_is_pinned_to_the_file(self):
-        doc = ast.get_docstring(self.tree, clean=False)
-        digest = hashlib.sha256(doc[:self.part["entry_docstring_chars"]].encode()).hexdigest()
-        self.assertEqual(digest, self.part["entry_docstring_sha256"])
-
-    def test_the_entrys_references_stay_within_r2(self):
-        """R2: pre_push, pre_push_cli, base_for_new_branch and _git_out need memory_io and memory_verify only."""
-        derived = module_edges(self.part, self.graph)["memory_sync"]
-        self.assertEqual(sorted(derived), sorted(self.part["entry"]["may_import"]))
-
-    def test_the_classes_and_namedtuples_are_the_ones_in_the_file(self):
-        classes = sorted(n for n, (k, _node, _v) in self.names.items() if k == "class")
-        tuples = sorted(n for n, (_k, _node, v) in self.names.items()
-                        if isinstance(v, ast.Call) and ast.unparse(v.func).split(".")[-1] == "namedtuple")
-        self.assertEqual(classes, sorted(self.part["classes"]))
-        self.assertEqual(tuples, sorted(self.part["namedtuples"]))
-
-
-@unittest.skipIf(PHASE == "final", "memory_sync.py is the entry: the full form below applies")
-class TestModulesPresent(unittest.TestCase):
-    """Phases single and copy: each module the steps have written so far, on its own (none is fine)."""
-
-    def test_each_present_module_is_the_partitions(self):
-        problems = []
-        for mod in present_modules(ROOT, PART):
-            problems += module_problems(PART, mod, os.path.join(skill_dir(ROOT), mod + ".py"))
-        if "memory_io" in present_modules(ROOT, PART):
-            problems += self_problems(ROOT, PART)
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_no_new_module_is_imported_by_memory_sync_yet_or_imports_it(self):
-        """The copy phase leaves memory_sync.py untouched; nothing of the new modules imports it."""
-        problems = []
-        for mod in present_modules(ROOT, PART):
-            tree = parse(os.path.join(skill_dir(ROOT), mod + ".py"))
-            problems += ["%s imports memory_sync" % mod for _ in [0] if "memory_sync" in sibling_imports(tree, {"memory_sync"})]
-        self.assertEqual(problems, [])
-
-    def test_sizes_are_reported(self):
-        """Advisory: over 600 lines is noted in the task report, never a failure."""
-        for mod in present_modules(ROOT, PART):
-            count = line_count(os.path.join(skill_dir(ROOT), mod + ".py"))
-            print("%s.py: %d lines%s" % (mod, count, "  (over %d: note it in task.md)" % ADVISORY_LINES
-                                         if count > ADVISORY_LINES else ""))
-
-
-@unittest.skipUnless(PHASE == "final", "memory_sync.py still defines the code: phases single and copy above apply")
 class TestCutOver(unittest.TestCase):
-    """Phase final: memory_sync.py is the entry. One call to `layout_problems` on the real tree; the
+    """memory_sync.py is the entry. One call to `layout_problems` on the real tree; the
     pieces are separate tests so a failure names its requirement."""
 
     @classmethod
@@ -920,8 +781,8 @@ SYNTHETIC = {
 
 
 class TestSyntheticTree(unittest.TestCase):
-    """The final-phase checks on a tree built in a temporary directory: a good one passes, and each rule
-    fails on one edit of it. They show the checks work before the real tree reaches the final phase."""
+    """The checks on a tree built in a temporary directory: a good one passes, and each rule
+    fails on one edit of it. They show that each check can fail."""
 
     def tree(self, edits=None, extra=None):
         tmp_name = tempfile.mkdtemp(prefix="memory-layout-")
@@ -944,15 +805,6 @@ class TestSyntheticTree(unittest.TestCase):
 
     def test_a_good_tree_passes(self):
         self.assertEqual(layout_problems(self.tree(), SYNTHETIC), [])
-        self.assertEqual(phase_of(self.tree(), SYNTHETIC), "final")
-
-    def test_the_phase_is_told_from_the_disk(self):
-        whole = {"skills/ai-task/memory_sync.py": "def load_config():\n    pass\n\n\ndef pre_push_cli(argv):\n    pass\n"}
-        tree = self.tree(extra=whole)
-        self.assertEqual(phase_of(tree, SYNTHETIC), "copy")
-        os.remove(os.path.join(tree, "skills/ai-task/memory_io.py"))
-        os.remove(os.path.join(tree, "skills/ai-task/memory_verify.py"))
-        self.assertEqual(phase_of(tree, SYNTHETIC), "single")
 
     def test_an_upward_edge_is_found(self):
         self.found("upward edge: memory_io (layer 0) imports memory_verify",

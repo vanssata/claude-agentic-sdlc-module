@@ -12,6 +12,7 @@ installed: hooks/cap-large-read.py
 installed: hooks/context-guard.py
 installed: hooks/dialog-gate.py
 installed: hooks/memory-pre-push.py
+installed: hooks/notes_context.py
 installed: hooks/project-scaffold.py
 installed: hooks/runtime-gate.py
 installed: hooks/update_notice.py
@@ -452,7 +453,7 @@ Facts are collected cheaply; thinking is paid for. Session model Opus 5 in plan 
 }
 == would install:
    agents:  Explore,ai-discovery,ai-reviewer,architect,log-reader
-   hooks:   project-scaffold.sh,ai-guard.py,cap-large-read.py,context-guard.py,dialog-gate.py,memory-pre-push.py,project-scaffold.py,runtime-gate.py,update_notice.py,lib/ai-hook-common.sh,guard/__init__.py,guard/common.py,guard/decision.py,guard/dialog.py,guard/ere.py,guard/git.py,guard/paths.py,guard/paths_base.py,guard/paths_bash.py,guard/paths_classify.py,guard/paths_fs.py,guard/paths_human.py,guard/paths_interp.py,guard/paths_movers.py,guard/paths_shell.py,guard/runtime_budget.py,guard/runtime_claude.py,guard/runtime_codex.py,guard/runtime_conf.py,guard/runtime_line.py,guard/runtime_quota.py,guard/runtime_store.py,guard/runtime_task.py,guard/scope.py,ai-path-guard-defaults.json,ai-git-guard-defaults.json
+   hooks:   project-scaffold.sh,ai-guard.py,cap-large-read.py,context-guard.py,dialog-gate.py,memory-pre-push.py,notes_context.py,project-scaffold.py,runtime-gate.py,update_notice.py,lib/ai-hook-common.sh,guard/__init__.py,guard/common.py,guard/decision.py,guard/dialog.py,guard/ere.py,guard/git.py,guard/paths.py,guard/paths_base.py,guard/paths_bash.py,guard/paths_classify.py,guard/paths_fs.py,guard/paths_human.py,guard/paths_interp.py,guard/paths_movers.py,guard/paths_shell.py,guard/runtime_budget.py,guard/runtime_claude.py,guard/runtime_codex.py,guard/runtime_conf.py,guard/runtime_line.py,guard/runtime_quota.py,guard/runtime_store.py,guard/runtime_task.py,guard/scope.py,ai-path-guard-defaults.json,ai-git-guard-defaults.json
    skills:  ai-audit,ai-init,ai-task,project-init,project-update,rr-build,rr-build-all,rr-plan,rr-review,rr-setup,rr-ship,rr-spec,rr-status,usage-report
    retire:  skills/{status,ai-status,sdlc-intent,sdlc-plan,sdlc-spec}, into backups/<date>/ if present
    retire:  hooks/ai-git-guard.sh, hooks/ai-path-guard.sh, hooks/ai-scope-guard.sh and their settings.json entries (ai-guard.py runs all three), into backups/<date>/ if present
@@ -475,6 +476,7 @@ installed: hooks/cap-large-read.py
 installed: hooks/context-guard.py
 installed: hooks/dialog-gate.py
 installed: hooks/memory-pre-push.py
+installed: hooks/notes_context.py
 installed: hooks/project-scaffold.py
 installed: hooks/runtime-gate.py
 installed: hooks/update_notice.py
@@ -586,6 +588,7 @@ installed: hooks/runtime-gate.py
 installed: hooks/context-guard.py
 installed: hooks/dialog-gate.py
 installed: hooks/update_notice.py
+installed: hooks/notes_context.py
 installed: hooks/guard/__init__.py
 installed: hooks/guard/common.py
 installed: hooks/guard/decision.py

@@ -106,6 +106,14 @@ SECRET_TEXT_RE = "\\.env|secrets?/|credentials?|id_rsa|\\.pem|\\.aws|\\.ai/local
 # The RiskRails store: an interpreter one-liner or an eval that names the file and writes it, by an
 # SQL verb (compared on the lower-cased text) or by any of the write words below, is refused.
 STORE_TEXT_RE = "\\.ai/local/riskrails\\.sqlite3"
+# The agent notes: the database (any suffix) counts like the store, with the SQL words; the plain-text copies
+# under .ai/local/notes/ only by a real write call, a redirect, or (in an eval) a shell write verb.
+NOTES_DB_RE = "\\.ai/local/notes\\.sqlite3"
+NOTES_COPY_RE = "\\.ai/local/notes([/'\"[:space:];&|)]|$)"
+NOTES_REDIR_RE = (">[>|]?[[:space:]]*['\"]?[^[:space:]'\"|;&<>]*\\.ai/local/notes|"
+                  "(^|[^A-Za-z0-9_.-])tee[[:space:]][^|;&]*\\.ai/local/notes")
+NOTES_VERB_RE = ("(^|[^A-Za-z0-9_.-])(rm|rmdir|mv|cp|install|ln|touch|truncate|dd|chmod|chown|mkdir|tee)"
+                 "[[:space:]]|(^|[^A-Za-z0-9_.-])sed[[:space:]]+(-[A-Za-z]*i|--in-place)")
 STORE_SQL_RE = ("(^|[^a-z0-9_])(insert|update|delete|drop|alter|replace|create|vacuum|attach|detach|pragma|reindex|"
                 "begin|commit|executescript|executemany)([^a-z0-9_]|$)")
 WRITE_CALL_RE = (
@@ -175,3 +183,13 @@ def interpreter_text(self, cmd):
             raise Deny("Refusing an interpreter one-liner that writes the RiskRails store "
                        "(.ai/local/riskrails.sqlite3). It is written by state.py only; to read it, "
                        "'sqlite3 -readonly' or 'state.py storage export'." + WHY_PROTECTED)
+    if (is_eval or is_interp) and ".ai/local/notes" in cmd:
+        writes_db = m.ere_match(NOTES_DB_RE, cmd) and (
+            is_eval or self.inplace_edit(cmd) or _writes_files(m, cmd) or m.ere_match(STORE_SQL_RE, cmd.lower()))
+        writes_copy = m.ere_match(NOTES_COPY_RE, cmd) and (
+            self.inplace_edit(cmd) or (is_interp and _writes_files(m, cmd)) or m.ere_match(NOTES_REDIR_RE, cmd)
+            or (is_eval and m.ere_match(NOTES_VERB_RE, cmd)))
+        if writes_db or writes_copy:
+            raise Deny("Refusing an interpreter one-liner that writes the agent notes "
+                       "(.ai/local/notes.sqlite3, .ai/local/notes/). The notes are written by "
+                       "'state.py note' only; reading them is allowed." + WHY_PROTECTED)

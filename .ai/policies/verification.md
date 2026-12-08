@@ -1,7 +1,7 @@
 # Verification — this project's commands
 <!-- Yours. Read by state.py verify and close, setup.py check, update.py hints; /rr-setup --update never rewrites it. -->
 
-verify_command:      python3 -I tests/run_suite.py --serial test_guard_characterization.TestTimed --serial test_dialog_gate.TestGateFastPath --serial test_statusline_task.TestStatuslineTask.test_cost_with_100_decisions --serial test_rr_store.TestTimed --serial test_ai_path_guard.TestAiPathGuard.test_11_a_padded_line_cannot_outrun_the_hook_timeout --serial test_ai_path_guard.TestAiPathGuard.test_22c_the_store_patterns_are_timed
+verify_command:      python3 -I tests/run_suite.py --serial test_guard_characterization.TestTimed --serial test_dialog_gate.TestGateFastPath --serial test_statusline_task.TestStatuslineTask.test_cost_with_100_decisions --serial test_rr_store.TestTimed --serial test_ai_path_guard.TestAiPathGuard.test_11_a_padded_line_cannot_outrun_the_hook_timeout --serial test_ai_path_guard.TestAiPathGuard.test_22c_the_store_patterns_are_timed --serial test_note_store.TestTimed
 step_test_command:   python3 -I tests/run_suite.py {files}
 e2e_command:         AI_E2E=1 python3 -I -m unittest discover -s tests -p test_end_to_end.py
 lint_command:        pylint $(git ls-files '*.py')

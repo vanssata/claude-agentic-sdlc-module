@@ -3101,6 +3101,70 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a RiskRails control file: __TMP__/project/.ai/local/riskrails.sqlite3-wal (matched: (^|/)\\.ai/local/riskrails\\.sqlite3(-wal|-shm|-journal)?$)\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
 ### ai-path-guard | store: Read .ai/local/riskrails.sqlite3
 rc=0
+### ai-path-guard | notes: Write .ai/local/notes.sqlite3
+rc=0
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a RiskRails control file: __TMP__/project/.ai/local/notes.sqlite3 (matched: ^\\.ai/local/notes(\\.sqlite3|/|$)|/\\.ai/local/notes(\\.sqlite3|/|$))\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
+### ai-path-guard | notes: Edit .ai/local/notes.sqlite3-wal
+rc=0
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a RiskRails control file: __TMP__/project/.ai/local/notes.sqlite3-wal (matched: ^\\.ai/local/notes(\\.sqlite3|/|$)|/\\.ai/local/notes(\\.sqlite3|/|$))\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
+### ai-path-guard | notes: Write .ai/local/notes/a.md
+rc=0
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a RiskRails control file: __TMP__/project/.ai/local/notes/a.md (matched: ^\\.ai/local/notes(\\.sqlite3|/|$)|/\\.ai/local/notes(\\.sqlite3|/|$))\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
+### ai-path-guard | notes: Write .ai/local/notes
+rc=0
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a RiskRails control file: __TMP__/project/.ai/local/notes (matched: ^\\.ai/local/notes(\\.sqlite3|/|$)|/\\.ai/local/notes(\\.sqlite3|/|$))\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
+### ai-path-guard | notes: Read .ai/local/notes.sqlite3
+rc=0
+### ai-path-guard | notes: Read .ai/local/notes/a.md
+rc=0
+### ai-path-guard | notes: Write .ai/local/notes-old.md
+rc=0
+### ai-git-guard | notes: bash: sqlite3 .ai/local/notes.sqlite3 "DELETE FROM notes"
+rc=0
+### ai-path-guard | notes: bash: sqlite3 .ai/local/notes.sqlite3 "DELETE FROM notes"
+rc=0
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing a shell sqlite3 command, which may write (pass -readonly to read it), to a RiskRails control file: .ai/local/notes.sqlite3\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
+### ai-git-guard | notes: bash: sqlite3 -readonly .ai/local/notes.sqlite3 .dump
+rc=0
+### ai-path-guard | notes: bash: sqlite3 -readonly .ai/local/notes.sqlite3 .dump
+rc=0
+### ai-git-guard | notes: bash: echo x > .ai/local/notes/a.md
+rc=0
+### ai-path-guard | notes: bash: echo x > .ai/local/notes/a.md
+rc=0
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing a shell redirect into a RiskRails control file: .ai/local/notes/a.md\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
+### ai-git-guard | notes: bash: rm -rf .ai/local/notes
+rc=0
+### ai-path-guard | notes: bash: rm -rf .ai/local/notes
+rc=0
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing a shell removal of a RiskRails control file: .ai/local/notes\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
+### ai-git-guard | notes: bash: cat .ai/local/notes/a.md
+rc=0
+### ai-path-guard | notes: bash: cat .ai/local/notes/a.md
+rc=0
+### ai-git-guard | notes: bash: python3 -c "open('.ai/local/notes/a.md','w').write('x')"
+rc=0
+### ai-path-guard | notes: bash: python3 -c "open('.ai/local/notes/a.md','w').write('x')"
+rc=0
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing an interpreter one-liner that writes the agent notes (.ai/local/notes.sqlite3, .ai/local/notes/). The notes are written by 'state.py note' only; reading them is allowed.\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
+### ai-git-guard | notes: bash: python3 -c "import sqlite3; sqlite3.connect('.ai/local/notes.sqlite3').execute('DELETE FROM notes')"
+rc=0
+### ai-path-guard | notes: bash: python3 -c "import sqlite3; sqlite3.connect('.ai/local/notes.sqlite3').execute('DELETE FROM notes')"
+rc=0
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing an interpreter one-liner that writes the agent notes (.ai/local/notes.sqlite3, .ai/local/notes/). The notes are written by 'state.py note' only; reading them is allowed.\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
+### ai-git-guard | notes: bash: python3 -c "print(open('.ai/local/notes/a.md').read().replace('a','b'))"
+rc=0
+### ai-path-guard | notes: bash: python3 -c "print(open('.ai/local/notes/a.md').read().replace('a','b'))"
+rc=0
+### ai-git-guard | notes: bash: eval "rm .ai/local/notes/a.md"
+rc=0
+### ai-path-guard | notes: bash: eval "rm .ai/local/notes/a.md"
+rc=0
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing an interpreter one-liner that writes the agent notes (.ai/local/notes.sqlite3, .ai/local/notes/). The notes are written by 'state.py note' only; reading them is allowed.\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
+### ai-git-guard | notes: bash: eval "cat .ai/local/notes/a.md"
+rc=0
+### ai-path-guard | notes: bash: eval "cat .ai/local/notes/a.md"
+rc=0
 ### ai-git-guard | store: bash: cat .ai/local/storage.json
 rc=0
 ### ai-path-guard | store: bash: cat .ai/local/storage.json
@@ -6270,6 +6334,70 @@ rc=0
 rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a RiskRails control file: __TMP__/project/.ai/local/riskrails.sqlite3-wal (matched: (^|/)\\.ai/local/riskrails\\.sqlite3(-wal|-shm|-journal)?$)\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
 ### ai-path-guard | db: store: Read .ai/local/riskrails.sqlite3
+rc=0
+### ai-path-guard | db: notes: Write .ai/local/notes.sqlite3
+rc=0
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a RiskRails control file: __TMP__/project/.ai/local/notes.sqlite3 (matched: ^\\.ai/local/notes(\\.sqlite3|/|$)|/\\.ai/local/notes(\\.sqlite3|/|$))\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
+### ai-path-guard | db: notes: Edit .ai/local/notes.sqlite3-wal
+rc=0
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a RiskRails control file: __TMP__/project/.ai/local/notes.sqlite3-wal (matched: ^\\.ai/local/notes(\\.sqlite3|/|$)|/\\.ai/local/notes(\\.sqlite3|/|$))\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
+### ai-path-guard | db: notes: Write .ai/local/notes/a.md
+rc=0
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a RiskRails control file: __TMP__/project/.ai/local/notes/a.md (matched: ^\\.ai/local/notes(\\.sqlite3|/|$)|/\\.ai/local/notes(\\.sqlite3|/|$))\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
+### ai-path-guard | db: notes: Write .ai/local/notes
+rc=0
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a RiskRails control file: __TMP__/project/.ai/local/notes (matched: ^\\.ai/local/notes(\\.sqlite3|/|$)|/\\.ai/local/notes(\\.sqlite3|/|$))\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
+### ai-path-guard | db: notes: Read .ai/local/notes.sqlite3
+rc=0
+### ai-path-guard | db: notes: Read .ai/local/notes/a.md
+rc=0
+### ai-path-guard | db: notes: Write .ai/local/notes-old.md
+rc=0
+### ai-git-guard | db: notes: bash: sqlite3 .ai/local/notes.sqlite3 "DELETE FROM notes"
+rc=0
+### ai-path-guard | db: notes: bash: sqlite3 .ai/local/notes.sqlite3 "DELETE FROM notes"
+rc=0
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing a shell sqlite3 command, which may write (pass -readonly to read it), to a RiskRails control file: .ai/local/notes.sqlite3\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
+### ai-git-guard | db: notes: bash: sqlite3 -readonly .ai/local/notes.sqlite3 .dump
+rc=0
+### ai-path-guard | db: notes: bash: sqlite3 -readonly .ai/local/notes.sqlite3 .dump
+rc=0
+### ai-git-guard | db: notes: bash: echo x > .ai/local/notes/a.md
+rc=0
+### ai-path-guard | db: notes: bash: echo x > .ai/local/notes/a.md
+rc=0
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing a shell redirect into a RiskRails control file: .ai/local/notes/a.md\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
+### ai-git-guard | db: notes: bash: rm -rf .ai/local/notes
+rc=0
+### ai-path-guard | db: notes: bash: rm -rf .ai/local/notes
+rc=0
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing a shell removal of a RiskRails control file: .ai/local/notes\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
+### ai-git-guard | db: notes: bash: cat .ai/local/notes/a.md
+rc=0
+### ai-path-guard | db: notes: bash: cat .ai/local/notes/a.md
+rc=0
+### ai-git-guard | db: notes: bash: python3 -c "open('.ai/local/notes/a.md','w').write('x')"
+rc=0
+### ai-path-guard | db: notes: bash: python3 -c "open('.ai/local/notes/a.md','w').write('x')"
+rc=0
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing an interpreter one-liner that writes the agent notes (.ai/local/notes.sqlite3, .ai/local/notes/). The notes are written by 'state.py note' only; reading them is allowed.\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
+### ai-git-guard | db: notes: bash: python3 -c "import sqlite3; sqlite3.connect('.ai/local/notes.sqlite3').execute('DELETE FROM notes')"
+rc=0
+### ai-path-guard | db: notes: bash: python3 -c "import sqlite3; sqlite3.connect('.ai/local/notes.sqlite3').execute('DELETE FROM notes')"
+rc=0
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing an interpreter one-liner that writes the agent notes (.ai/local/notes.sqlite3, .ai/local/notes/). The notes are written by 'state.py note' only; reading them is allowed.\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
+### ai-git-guard | db: notes: bash: python3 -c "print(open('.ai/local/notes/a.md').read().replace('a','b'))"
+rc=0
+### ai-path-guard | db: notes: bash: python3 -c "print(open('.ai/local/notes/a.md').read().replace('a','b'))"
+rc=0
+### ai-git-guard | db: notes: bash: eval "rm .ai/local/notes/a.md"
+rc=0
+### ai-path-guard | db: notes: bash: eval "rm .ai/local/notes/a.md"
+rc=0
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing an interpreter one-liner that writes the agent notes (.ai/local/notes.sqlite3, .ai/local/notes/). The notes are written by 'state.py note' only; reading them is allowed.\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
+### ai-git-guard | db: notes: bash: eval "cat .ai/local/notes/a.md"
+rc=0
+### ai-path-guard | db: notes: bash: eval "cat .ai/local/notes/a.md"
 rc=0
 ### ai-git-guard | db: store: bash: cat .ai/local/storage.json
 rc=0

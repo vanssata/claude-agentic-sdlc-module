@@ -591,7 +591,17 @@ def handoff_block(root, reason):
     return state_py(root, "handoff", "--print", "--reason", reason)
 
 
-def task_frame(root, reason):
+def notes_block(root):
+    """The notes text (hooks/notes_context.py), or "" with no notes or on any error."""
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import notes_context  # pylint: disable=import-outside-toplevel
+        return notes_context.session_text(root)
+    except Exception:  # pylint: disable=broad-except
+        return ""
+
+
+def task_frame(root, reason, limit=HANDOFF_INJECT_MAX_CHARS):
     """What a session that has just lost its context needs before anything else.
 
     Returned in two pieces: the handoff, and the tail that goes after it. On the
@@ -621,9 +631,9 @@ def task_frame(root, reason):
                     "or fill the file")
         tail.append(prose or ids)
     tail.append("Resume with: /rr-build --resume")
-    if len("\n".join([head] + tail)) > HANDOFF_INJECT_MAX_CHARS and len(tail) > 1:
+    if len("\n".join([head] + tail)) > limit and len(tail) > 1:
         tail[1] = ids                     # the questions collapse to their ids
-    return head[:HANDOFF_INJECT_MAX_CHARS], "\n".join(tail)
+    return head[:limit], "\n".join(tail)
 
 
 def build_snapshot(payload, handoff=""):
@@ -844,16 +854,20 @@ def on_session_start(payload):
 
     root = ai_root(payload.get("cwd"))
     head = tail = ""
+    notes = notes_block(root)
+    room = HANDOFF_INJECT_MAX_CHARS - len(notes) if notes else HANDOFF_INJECT_MAX_CHARS   # chars, as the limit is
     if root:
         write_session(root, {"runtime": hook_runtime(), "session_id": session,
                              "source": payload.get("source") or "unknown",
                              "started_at": stamp()})
         if task_in_flight(root):
-            head, tail = task_frame(root, "session-start")
+            head, tail = task_frame(root, "session-start", room)
 
     snapshot = take_snapshot(session, payload.get("transcript_path"))
     if snapshot:
         head = snapshot          # it already carries handoff.md verbatim, at its head
+        if notes and len(head) > SNAPSHOT_MAX_CHARS - len(notes):
+            head = head[:SNAPSHOT_MAX_CHARS - len(notes)] + "\n[…snapshot truncated]"
     # R36.18: a drift between the installed plan and the account's, asked about first.
     mtime = account_mtime()
     found = detect_drift(root, payload.get("cwd"), drift_session, mtime=mtime)
@@ -861,7 +875,7 @@ def on_session_start(payload):
     update, update_context = update_notice_for(payload)
     unreadable = store_warning(root) if root else ""
     message = "\n".join(part for part in (unreadable, message, update) if part)
-    text = "\n\n".join(part for part in (unreadable, notice, head, tail, update_context) if part)
+    text = "\n\n".join(part for part in (notes, unreadable, notice, head, tail, update_context) if part)
     if not text:
         sys.exit(0)
     doc = {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": text}}

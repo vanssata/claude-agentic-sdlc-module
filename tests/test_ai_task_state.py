@@ -273,10 +273,14 @@ class TestStart(Base):
         # The spec's removed (19) less `questions`, kept until phase 3 (answer 1B).
         self.p.start()
         for command in ("init get stage risk triage quick plan remediate step review-gate test-run "
-                        "step-split set risks modules note events done archive").split():
+                        "step-split set risks modules events done archive").split():
             done = self.p.run(command)
             self.assertEqual(done.returncode, 2, command)
             self.assertIn("invalid choice", done.stderr, command)
+        # `note` is the agent-notes group now; its old form, `note KIND TEXT`, stays refused.
+        done = self.p.run("note", "decision", "some text")
+        self.assertEqual(done.returncode, 2)
+        self.assertIn("invalid choice", done.stderr)
 
     def write_old_task(self):
         """A task the old surface started: no schema key, a tier, a stage."""

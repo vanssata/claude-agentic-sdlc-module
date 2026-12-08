@@ -138,6 +138,22 @@ class TestNewSkills(unittest.TestCase):
         for marker in ('"--storage"', '"--share"', "storage is switched from the human's own terminal"):
             self.assertIn(marker, source, "setup.py no longer has %s" % marker)
 
+    def test_rr_setup_notes_round(self):
+        """Step 0f of /rr-setup (agent-notes R11): round N, the pick applied with `notes --auto-memory`, the way back; the
+        flags and markers it names are ones setup.py has."""
+        flat = " ".join(read("rr-setup").split())
+        start = flat.find("**0f — notes**")
+        text = flat[start:flat.find("1. **Scaffold.**", start)]
+        self.assertTrue(start >= 0 and text, "/rr-setup has no step 0f")
+        for phrase in ("$SETUP options --open --notes", "`note import --check`", "OPTIONS_NOTE",
+                       "`SETUP_PICK notes=off` → `$SETUP notes --auto-memory off`", "`keep` or empty → nothing",
+                       "Way back: `$SETUP notes --auto-memory on`", "Claude Code only"):
+            self.assertIn(phrase, text)
+        with open(os.path.join(SKILLS, "rr-setup", "setup.py"), encoding="utf-8") as fh:
+            source = fh.read()
+        for marker in ('"--notes"', '"--auto-memory"', "OPTIONS_NOTE auto-memory stays on"):
+            self.assertIn(marker, source, "setup.py no longer has %s" % marker)
+
     def test_rr_setup_options_flow(self):
         """R19 (docs/sdlc/specs/interactive-setup-options.md): step 0 of /rr-setup asks the options still open in
         one dialog before any work — 0a opens .ai/ with no instruction file, 0b opens the dialog, 0c runs a picked

@@ -7,9 +7,11 @@ dialog tool, the recorder's picks written by hand) and, for a command the hook g
 as test_dialog_consent.py does. `npx` itself is not a guarded command: with no decision pending the gate lets any of
 it through, today and after this step. The negatives here are about a PENDING gate."""
 
+import hashlib
 import json
 import os
 import shlex
+import sqlite3
 import subprocess
 import sys
 import time
@@ -291,6 +293,135 @@ class TestStillRefused(tas.DialogBase):  # pylint: disable=too-many-public-metho
                 other.pick("D1", 2)
                 out = guard(other, command)
                 self.assertEqual(decision_of(out), "deny", out[:400])
+
+
+class TestNoteRules(tas.DialogBase):
+    """Spec R5, R6: `note bind` and `note unbind` through the dialog: the question shows the whole rule, the command
+    carries its hash, and only a live pick of this session that is this very command binds it."""
+    TEXT = "Never mock the database in tests."
+
+    def setUp(self):
+        super().setUp()
+        self.ignore(self.p)
+        self.put("no-mocks", self.TEXT)
+
+    def ignore(self, project):
+        with open(os.path.join(project.root, ".git", "info", "exclude"), "a", encoding="utf-8") as fh:
+            fh.write(".ai/local/\n")
+
+    def put(self, name, text, *extra, project=None):
+        done = (project or self.p).run("note", "put", name, "--type", "feedback", "--description", text, "--body",
+                                       "why", *extra)
+        self.assertEqual(done.returncode, 0, done.stderr)
+
+    def rev(self):
+        return json.loads(self.p.run("note", "show", "no-mocks", "--json").stdout)["rev"]
+
+    def sha(self, text):
+        return hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
+
+    def bind_argv(self, text=None, verb="bind", name="no-mocks"):
+        return ["note", verb, name, "--sha", self.sha(text or self.TEXT)]
+
+    def rules(self):
+        return self.p.run("note", "status").stdout
+
+    def uses(self):
+        return [e for e in self.p.ledger() if e["type"] == "use"]
+
+    def test_no_pick_opens_a_decision_with_the_whole_text_and_the_command_with_the_hash(self):
+        done = self.p.run("note", "bind", "no-mocks")
+        self.assertEqual(done.returncode, 5, done.stderr)
+        self.assertIn("DIALOG_PENDING D1", done.stdout)
+        [question] = self.payload(done)["questions"]
+        self.assertEqual(question["header"], "Rule")
+        self.assertIn(self.TEXT, question["question"])
+        self.assertEqual(question["options"][0]["label"], "Not now")
+        label = question["options"][1]["label"]
+        self.assertEqual(shlex.split(label)[-5:], self.bind_argv())
+        self.assertEqual(question["options"][1]["description"], rr_labels.describe(shlex.split(label)))
+        self.assertIn("note bind no-mocks --sha %s" % self.sha(self.TEXT), done.stderr)
+        self.assertIn("rules 0", self.rules())
+
+    def test_a_change_shows_the_old_text_and_a_rule_at_the_length_limit_is_not_cut(self):
+        self.assertEqual(self.p.run("note", "bind", "no-mocks").returncode, 5)
+        self.p.pick("D1", 2)
+        self.assertEqual(self.p.run(*self.bind_argv()).returncode, 0)
+        new = "ы" * 300
+        self.put("no-mocks", new, "--rev", self.rev())
+        done = self.p.run("note", "bind", "no-mocks")
+        self.assertEqual(done.returncode, 5, done.stderr)
+        [question] = self.payload(done)["questions"]
+        self.assertIn(new, question["question"])
+        self.assertTrue(question["question"].endswith("It replaces: " + self.TEXT))
+
+    def test_the_pick_binds_once_and_the_log_names_the_pick(self):
+        argv = self.bind_argv()
+        self.assertEqual(self.p.run("note", "bind", "no-mocks").returncode, 5)
+        self.p.pick("D1", 2)
+        done = self.p.run(*argv)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("rules 1", self.rules())
+        con = sqlite3.connect(os.path.join(self.p.root, ".ai", "local", "notes.sqlite3"))
+        self.addCleanup(con.close)
+        self.assertEqual(con.execute("SELECT via, human, decision, pick, session, checkout FROM rule_log").fetchall(),
+                         [("dialog", "Rita Human", "D1", "C1", tas.DIALOG_SESSION, self.p.root)])
+        self.assertEqual(self.p.run("note", "unbind", "no-mocks", "--sha", self.sha(self.TEXT)).returncode, 5)
+        self.assertEqual(self.p.run(*argv).returncode, 0, "a second bind is a no-op and needs no pick")
+
+    def test_a_pick_of_another_session_a_changed_argument_or_no_pick_binds_nothing(self):
+        self.assertEqual(self.p.run("note", "bind", "no-mocks").returncode, 5)
+        self.p.pick("D1", 2, session="another")
+        self.assertEqual(self.p.run(*self.bind_argv()).returncode, 5)
+        self.assertIn("rules 0", self.rules())
+        self.p.pick("D1", 2)
+        self.assertEqual(self.p.run(*self.bind_argv(), "--extra").returncode, 2)
+        self.assertIn("rules 0", self.rules())
+
+    def test_a_stale_hash_is_refused_and_the_pick_is_not_spent(self):
+        self.assertEqual(self.p.run("note", "bind", "no-mocks").returncode, 5)
+        self.p.pick("D1", 2)
+        self.put("no-mocks", "Mock everything.", "--rev", self.rev())
+        done = self.p.run(*self.bind_argv())
+        self.assertEqual(done.returncode, 3, done.stderr)
+        self.assertIn("the text changed", done.stderr)
+        self.assertEqual(self.uses(), [])
+        self.assertIn("rules 0", self.rules())
+
+    def test_an_unattended_run_does_not_use_the_pick(self):
+        self.assertEqual(self.p.run("note", "bind", "no-mocks").returncode, 5)
+        self.p.pick("D1", 2)
+        done = self.p.run(*self.bind_argv(), env={"AI_UNATTENDED": "1"})
+        self.assertEqual(done.returncode, 5, done.stderr)
+        self.assertIn("AI_UNATTENDED", done.stderr)
+        self.assertEqual(self.uses(), [])
+        self.assertIn("rules 0", self.rules())
+        self.assertEqual(self.p.run("note", "bind", "no-mocks", env={"AI_UNATTENDED": "1"}).returncode, 5)
+        self.assertEqual([d["id"] for d in self.p.decisions()], ["D1"], "no decision is opened for an unattended run")
+
+    def test_a_pick_recorded_in_another_checkout_is_not_found(self):
+        """The recorder writes a pick into the checkout the session works in; state.py reads the one its --root
+        names. A session in a worktree that names the primary checkout has no pick there."""
+        self.assertEqual(self.p.run("note", "bind", "no-mocks").returncode, 5)
+        other = tas.DialogProject(name="wt")
+        self.addCleanup(other.close)
+        label = self.p.decisions()[0]["options"][1]["label"]
+        other.append(type="pick", id="C9", decision="D1", option=2, order=1, label=label, session=tas.DIALOG_SESSION,
+                     tool_use_id="t9", transcript="", runtime="claude", at=tas.stamp(),
+                     expires_at=tas.stamp(time.time() + 100))
+        self.assertEqual(self.p.run(*self.bind_argv()).returncode, 5)
+        self.assertIn("rules 0", self.rules())
+
+    def test_the_dialog_off_prints_the_terminal_command(self):
+        off = tas.DialogProject(on=False)
+        self.addCleanup(off.close)
+        self.ignore(off)
+        self.put("no-mocks", self.TEXT, project=off)
+        done = off.run("note", "bind", "no-mocks")
+        self.assertEqual(done.returncode, 5)
+        self.assertEqual(off.decisions(), [])
+        self.assertIn("--root %s note bind no-mocks --sha %s" % (shlex.quote(off.root), self.sha(self.TEXT)),
+                      done.stderr)
 
 
 if __name__ == "__main__":

@@ -257,6 +257,39 @@ class TestLedgerContract(unittest.TestCase):
         for message in (dialog.validate_label("git status"), rr_labels.validate_label("git status")):
             self.assertIn("storage migrate", message)
 
+    def test_note_bind_and_unbind_labels_are_one_exact_form_in_both_twins(self):
+        """`note bind|unbind <name> --sha <12 lowercase hex>`, in this order and count, and nothing else."""
+        sha, here = "0123456789ab", os.path.abspath(state_mod.__file__)
+        name64 = "a" + "b" * 63
+        forms = [(["note", "bind", "no-mocks", "--sha", sha], True), (["note", "unbind", "no-mocks", "--sha", sha], True),
+                 (["note", "bind", name64, "--sha", sha], True), (["note", "bind", "A.b_c-1", "--sha", sha], True),
+                 (["note", "bind", "x", "--sha", sha], True), (["note", "bind", name64 + "b", "--sha", sha], False),
+                 (["note", "bind", "-x", "--sha", sha], False), (["note", "bind", ".x", "--sha", sha], False),
+                 (["note", "bind", "a b", "--sha", sha], False), (["note", "bind", "a/b", "--sha", sha], False),
+                 (["note", "bind", "--sha", sha], False), (["note", "bind", "x"], False),
+                 (["note", "bind", "x", "--sha"], False), (["note", "bind", "x", "--sha", sha[:11]], False),
+                 (["note", "bind", "x", "--sha", sha + "0"], False), (["note", "bind", "x", "--sha", sha.upper()], False),
+                 (["note", "bind", "x", "--sha", "0123456789ag"], False), (["note", "bind", "x", "--sha=" + sha], False),
+                 (["note", "bind", "x", "--sh", sha], False), (["note", "bind", "x", sha, "--sha"], False),
+                 (["note", "bind", "x", "--sha", sha, "--sha", sha], False), (["note", "bind", "x", "--sha", sha, "y"], False),
+                 (["note", "bind", "x\n", "--sha", sha], False), (["note", "bind", "x", "--sha", sha + "\n"], False),
+                 (["note", "bound", "x", "--sha", sha], False), (["note", "BIND", "x", "--sha", sha], False),
+                 (["note", "put", "x", "--sha", sha], False), (["note", "rebuild"], False),
+                 (["note", "erase", "x", "--sha", sha], False), (["note"], False), (["notes", "bind", "x", "--sha", sha], False)]
+        for argv, want in forms:
+            with self.subTest(argv=argv):
+                got = (rr_labels.state_label_ok(["--root", "/p", "--runtime", "claude"] + argv),
+                       dialog.state_label_ok(["python3", "-I", here, "--root", "/p"] + argv))
+                self.assertEqual(got, (want, want))
+        for verb in ("bind", "unbind"):
+            label = "python3 %s --root /p note %s no-mocks --sha %s" % (here, verb, sha)
+            self.assertEqual((dialog.validate_label(label), rr_labels.validate_label(label)), (None, None))
+            self.assertEqual(rr_labels.describe(shlex.split(label)), rr_labels.DESCRIPTIONS[("note", verb)])
+        for message in (dialog.validate_label("git status"), rr_labels.validate_label("git status")):
+            self.assertIn("note bind|unbind <name> --sha <12 hex>", message)
+        self.assertEqual((dialog.NOTE_NAME_RE.pattern, dialog.NOTE_SHA_RE.pattern),
+                         (rr_labels.NOTE_NAME_RE.pattern, rr_labels.NOTE_SHA_RE.pattern))
+
     def test_describe_is_plain_words_for_every_offered_command(self):
         here = os.path.abspath(state_mod.__file__)
         labels = ["python3 %s --root /p approve --by me" % here, "python3 %s reject --by me" % here,

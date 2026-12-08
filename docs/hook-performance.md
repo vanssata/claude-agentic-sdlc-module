@@ -76,6 +76,14 @@ on the development machine, median of 21 runs, files then DB mode: 1 KB `Bash`
 of 25; `Read` 20.3 then 21.8 of 25; the 20 KB `sh -c` 29.7 then 31.0 of 100. A
 project with no database pays one failed `stat`.
 
+### The session text
+
+`SessionStart` and `SubagentStart` are not on the guard's hot path and have no
+timed budget. With notes they read one file, `.ai/local/notes/hook.json`
+(at most 64 KB, and a larger file is ignored), and load `note_home.py` by path
+to find the primary checkout; they never import `sqlite3` or open the notes
+database. Without notes the cost is one failed `open`.
+
 ## What the hot path does
 
 For a payload that touches nothing guarded the path check is one in-process

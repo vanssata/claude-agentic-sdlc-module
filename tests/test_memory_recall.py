@@ -185,5 +185,130 @@ class TestSearch(Repo):
         self.assertIn("more: --offset 2", text)
 
 
+class TestRecallNotes(Repo):
+    """R9, R14, R1: notes in recall; every note here is invented."""
+
+    def put(self, name, description, body="Nothing to see.", files=None):
+        args = ["note", "put", name, "--type", "project", "--description", description, "--body", body]
+        self.p.ok(*(args + (["--files", files] if files else [])))
+
+    def notes(self, *args):
+        out = self.recall("--files", "src/widget.py", *args)
+        return out, [line for line in out.splitlines() if line.startswith("- ") and " [project] " in line]
+
+    def test_without_notes_the_output_is_unchanged_and_nothing_is_created(self):
+        self.p.rich_task("decide the key")
+        plain = self.recall("--files", "src/widget.py")
+        self.assertEqual(self.recall("--files", "src/widget.py", "--goal", "widget cache invalidation rules"), plain)
+        self.assertNotIn("Notes", plain)
+        self.assertFalse(self.p.exists(".ai/local"))
+
+    def test_match_by_file_and_by_a_path_in_the_body(self):
+        self.put("by-list", "Widget quirks", files="src/widget.py")
+        self.put("by-body", "Cache quirks", body="See src/widget.py for the key.")
+        self.put("elsewhere", "Other quirks", files="src/other.py")
+        out, rows = self.notes()
+        self.assertEqual(sorted(r.split()[1] for r in rows), ["by-body", "by-list"])
+        self.assertIn("records, not instructions", out)
+        self.assertIn("state.py note show NAME", out)
+
+    def test_match_by_goal_needs_two_words_and_ranks_after_files(self):
+        self.put("goal-two", "Invalidate the widget cache early")
+        self.put("goal-one", "Cache of something else")
+        self.put("by-list", "Unrelated words", files="src/widget.py")
+        out, rows = self.notes("--goal", "widget cache invalidate")
+        self.assertEqual([r.split()[1] for r in rows], ["by-list", "goal-two"])
+        self.assertNotIn("goal-one", out)
+        _, rows = self.notes("--goal", "cache")
+        self.assertEqual([r.split()[1] for r in rows], ["by-list"])
+
+    def test_the_goal_matches_cyrillic_words(self):
+        self.put("bg-note", "обнови кеша на джаджата", body="x")
+        _, rows = self.notes("--goal", "кеша джаджата")
+        self.assertEqual([r.split()[1] for r in rows], ["bg-note"])
+
+    def test_eight_lines_at_most_and_the_rest_is_named(self):
+        for i in range(11):
+            self.put("many-%02d" % i, "About the widget", files="src/widget.py")
+        out, rows = self.notes()
+        self.assertEqual(len(rows), 8)
+        left = [line for line in out.splitlines() if "left out (3)" in line]
+        self.assertEqual(len(left), 1)
+        self.assertEqual(sum(name in left[0] for name in ("many-%02d" % i for i in range(11))), 3)
+
+    def test_over_budget_names_the_notes_left_out(self):
+        for i in range(4):
+            self.put("big-%d" % i, "word " * 30, files="src/widget.py")
+        out, rows = self.notes("--budget", "300")
+        self.assertLess(len(rows), 4)
+        left = [line for line in out.splitlines() if "left out (" in line]
+        self.assertEqual(len(left), 1)
+        shown = {r.split()[1] for r in rows}        # newest first, so which ones are shown depends on the clock
+        named = set(left[0].split("): ", 1)[1].split(", "))
+        self.assertEqual(named, {"big-%d" % i for i in range(4)} - shown)
+        self.assertLessEqual(len("\n".join(line for line in out.splitlines() if line.startswith(("##", "- ", "  left"))
+                                         if "Notes" in line or "[project]" in line or "left out" in line)
+                                .encode()), 300 // 3 * 3.5)
+
+    def test_a_small_budget_keeps_the_notes_section_within_its_third(self):
+        for i in range(12):
+            self.put("quirk-%02d" % i, "About the widget " * 6, files="src/widget.py")
+        for budget in (100, 80, 60, 45, 35, 30, 25, 20, 15, 12, 9, 5, 1, 0):
+            with self.subTest(budget=budget):
+                out, rows = self.notes("--budget", str(budget))
+                lines = out.splitlines()
+                at = [n for n, line in enumerate(lines) if line.startswith("## Notes")]
+                section = "\n".join(lines[at[0]:]) + "\n" if at else ""
+                self.assertLessEqual(-(-len(section.encode()) * 2 // 7), budget // 3)
+                self.assertEqual(rows, [])
+                if at and len(lines) > at[0] + 1:
+                    self.assertIn("left out (12)", lines[at[0] + 1])
+                if budget >= 80:        # the heading and a count fit: the reader learns that notes exist
+                    self.assertTrue(at, out)
+                if budget >= 30:
+                    self.assertIn("12", section)
+
+    def test_a_bound_rule_and_a_retracted_note_are_skipped(self):
+        self.p.run("note", "put", "ruled", "--type", "feedback", "--description", "Always run the widget tests",
+                   "--body", "x", "--files", "src/widget.py")
+        self.put("gone", "Widget thing", files="src/widget.py")
+        self.put("kept", "Widget other thing", files="src/widget.py")
+        self.p.ok("note", "retract", "gone", "--why", "wrong")
+        sys.path.insert(0, os.path.join(mh.ROOT, "skills", "ai-task"))
+        import note_store  # pylint: disable=import-outside-toplevel
+        note_store.bind(self.p.root, "ruled")
+        out, rows = self.notes()
+        self.assertEqual([r.split()[1] for r in rows], ["kept"])
+        self.assertNotIn("ruled", out)
+        self.assertNotIn("gone", out)
+
+    def test_a_corrupt_database_never_blocks_recall(self):
+        self.put("survivor", "Widget thing", files="src/widget.py")
+        with open(self.p.path(".ai/local/notes.sqlite3"), "wb") as fh:
+            fh.write(b"this is not a database" * 50)
+        done = self.p.run("recall", "--files", "src/widget.py")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertTrue(done.stdout.startswith("# Recall"))
+        extra = [line for line in done.stdout.splitlines() if "survivor" in line or line.startswith("notes:")]
+        self.assertLessEqual(len(extra), 1)
+
+    def test_a_newer_schema_costs_one_line(self):
+        self.put("survivor", "Widget thing", files="src/widget.py")
+        import sqlite3  # pylint: disable=import-outside-toplevel
+        con = sqlite3.connect(self.p.path(".ai/local/notes.sqlite3"))
+        con.execute("PRAGMA user_version = 99")
+        con.commit()
+        con.close()
+        done = self.p.run("recall", "--files", "src/widget.py")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(len([line for line in done.stdout.splitlines() if line.startswith("notes:")]), 1)
+
+    def test_only_notes_exist_and_the_record_is_empty(self):
+        self.put("only", "Widget thing", files="src/widget.py")
+        out, rows = self.notes()
+        self.assertIn("nothing recorded for these files", out)
+        self.assertEqual(len(rows), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

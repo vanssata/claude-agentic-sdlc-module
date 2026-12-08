@@ -27,6 +27,17 @@ and which companion plugins are on (spec R9, R28, SQ5, SQ12 variant B).
                                             write .ai/policies/workers.json: workers|research|simplify|architect = ask|on|off,
                                             workers_level = low|medium|xhigh|max|null; keys not named are kept. Exit 3
                                             TASK_IN_FLIGHT while a task runs, exit 2 on a bad key or value (nothing written)
+  setup.py options [--root DIR] --open --notes
+                                            round N: turn Claude Code's auto-memory off? Only with notes or a memory
+                                            directory, auto-memory on and the import verified (else OPTIONS_NONE)
+  setup.py notes [--root DIR] --auto-memory off|on [--archive FILE] [--from DIR]
+                                            off sets autoMemoryEnabled false in the primary checkout's
+                                            .claude/settings.local.json after `note import --check` verifies the import
+                                            itself, in the directory Claude Code uses (--from DIR names it when it cannot
+                                            be resolved); on removes the key. Nothing else changes. Exit 3: not verified,
+                                            directory unknown or unreadable, a file that is a symlink, not valid JSON
+                                            or not an object (left as it is), or TASK_IN_FLIGHT while a task runs in this
+                                            checkout or the main one (nothing written; round N asks nothing then)
 
 --skip KEY (memory|runtime|survey|verify|workers, repeatable) leaves that option out of what is asked, for both outputs
 and with --all; its entry in the --json facts stays. survey, check and options --json write nothing; options --open
@@ -40,6 +51,7 @@ Exit codes: 0 done; 1 VERIFY_COMMAND_MISSING; 2 usage;
 3 refused (the line is already set; TASK_IN_FLIGHT); 6 state.py refused to open the dialog (its message is passed through).
 """
 import argparse
+import contextlib
 import hashlib
 import importlib
 import json
@@ -1183,7 +1195,10 @@ def cmd_options_open(root, show_all, skip, round_=None):
     by_key = {o["key"]: o for o in facts["options"]}
     later = [workers_decision(key, by_key["workers"], name) for key in facts["workers_ask"]]
     after = workers_note(by_key["workers"], skip) if round_ in (None, "workers") else []
-    if round_ in ("storage", "share"):
+    if round_ == "notes":
+        decisions, after = notes_round(root, name)
+        later = []
+    elif round_ in ("storage", "share"):
         decisions = [] if by_key["storage"]["state"] == "unavailable" else \
             [(storage_decision if round_ == "storage" else share_decision)(by_key["storage"], root, name)]
         later = []
@@ -1268,12 +1283,288 @@ def cmd_workers(root, pairs):
     return 0
 
 
+AUTO_MEMORY_KEY = "autoMemoryEnabled"
+SETTINGS_LOCAL = os.path.join(".claude", "settings.local.json")
+
+
+def main_top(root):
+    """(top, why): the git top of the main checkout, which Claude Code takes as the project: for a worktree the main
+    checkout's top (with or without `.ai/`), outside git the root itself. The settings file and the memory directory
+    both follow it. top is None, and why says it, where the documentation leaves it open: a bare repository with
+    worktrees, a submodule or a separate git directory, a `.git` that cannot be read."""
+    # pylint: disable=protected-access
+    note_home = sibling(AI_TASK, "note_home")
+    real = os.path.realpath(root)
+    try:
+        top = note_home._top(real)
+        if top is None:
+            return real, None
+        dot_git = os.path.join(top, ".git")
+        if os.path.isdir(dot_git):
+            return top, None
+        line = note_home._read(dot_git)
+        gitdir = note_home._resolve(top, line[7:].strip()) if line.startswith("gitdir:") else ""
+        common_file = os.path.join(gitdir, "commondir")
+        if not (gitdir and os.path.isdir(gitdir)):
+            return None, "the .git of %s cannot be read" % top
+        if not os.path.isfile(common_file):
+            return None, "%s is a submodule or has a separate git directory" % top
+        common = note_home._resolve(gitdir, note_home._read(common_file))
+    except (OSError, ValueError):
+        return None, "the .git of %s cannot be read" % root
+    if os.path.basename(common) != ".git" or not os.path.isdir(common):
+        return None, "%s belongs to a repository with no main checkout (a bare repository)" % top
+    return os.path.dirname(common), None
+
+
+def top_unknown(why):
+    return ("%s, so the memory directory and the settings.local.json Claude Code reads are not known. Check the notes "
+            "with `state.py note import --check --from DIR` and set %s yourself" % (why, AUTO_MEMORY_KEY))
+
+
+def notes_settings(root):
+    """(path, data, text, top): the .claude/settings.local.json at the git top of the main checkout, where Claude Code
+    reads it, from a worktree or a subdirectory too. data is {} and text None for a missing file. A top that is not
+    known, a symlink, a file that is not valid JSON or not an object is refused (exit 3) and left as it is."""
+    top, why = main_top(root)
+    if why:
+        die(top_unknown(why), 3)
+    path = os.path.join(top, SETTINGS_LOCAL)
+    if os.path.islink(path):
+        die("%s is a symlink; it is not replaced. Set %s in its target yourself" % (path, AUTO_MEMORY_KEY), 3)
+    if not os.path.exists(path):
+        return path, {}, None, top
+    text = read_text(path)
+    try:
+        data = json.loads(text)
+    except (TypeError, ValueError):
+        data = None
+    if not isinstance(data, dict):
+        die("%s is not a JSON object; left unchanged" % path, 3)
+    return path, data, text, top
+
+
+class MemoryUnknown(Exception):
+    """The memory directory cannot be determined or read; the text says why and ends with the way out."""
+
+
+def claude_memory_dir(root):
+    """Claude Code's memory directory (https://code.claude.com/docs/en/memory.md#storage-location). autoMemoryDirectory
+    is read from the local, project and user settings, in that order (managed and --settings are not visible here);
+    else projects/<name>/memory under CLAUDE_CONFIG_DIR, <name> being CLAUDE_CODE_PROJECT_DIR_NAME (with a config
+    dir set, 1-64 letters, digits, - or _) or the main checkout's git top (main_top) with every other character as '-'
+    (a name over 200 characters is shortened with a hash: refused). All else raises MemoryUnknown."""
+    top, why = main_top(root)
+    if why:
+        raise MemoryUnknown(top_unknown(why))
+    where = list(dict.fromkeys((top, os.path.realpath(root))))
+    paths = [os.path.join(d, ".claude", n) for n in ("settings.local.json", "settings.json") for d in where]
+    custom = None
+    for path in paths + [os.path.join(claude_home(), "settings.json")]:
+        if not os.path.exists(path):
+            continue
+        try:
+            data = json.loads(read_text(path))
+        except (TypeError, ValueError):
+            data = None
+        if not isinstance(data, dict):
+            raise MemoryUnknown("%s is not a JSON object, so the memory directory is unknown. Name it with --from DIR" % path)
+        if "autoMemoryDirectory" in data and custom is None:
+            custom = (path, data["autoMemoryDirectory"])
+    if custom:
+        value = custom[1]
+        if not isinstance(value, str) or not (os.path.isabs(value) or value.startswith("~/")):
+            raise MemoryUnknown("autoMemoryDirectory in %s is not an absolute path or ~/..., so the memory directory is "
+                                "unknown. Name it with --from DIR" % custom[0])
+        return os.path.expanduser(value)
+    name = os.environ.get("CLAUDE_CODE_PROJECT_DIR_NAME", "")
+    if not (os.environ.get("CLAUDE_CONFIG_DIR") and re.fullmatch(r"[A-Za-z0-9_-]{1,64}", name)):
+        name = re.sub(r"[^A-Za-z0-9]", "-", top)
+        if len(name) > 200:
+            raise MemoryUnknown("the path %s is long enough for Claude Code to shorten its directory name, so the memory "
+                                "directory is unknown. Name it with --from DIR" % top)
+    return os.path.join(claude_home(), "projects", name, "memory")
+
+
+def memory_files(memory):
+    """(note files, has archive.sqlite3, MEMORY.md names) of a memory directory, or None when it is not there."""
+    if not os.path.lexists(memory):
+        return None
+    try:
+        names = os.listdir(memory)
+    except OSError as exc:
+        raise MemoryUnknown("cannot read the directory %s (%s). Name another with --from DIR" % (memory, exc.strerror)) from exc
+    md = [n for n in names if n.lower().endswith(".md")]
+    index = [n for n in md if n[:-3].casefold() == "memory"]
+    deeper = [os.path.relpath(os.path.join(base, n), memory).replace(os.sep, "/") for base, _dirs, files in os.walk(memory)
+              if base != memory for n in files if n.lower().endswith(".md")]
+    archive = "archive.sqlite3" in names and not archive_is_empty(os.path.join(memory, "archive.sqlite3"))
+    return [n for n in md if n not in index], archive, index, sorted(deeper)
+
+
+def archive_is_empty(path):
+    """True only for a plain SQLite file with no -wal or -journal beside it, exactly one table with a `body` column
+    (the shape note_store reads) and no row in it. Opened read-only and immutable: nothing is created beside it.
+    Anything else, damaged or unknown included, is not empty."""
+    if not os.path.isfile(path) or any(os.path.exists(path + s) for s in ("-wal", "-journal")):
+        return False
+    uri = "file:%s?mode=ro&immutable=1" % path.replace("%", "%25").replace("?", "%3f").replace("#", "%23")
+    try:
+        import sqlite3  # pylint: disable=import-outside-toplevel    # setup.py runs without it too
+    except ImportError:
+        return False
+    try:
+        with contextlib.closing(sqlite3.connect(uri, uri=True)) as con:
+            master = con.execute("SELECT name, sql FROM sqlite_master WHERE type = 'table'").fetchall()
+            virtual = [n for n, sql in master if re.match(r"\s*CREATE\s+VIRTUAL\s", sql or "", re.IGNORECASE)]
+            tables = [n for n, _ in master if n not in virtual and not any(n.startswith(v + "_") for v in virtual)]
+            with_body = [n for n in tables
+                         if "body" in [c[1].lower() for c in con.execute('PRAGMA table_info("%s")' % n.replace('"', '""'))]]
+            return len(with_body) == 1 and con.execute(
+                'SELECT 1 FROM "%s" LIMIT 1' % with_body[0].replace('"', '""')).fetchone() is None
+    except sqlite3.Error:
+        return False
+
+
+def notes_unverified(root, memory, archive):
+    """None when `note import --check` says every source note is imported and identical, else why not. It runs
+    state.py itself: a caller's word that the import was checked is not taken. A directory with no note files and no
+    archive.sqlite3 is nothing to import."""
+    found = memory_files(memory)
+    sources = (["--from", memory] if found and (found[0] or found[1]) else []) + (["--archive", archive] if archive else [])
+    if not sources:
+        return None                        # nothing to import
+    argv = [sys.executable, "-I", "-B", "-X", "utf8", STATE_PY, "--root", root, "note", "import"] + sources + ["--check"]
+    try:
+        done = subprocess.run(argv, capture_output=True, encoding="utf-8", errors="replace", check=False)
+    except OSError as exc:
+        return "cannot run state.py (%s)" % exc
+    last = (done.stdout.strip().splitlines() or [""])[-1]
+    if done.returncode == 0 and last.startswith("note import --check: VERIFIED"):
+        return None
+    return "`note import --check` exited %d: %s" % (done.returncode, last or (done.stderr.strip() or "no output")[-200:])
+
+
+def legacy_line(root, top):
+    """A settings.local.json below the git top (where older versions wrote it) that also sets the key: reported,
+    never edited."""
+    path = os.path.join(os.path.realpath(root), SETTINGS_LOCAL)
+    if os.path.realpath(root) == top or not os.path.isfile(path) or os.path.islink(path):
+        return None
+    try:
+        data = json.loads(read_text(path))
+    except (TypeError, ValueError):
+        return None
+    if isinstance(data, dict) and AUTO_MEMORY_KEY in data:
+        return "%s also sets %s; Claude Code reads the file at the git top, so it is not edited" % (path, AUTO_MEMORY_KEY)
+    return None
+
+
+def cmd_notes(root, state, archive, source=None):
+    """`notes --auto-memory off|on`: off writes autoMemoryEnabled false, on removes the key, in the one file
+    notes_settings names and nowhere else. off checks the import itself first, in the directory Claude Code uses or
+    the one `source` (--from) names (exit 3 when it is not verified or not known); a file already in the wanted state
+    is not written, so a second run changes nothing."""
+    code = notes_apply(root, state, archive, source)
+    line = legacy_line(root, main_top(root)[0])
+    if line:
+        print(line)
+    return code
+
+
+def notes_running(root, top):
+    """The state of a task in flight in this checkout or in the main checkout (top), whose settings file is written."""
+    task = sibling(AI_TASK, "rr_state.task")
+    return next((s for s in (task.in_flight(w) for w in dict.fromkeys((root, top))) if s), None)
+
+
+def notes_apply(root, state, archive, source):
+    path, data, text, top = notes_settings(root)
+    left = None
+    if state == "off":
+        if data.get(AUTO_MEMORY_KEY) is False:
+            print("auto-memory is already off: %s unchanged" % path)
+            return 0
+        try:
+            memory = source or claude_memory_dir(root)
+            if source and not os.path.isdir(source):
+                raise MemoryUnknown("--from %s is not a directory" % source)
+            why = notes_unverified(root, memory, archive)
+            found = memory_files(memory)
+        except MemoryUnknown as exc:
+            die("auto-memory stays on: %s" % exc, 3)
+        if why:
+            die("auto-memory stays on: the import is not verified. %s" % why, 3)
+        left = (found[2] + found[3]) if found else None
+        data[AUTO_MEMORY_KEY] = False
+    elif AUTO_MEMORY_KEY not in data:
+        print("auto-memory is already on: %s unchanged" % path)
+        return 0
+    else:
+        del data[AUTO_MEMORY_KEY]
+    running = notes_running(root, top)
+    if running:
+        print("TASK_IN_FLIGHT: task %s is running; the settings are not changed while it does — finish or abandon it, "
+              "then run setup.py notes --auto-memory %s again" % (running["task_id"], state))
+        return 3
+    indent = re.search(r"\n([ \t]+)\"", text or "")
+    body = json.dumps(data, indent=indent.group(1) if indent else 2, ensure_ascii=False)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    write(path, body + ("\n" if text is None or text.endswith("\n") else ""))
+    print("auto-memory is %s: %s %s" % (state, AUTO_MEMORY_KEY, "set to false in" if state == "off" else "removed from"),
+          path)
+    if left:
+        print("not imported: %s in %s (an index or a file in a subdirectory, not a note); the file stays"
+              % (", ".join(left), memory))
+    return 0
+
+
+def notes_round(root, name):
+    """Round N: (decisions, lines). The question is asked only in a project that has notes or a Claude memory
+    directory, with auto-memory still on, and only once `note import --check` verifies the import; else the lines say why."""
+    why = main_top(root)[1]
+    if why:
+        return [], ["OPTIONS_NOTE auto-memory stays on: the import is not verified. %s" % top_unknown(why)]
+    _path, data, _text, top = notes_settings(root)
+    if data.get(AUTO_MEMORY_KEY) is False:
+        return [], []
+    home = sibling(AI_TASK, "note_home").locate(root)[0]
+    try:
+        memory = claude_memory_dir(root)
+        if not (os.path.isdir(memory) or os.path.exists(os.path.join(home, ".ai", "local", "notes.sqlite3"))):
+            return [], []
+        why = notes_unverified(root, memory, None)
+        found = memory_files(memory)
+    except MemoryUnknown as exc:
+        why = str(exc)
+    if why:
+        return [], ["OPTIONS_NOTE auto-memory stays on: the import is not verified. %s" % why]
+    running = notes_running(root, top)
+    if running:
+        return [], ["OPTIONS_NOTE auto-memory is not asked: task %s is running and the setting is not changed while it "
+                    "does; finish or abandon it, then run `setup.py options --open --notes` again" % running["task_id"]]
+    unread = (found[2] + found[3]) if found else []
+    unread_text = ""
+    if unread:
+        unread_text = (" The import does not read %s%s (an index, or files in subdirectories): they are not imported "
+                       "and they stay." % (", ".join(unread[:3]), " and %d more" % (len(unread) - 3) if len(unread) > 3 else ""))
+    question = ("Turn off Claude Code's auto-memory for %s? Its notes are imported and identical, and new notes go to "
+                "`state.py note`.%s Off sets autoMemoryEnabled false in .claude/settings.local.json; the memory files stay; "
+                "`setup.py notes --auto-memory on` undoes it." % (name, unread_text))
+    return [decision("notes", question, [choice_option("Turn auto-memory off", "off"),
+                                         choice_option("Keep auto-memory on", "keep")])], []
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="setup.py", description=__doc__.split("\n\n", 1)[0])
     sub = parser.add_subparsers(dest="cmd", required=True)
-    for name in ("survey", "check", "verify", "options", "workers"):
+    for name in ("survey", "check", "verify", "options", "workers", "notes"):
         p = sub.add_parser(name)
         p.add_argument("--root", default=".")
+        if name == "notes":
+            p.add_argument("--auto-memory", dest="state", choices=("off", "on"), required=True)
+            p.add_argument("--archive", help="a claude-memory-archive file the check reads as well")
+            p.add_argument("--from", dest="source", metavar="DIR", help="the memory directory, when it cannot be resolved")
         if name == "workers":
             p.add_argument("--set", dest="pairs", nargs="+", action="extend", default=[], metavar="KEY=VALUE")
         if name == "verify":
@@ -1288,9 +1579,10 @@ def main(argv=None):
             rounds.add_argument("--storage", action="store_true", help="with --open: round S alone")
             rounds.add_argument("--share", action="store_true", help="with --open: round S2 alone")
             rounds.add_argument("--workers", action="store_true", help="with --open: round W alone")
+            rounds.add_argument("--notes", action="store_true", help="with --open: round N alone")
     args = parser.parse_args(argv)
-    if args.cmd == "options" and (args.storage or args.share or args.workers) and not args.open:
-        parser.error("--storage, --share and --workers go with --open")
+    if args.cmd == "options" and (args.storage or args.share or args.workers or args.notes) and not args.open:
+        parser.error("--storage, --share, --workers and --notes go with --open")
     root = os.path.abspath(args.root)
     if not os.path.isdir(root):
         die("%s is not a directory" % root)
@@ -1302,9 +1594,11 @@ def main(argv=None):
         if args.json:
             return cmd_options(root, args.all, args.skip)
         return cmd_options_open(root, args.all, args.skip, "storage" if args.storage else "share" if args.share
-                                else "workers" if args.workers else None)
+                                else "workers" if args.workers else "notes" if args.notes else None)
     if args.cmd == "workers":
         return cmd_workers(root, args.pairs)
+    if args.cmd == "notes":
+        return cmd_notes(root, args.state, args.archive, args.source)
     return cmd_verify(root, args.command)
 
 
