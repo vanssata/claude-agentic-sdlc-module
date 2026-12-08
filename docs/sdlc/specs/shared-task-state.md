@@ -1,5 +1,7 @@
 # Spec: Shared task state — continue a task in flight from another machine
 
+Revised 2026-12-08: review of the flagged concerns (R1, R4, R11, Interfaces, Flagged concerns).
+
 ## Intent
 
 **Problem.** The project's goal is to run riskrails "remotely". The person put it this way (2026-12-08): knowledge, states and so on are shared through one central place, for now a database. `db-shared` (`docs/sdlc/specs/storage-modes.md`, released in 4.5.0) already pushes the record of **closed** tasks to PostgreSQL. By design it never pushes a task still in flight. Hot state is "DB, never synced" (`storage-modes.md:97`, Design 1). That causes two problems:
@@ -7,7 +9,7 @@
 - In a cloud session the local SQLite (`.ai/local/riskrails.sqlite3`) is lost along with the container. Every step of a task that did not reach `close` is lost with it.
 
 **Outcome.**
-- A user can start a task on machine A, run `state.py storage resume --task <id>` on machine B, and continue at the same step, with the same `task.md`, journal and handoff.
+- A user can start a task on machine A, run `state.py storage resume --task <id>` on machine B, and continue at the same step, with the same `task.md` and journal, and with the handoff when it was pushed (R11).
 - When the container of a cloud session is reclaimed, the task loses at most the work since the last `state.py` command.
 - Two machines never write the same task at the same time. The one that lost the task is told so, and it stops writing.
 
@@ -43,12 +45,19 @@ From `docs/sdlc/intent/shared-task-state.questions.md`. The person delegated Q3 
 9. **Q9 = A.** The cloud session passes the human checks through the dialog. `AI_UNATTENDED` stays only for runs with no human. One `ai_unattended()` per installed package comes first, with a test that the copies agree.
 10. **Q10 = B.** No research at the spec stage.
 
+### Review of the flagged concerns (Vanssa, 2026-12-08)
+
+11. **Concern 1.** Anyone with write access to the Postgres is trusted. Remote state is taken as the local file is, and the risk is recorded in `.ai/project/known-risks.md` (WP4).
+12. **Concern 2.** Losing the hook writes made after the last `state.py` command is an acceptable risk.
+13. **Concern 3.** The reversal of storage-modes is accepted as the current state and requirements.
+14. **Concern 4.** The handoff leaves the machine, but only when needed. This spec reads that as an explicit command, `state.py handoff --push`, and never as part of the live push (R11). That narrows Q3.
+
 ## Requirements
 
-- **R1 (live push, outcome 1 and 2).** In `db-shared`, every `state.py` command that commits a write to the `hot` rows `state`, `decision` or `handoff`, or to the journal or docs of the task in flight, adds one outbox row of kind `live`. After the commit it makes one push attempt, bounded by `sync.timeout_s`, the same as the push at close (`rr_state/close.py:198-200`).
+- **R1 (live push, outcome 1 and 2).** In `db-shared`, every `state.py` command that commits a write to the `hot` rows `state` or `decision`, or to the journal or docs of the task in flight, adds one outbox row of kind `live`. After the commit it makes one push attempt, bounded by `sync.timeout_s`, the same as the push at close (`rr_state/close.py:198-200`).
   - Offline, the row waits in the outbox, and the command still exits with its own code.
   - The push sends the latest body of each slot, plus the journal lines and docs that are not pushed yet.
-  - The `session` slot and the `consent` table are never read by the pusher. A test asserts that their bytes never reach the fake driver.
+  - The `session` and `handoff` slots and the `consent` table are never read by the live pusher. A test asserts that their bytes never reach the fake driver. The handoff travels only through R11.
 - **R2 (lease).** A task in flight in `db-shared` has one row in `rr_lease(project_id, task_key)`, holding `holder_clone` and `epoch`.
   - `start` creates the row with epoch 1 when the remote can be reached. Otherwise it creates the row at its first successful push.
   - Every live push is conditional: `... WHERE holder_clone = <this clone> AND epoch = <local epoch>`.
@@ -59,7 +68,7 @@ From `docs/sdlc/intent/shared-task-state.questions.md`. The person delegated Q3 
 - **R4 (resume).** `state.py storage resume --task <id>` is the human's. It uses `dialog.human_route(allow_dialog=True)`: a terminal, the dialog pick, or `AI_UNATTENDED`. It:
   1. refuses when this clone has another task in flight (exit 9), and writes nothing;
   2. in one Postgres transaction, increments `epoch` and sets `holder_clone` to this clone;
-  3. in one local `write_txn`, writes the `hot` rows, the journal lines and the docs of the task, and puts `lease_epoch` and `lease_task` in `meta`;
+  3. in one local `write_txn`, writes the `hot` rows (`handoff` only when the remote has one), the journal lines and the docs of the task, and puts `lease_epoch` and `lease_task` in `meta`;
   4. writes the journal line `resumed from clone <short> epoch <n>`.
 - **R5 (resume failure cases).**
   - **Stops halfway after step 2.** The lease is held but the local copy is empty. Running it again sees this clone as the holder, skips step 2 and redoes step 3, because step 3 writes nothing until its single commit.
@@ -73,6 +82,9 @@ From `docs/sdlc/intent/shared-task-state.questions.md`. The person delegated Q3 
   - `skills/rr-setup/setup.py:1048` gets a named function.
   - A new test, `tests/test_unattended_parity.py`, runs the four functions over `"", "0", "false", "No", " no ", "1", "yes", " 1 "` and asserts that they agree.
   - This is behaviour 0: no guard decision moves.
+- **R11 (handoff, on demand).** `state.py handoff --push` sends the current handoff to `rr_live` once, with the same conditional write as R1. It is the agent's own command, because pushing is the reason `db-shared` was chosen. Without `--push`, `handoff` stays local, as today.
+  - Pushing again replaces the remote handoff, and `close` deletes it (R7).
+  - With no remote, it prints `storage: sync pending` and exits 0. The row waits in the outbox.
 - **R10 (secrets).** The rules of storage-modes R11 still apply. The DSN comes only from `RISKRAILS_DB_URL` or `.ai/local/storage.json`. No text printed by resume or by the live push names the host, the user or the DSN.
 
 ## Design
@@ -81,7 +93,8 @@ From `docs/sdlc/intent/shared-task-state.questions.md`. The person delegated Q3 
 
 | Slot or table (local SQLite) | Today in `db-shared` | With this change |
 |---|---|---|
-| `hot.state`, `hot.decision`, `hot.handoff` | never synced | pushed live to `rr_live` (latest body, with `rev`) |
+| `hot.state`, `hot.decision` | never synced | pushed live to `rr_live` (latest body, with `rev`) |
+| `hot.handoff` | never synced | pushed only by `state.py handoff --push` (R11) |
 | journal and docs of the task in flight | pushed at close | pushed live, with the same keys as at close (`rr_journal`, `rr_task_docs`) |
 | `hot.session` | never synced | never synced |
 | `consent` | never synced | never synced |
@@ -129,6 +142,7 @@ close           -> local txn (unchanged) -> push: record + DELETE rr_live/rr_lea
 ```
 state.py storage resume --list                 read-only; one line per task in flight
 state.py storage resume --task <id>            the human's; RESUME_DONE | RESUME_CURRENT; exit 9 on refusal
+state.py handoff --push                        sends the handoff once (R11); HANDOFF_PUSHED | storage: sync pending
 ```
 
 ### Exit codes
@@ -171,8 +185,8 @@ CREATE TABLE IF NOT EXISTS rr_live(project_id uuid, task_key text,
 | WP0 | R9, one `ai_unattended()` per package and the parity test | 0, refactor only (C3) |
 | WP1 | The Postgres DDL, the outbox kind `live`, the live push (R1, R10) | 2: hot state leaves the clone |
 | WP2 | The lease and LEASE_LOST (R2, R3, R7) | 1: adds a refusal |
-| WP3 | `storage resume` and `--list` (R4 to R6) | 2: a new human route through the dialog |
-| WP4 | Docs: `docs/storage.md` (also fixes the stale Status table), `CONTRIBUTING.md` "In a cloud session", a line in `ROADMAP.md` §1 pointing Hybrid at resume | 0 |
+| WP3 | `storage resume` and `--list`, `handoff --push` (R4 to R6, R11) | 2: a new human route through the dialog |
+| WP4 | Docs: `docs/storage.md` (also fixes the stale Status table), `CONTRIBUTING.md` "In a cloud session", a line in `ROADMAP.md` §1 pointing Hybrid at resume, the accepted risk in `.ai/project/known-risks.md` | 0 |
 
 ## Policy conformance
 
@@ -191,9 +205,10 @@ CREATE TABLE IF NOT EXISTS rr_live(project_id uuid, task_key text,
 1. **Remote state is trusted like the local file.** Anyone who can write to the Postgres with the DSN can change `rr_live.state`, for example marking a review as passed, and a `resume` would load it. Approvals for git (`hooks/guard/git.py:288`) need a live pick of this session, which does not travel, so commits and pushes stay protected. A step or review status that only `state.json` records does not.
    - Proposal: `resume` checks the pulled `state.json` with the same validator as `task.load`, and writes the journal line with the sha256 of every slot. `rr-status` shows "resumed from".
    - Whether the guards should go further than an agent's mistakes is for the person to decide, under `safety.md`.
-2. **"Push at Stop" (Q6 = A) contradicts "hooks never reach the network".** The Stop hook can only add to the outbox. The push happens at the next `state.py` command. This design follows the constraint: what a hook writes after the last `state.py` command, such as `decision` counters, can be lost when a container is reclaimed.
-3. **This reverses a decision of storage-modes.** "Never pushed: … a task still in flight" (`storage-modes.md:97`) and "Hot state is per clone" (line 145). This spec replaces them for `db-shared`, so that spec needs a `Revised` line pointing here when WP1 lands.
-4. **Handoff text leaves the machine.** `handoff.md` can contain paths, code excerpts, or text the person typed. Today it stays local. In `db-shared` it gets the same exposure as `task.md` already has at close. The description of the mode in `/rr-setup` should say so (WP4).
+   - **Accepted (decision 11):** anyone with write access is trusted. The validator and the journal line stay, as a check against a broken row, not an attacker.
+2. **"Push at Stop" (Q6 = A) contradicts "hooks never reach the network".** The Stop hook can only add to the outbox. The push happens at the next `state.py` command. This design follows the constraint: what a hook writes after the last `state.py` command, such as `decision` counters, can be lost when a container is reclaimed. **Accepted (decision 12).**
+3. **This reverses a decision of storage-modes.** "Never pushed: … a task still in flight" (`storage-modes.md:97`) and "Hot state is per clone" (line 145). This spec replaces them for `db-shared`, so that spec needs a `Revised` line pointing here when WP1 lands. **Accepted (decision 13).**
+4. **Handoff text leaves the machine.** `handoff.md` can contain paths, code excerpts, or text the person typed. Today it stays local. In `db-shared` it gets the same exposure as `task.md` already has at close. The description of the mode in `/rr-setup` should say so (WP4). **Resolved (decision 14):** only `handoff --push` sends it (R11).
 5. **The design was written by this session, which runs on the STRONG model.** No separate `architect` agent was used: `choice ask --kind architect` printed `architect=off`, and the STRONG model was the same.
 
 ## Open questions
