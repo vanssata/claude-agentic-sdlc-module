@@ -88,12 +88,9 @@ Run the suite to the end and fix every failure before you push.
   `skills/ai-task/memory_sync.py`, which the pre-push shim runs by path and so
   stays where it is; the map is in [docs/architecture.md](docs/architecture.md).
   A change goes in the module that owns the function.
-  `tests/fixtures/memory/partition.json` is the authority;
-  `tests/test_memory_layout.py` checks it and the import graph, and
-  `tests/test_memory_sync_characterization.py` the output against the golden in
-  `tests/fixtures/memory/goldens/sync/`. Run them with `python3 -I
-  tests/run_suite.py tests/test_memory_*.py`; after a change meant to move the
-  behaviour, `UPDATE_GOLDENS=1` re-records the golden.
+  `tests/test_memory_sync.py` and the other `tests/test_memory_*.py` suites
+  pin its behaviour; there is no layout test or golden any more. Run them with
+  `python3 -I tests/run_suite.py tests/test_memory_*.py`.
 - **The runtime gate** is the entry `hooks/runtime-gate.py` and eight modules
   `hooks/guard/runtime_*.py` (layers 0 to 4); the map is in
   [docs/architecture.md](docs/architecture.md). A change goes in the module that
@@ -102,12 +99,10 @@ Run the suite to the end and fix every failure before you push.
 - **The path guard** is the entry `hooks/guard/paths.py` (`PathGuard` and
   `check`) and eight sibling modules `hooks/guard/paths_*.py` (layers 0 to 2);
   the map is in [docs/architecture.md](docs/architecture.md). A change goes in
-  the module that owns the function. `tests/fixtures/guard/partition.json` is
-  the authority and `tests/test_guard_layout.py` checks it. A move between the
-  modules is proved by the golden plus that suite, with `partition.json` changed
-  to the new home. `python3 -I tests/test_guard_layout.py --moved-from <rev>`
-  compares the modules with the single-file `paths.py` of `<rev>`: it proved the
-  WP5 split and works only against a revision from before it.
+  the module that owns the function. The golden of
+  `tests/test_guard_characterization.py` is what proves a move between the
+  modules: it must stay byte for byte. There is no layout test or
+  `partition.json` for the guard any more.
 - **The state machine** is the package `skills/ai-task/rr_state/` (layers 0 to 9,
   imports only downward) behind the entry `skills/ai-task/state.py`, a shim; the
   map is in [docs/architecture.md](docs/architecture.md). A change goes in the

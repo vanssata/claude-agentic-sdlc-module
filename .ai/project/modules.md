@@ -7,7 +7,7 @@ Mode is what `state.py weight` gives. Hooks and skills changes are weighed by th
 - **Purpose**: allow/deny each tool call. Checks, in order: decision, git, paths, scope.
 - **Lives in**: `hooks/ai-guard.py`, `hooks/guard/` (`common.py` payload; `ere.py` POSIX ERE with glibc semantics; `git.py`; `paths.py` + `paths_bash/classify/fs/interp/movers/human.py`; `scope.py`; `dialog.py`; `decision.py`)
 - **Owns the data**: none; reads `.ai/policies/path-guard.json`, the consent ledger, the decision file, `state.json` (scope)
-- **Tests**: `test_ai_git_guard`, `test_ai_path_guard`, `test_ai_scope_guard` (5 tests, 136 lines), `test_guard_characterization` (golden + `TestTimed`), `test_guard_differential`, `test_guard_layout`, `test_ere_unit`
+- **Tests**: `test_ai_git_guard`, `test_ai_path_guard`, `test_ai_scope_guard` (5 tests, 136 lines), `test_guard_characterization` (golden + `TestTimed`), `test_guard_differential`, `test_ere_unit`
 - **Notes**: the golden `tests/fixtures/guard-characterization/golden.txt` is byte-compared and re-recorded only with `tools/golden-diff.py --record`. Behaviour 0 = golden byte-identical. INFERENCE: the scope guard's dedicated suite is thin (5 tests); the golden may cover more.
 
 ## Runtime, dialog and context gates
@@ -33,7 +33,7 @@ Mode is what `state.py weight` gives. Hooks and skills changes are weighed by th
 
 - **Lives in**: `skills/ai-task/memory_*.py` (store, format, compact, export, sync, verify, cleanup, migrate, packages, risks, config, hook, io, status); command `rr_state/memory_cmd.py`; git hook `hooks/memory-pre-push.py`
 - **Owns the data**: `.ai/memory/`, `.ai/local/memory/`, `.ai/policies/memory.json` (schema 1)
-- **Tests**: 11 `test_memory_*`, `test_benchmark_memory`
+- **Tests**: 9 `test_memory_*`
 
 ## Setup and update
 
