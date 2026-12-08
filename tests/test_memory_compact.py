@@ -21,7 +21,7 @@ LEGACY = os.path.join(mh.FIXTURES, "legacy-reports")
 
 class Fixture(unittest.TestCase):
     def setUp(self):
-        self.p = mh.Project()
+        self.p = mh.copy_project()
         self.addCleanup(self.p.close)
         for name in sorted(os.listdir(LEGACY)):
             shutil.copytree(os.path.join(LEGACY, name), self.p.path(".ai/reports/" + name))
@@ -196,7 +196,7 @@ class TestExcerpt(unittest.TestCase):
         self.assertIsNone(mc.excerpt(log, True, 0))
 
     def test_close_keeps_the_evidence_runs(self):
-        p = mh.Project()
+        p = mh.copy_project()
         self.addCleanup(p.close)
         task = p.start("evidence")
         p.flag("stepred")

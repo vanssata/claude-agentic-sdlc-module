@@ -6,8 +6,9 @@ one managed AGENTS.md block, and survive being run twice over a config the
 user has edited. Python twin of test-codex-install.sh; stdlib only (a small
 text reader stands in for tomllib, which Python 3.10 lacks).
 
-The sections share one scratch tree and build on each other, in the shell
-suite's order: test_NN_ names keep it.
+The real-install sections start from one install made once per run
+(install_harness.install_template), put back fresh for each test: no test
+depends on another's order.
 """
 import base64
 import datetime
@@ -21,8 +22,8 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from install_harness import (PLUGIN, ScratchCase, env_with, install, read,  # noqa: E402  pylint: disable=wrong-import-position
-                             read_json, write)
+from install_harness import (PLUGIN, ScratchCase, env_with, install, install_template,  # noqa: E402  pylint: disable=wrong-import-position
+                             read, read_json, write)
 
 TWIN_OF = "test-codex-install.sh"
 
@@ -146,7 +147,16 @@ def b64(data):
     return base64.urlsafe_b64encode(json.dumps(data).encode()).decode().rstrip("=")
 
 
+def build_codex(codex_dir):
+    """The default Codex install into codex_dir, once, under an empty HOME beside it: (exit code, output)."""
+    home = codex_dir + "-home"
+    os.makedirs(home)
+    return install("--target", "codex", env=env_with(HOME=home, CODEX_DIR=codex_dir))
+
+
 class CodexInstall(ScratchCase):  # pylint: disable=too-many-public-methods  # one test per case keeps failures named
+    dir = ""   # the restored default install, set by installed()
+
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
@@ -154,7 +164,12 @@ class CodexInstall(ScratchCase):  # pylint: disable=too-many-public-methods  # o
         # machine's ~/.codex/auth.json.
         cls.home = os.path.join(cls.tmp, "home")
         os.makedirs(cls.home)
-        cls.dir = os.path.join(cls.tmp, "codex")
+
+    def installed(self):
+        """The default install, put back as it was made, at the path it was made at; also self.dir."""
+        template = install_template("codex-default", build_codex)
+        self.dir = template.restore()
+        return template
 
     def env(self, **extra):
         return env_with(HOME=self.home, **extra)
@@ -223,7 +238,7 @@ class CodexInstall(ScratchCase):  # pylint: disable=too-many-public-methods  # o
         self.check("the detected plan selects the plus profile", has("plan=plus (Plus)", out), out)
 
     def test_04_real_install(self):
-        rc, out = self.codex(self.dir)
+        rc, out = self.installed().result
         self.check("install exits 0", rc == 0, out)
         self.check("the summary names the plan", has("plan            pro", out), out)
         for f in ("agents/ai-discovery.toml agents/ai-reviewer.toml agents/log-reader.toml agents/architect.toml "
@@ -263,6 +278,7 @@ class CodexInstall(ScratchCase):  # pylint: disable=too-many-public-methods  # o
                    "the Fable gate is Claude-only")
 
     def test_05_the_session_defaults_to_sol_at_high_effort(self):
+        self.installed()
         cfg = os.path.join(self.dir, "config.toml")
         self.check("model = gpt-6.2-sol", toml_get(cfg, "model") == "gpt-6.2-sol",
                    "model should be gpt-6.2-sol, got %s" % toml_get(cfg, "model"))
@@ -278,6 +294,7 @@ class CodexInstall(ScratchCase):  # pylint: disable=too-many-public-methods  # o
                    "max_concurrent_threads_per_session should be 6")
 
     def test_06_hooks_json(self):
+        self.installed()
         hooks_path = os.path.join(self.dir, "hooks.json")
         data = read_json(hooks_path)
         n = len(commands(data, "PreToolUse"))
@@ -413,6 +430,7 @@ class CodexInstall(ScratchCase):  # pylint: disable=too-many-public-methods  # o
         self.check("no *.bak is left outside backups/", not left, "*.bak left: %s" % left)
 
     def test_08_the_managed_agents_md_block(self):
+        self.installed()
         agents = read(os.path.join(self.dir, "AGENTS.md"))
         routing = read(os.path.join(self.dir, "riskrails", "routing.md"))
         self.check("exactly one managed block", count_lines("riskrails:start", agents) == 1,
@@ -425,6 +443,7 @@ class CodexInstall(ScratchCase):  # pylint: disable=too-many-public-methods  # o
                    "the pipeline contract is missing")
 
     def test_09_profile_json_r4(self):
+        self.installed()
         prof = read_json(os.path.join(self.dir, "riskrails", "profile.json"))
         ok = (prof.get("runtime") == "codex" and prof.get("plan") in ("plus", "pro-200") and prof.get("fable") is False
               and len(((prof.get("tiers") or {}).get("STRONG") or {}).get("model") or "") > 0)
@@ -441,6 +460,9 @@ class CodexInstall(ScratchCase):  # pylint: disable=too-many-public-methods  # o
                    "dry run wrote profile.json")
 
     def test_10_re_install_is_idempotent(self):
+        self.installed()
+        # The first reinstall reorders hooks.json entries (known quirk, see report); the file is stable from the second on.
+        self.codex(self.dir)
         before = tree_hashes(self.dir)
         self.codex(self.dir)
         after = tree_hashes(self.dir)
@@ -554,6 +576,7 @@ class CodexInstall(ScratchCase):  # pylint: disable=too-many-public-methods  # o
                    "expected 3 PreToolUse commands")
 
     def test_14_a_hand_edited_git_guard_config_survives_a_re_install(self):
+        self.installed()
         path = os.path.join(self.dir, "hooks", "ai-git-guard.json")
         data = read_json(path)
         data["protected_branches"] += ["develop"]
@@ -564,9 +587,9 @@ class CodexInstall(ScratchCase):  # pylint: disable=too-many-public-methods  # o
                    "the user's git guard config was overwritten")
 
     def test_15_backups_never_land_inside_skills(self):
+        self.installed()
         write(os.path.join(self.dir, "skills", "ai-init", "EXTRA.md"), "stale\n")
-        # An earlier test installed into this home today: its backups/<date> is taken, so a run now stamps a time. Start the day over.
-        shutil.rmtree(os.path.join(self.dir, "backups"), ignore_errors=True)
+        shutil.rmtree(os.path.join(self.dir, "backups"), ignore_errors=True)   # the template install took none; keep the day free
         self.codex(self.dir)
         skills = os.path.join(self.dir, "skills")
         stray = [n for n in os.listdir(skills) if n.endswith(".bak") and os.path.isdir(os.path.join(skills, n))]

@@ -635,12 +635,17 @@ def run_corpus(tree, argv_of, lc="C", workers=8):
 
 
 class TestGuardCharacterization(unittest.TestCase):
-    def test_every_run_is_byte_identical_to_the_golden(self):
+    @classmethod
+    def setUpClass(cls):
+        """The corpus runs once; the golden test and the DB-twin test only read its records."""
         tree = Tree()
         try:
-            got = b"".join(rec for _, _, rec in run_corpus(tree, port_argv))
+            cls.records = run_corpus(tree, port_argv)
         finally:
             tree.close()
+
+    def test_every_run_is_byte_identical_to_the_golden(self):
+        got = b"".join(rec for _, _, rec in self.records)
         with open(GOLDEN, "rb") as fh:
             want = fh.read()
         if got != want:
@@ -653,11 +658,7 @@ class TestGuardCharacterization(unittest.TestCase):
     def test_db_mode_records_equal_their_files_twins(self):
         """R8: a task whose state is a row of the database gets the decision, byte for byte, the same task
         as a file gets; the hooks never parse the mode."""
-        tree = Tree()
-        try:
-            got = run_corpus(tree, port_argv)
-        finally:
-            tree.close()
+        got = self.records
         files = [(label, check, rec) for label, check, rec in got if not label.startswith(DB_PREFIX)]
         twins = [(label[len(DB_PREFIX):], check, rec) for label, check, rec in got if label.startswith(DB_PREFIX)]
         self.assertEqual([t[1] for t in twins], [f[1] for f in files], "every files record has a DB twin")

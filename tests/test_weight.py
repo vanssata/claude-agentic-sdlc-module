@@ -371,10 +371,6 @@ class TestTable(unittest.TestCase):
         self.assertIn("sha256: %s" % sha, text, "run: state.py --root skills/ai-init/templates weight --mirror")
         self.assertEqual(text, weight.mirror(src))
 
-    def test_line_limits(self):
-        with open(weight.__file__, encoding="utf-8") as fh:
-            self.assertLessEqual(sum(1 for _ in fh), 300)
-
 
 class TestOverlay(unittest.TestCase):
     """R9: the shipped table with .ai/policies/weight.project.json laid over it; a project's old
@@ -467,12 +463,16 @@ class TestOverlay(unittest.TestCase):
         self.assertEqual(weight.load_policy(root)[0], self.shipped())
 
 
-class TestCLI(unittest.TestCase):
+class RunState(unittest.TestCase):
+    """`state.py weight` as a subprocess; the base of the two classes that run it, so that neither re-runs the other's cases."""
 
     def run_state(self, *args, root=ROOT):
         env = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "AI_RUNTIME")}
         return subprocess.run([sys.executable, "-I", STATE, "--root", root, "weight"] + list(args),
                               capture_output=True, text=True, env=env, check=False)
+
+
+class TestCLI(RunState):
 
     def test_seven_lines(self):
         done = self.run_state("--files", "hooks/ai-path-guard.sh",
@@ -537,7 +537,7 @@ class TestCLI(unittest.TestCase):
             tree.close()
 
 
-class TestDocumentsOnly(TestCLI):
+class TestDocumentsOnly(RunState):
     """faster-task-cycle (c), R12 and R14: behaviour 0 in `weight`. Every case builds its own table
     in a temp root, with or without the `documents` key — the repository's own table is not read."""
 

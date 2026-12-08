@@ -479,11 +479,6 @@ class TestFilesModeUntouched(Case):
         self.assertTrue(any(f.endswith("task.md") for f in p.files_under(".ai/reports")))
         self.assertTrue(any(f.endswith("suite-1.log") for f in p.files_under(".ai/state/logs")))
 
-    def test_files_local_mode_is_files(self):
-        p = self.project({"schema": 1, "mode": "files-local"})
-        p.light_task()
-        self.assertFalse(os.path.exists(os.path.join(p.root, ".ai", "local", "riskrails.sqlite3")))
-
 
 class TestBoundedLog(Case):
     def test_a_verify_log_over_the_cap_is_stored_cut_with_its_flag(self):

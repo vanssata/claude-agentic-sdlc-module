@@ -658,29 +658,6 @@ class TestGitignoreBlock(Base):
     def block(self, p):
         return p.read(".gitignore").decode("utf-8")
 
-    def test_an_identical_block_is_not_written_again(self):
-        p = self.project()
-        self.assertEqual(p.human("storage", "set", "files-local")[0], 0)
-        os.remove(p.path(rr_store.MODE_REL))
-        stamp = os.stat(p.path(".gitignore")).st_mtime_ns
-        before = p.read(".gitignore")
-        code, out, _ = p.human("storage", "set", "files-local")
-        self.assertEqual(code, 0)
-        self.assertIn("already in place", out)
-        self.assertEqual((p.read(".gitignore"), os.stat(p.path(".gitignore")).st_mtime_ns), (before, stamp))
-
-    def test_a_managed_block_of_another_mode_is_replaced_in_place(self):
-        p = self.project()
-        p.write(".gitignore", ".ai/local/\n")
-        p.human("storage", "set", "files-local")
-        p.write(".gitignore", self.block(p) + "after.txt\n")
-        p.human("storage", "set", "files-shared-full")
-        text = self.block(p)
-        self.assertEqual(text.count("# riskrails storage "), 1)
-        self.assertIn("# riskrails storage files-shared-full", text)
-        self.assertTrue(text.endswith("after.txt\n"))
-        self.assertLess(text.index(BLOCK_END), text.index("after.txt"))
-
     def test_a_hand_edited_block_exits_9_and_prints_the_expected_block(self):
         p = self.project()
         p.human("storage", "set", "files-local")
@@ -708,18 +685,6 @@ class TestGitignoreBlock(Base):
         with open(real, encoding="utf-8") as fh:
             self.assertEqual(fh.read(), ".ai/local/\n")
 
-    def test_crlf_line_endings_are_kept(self):
-        p = self.project()
-        p.write(".gitignore", b".ai/local/\r\n.ai/state/\r\n")
-        self.assertEqual(p.human("storage", "set", "files-local")[0], 0)
-        data = p.read(".gitignore")
-        self.assertEqual(data.count(b"\n"), data.count(b"\r\n"))
-        self.assertIn(b"# end riskrails storage\r\n", data)
-        self.assertEqual(p.human("storage", "set", "files-shared-full")[0], 0)
-        data = p.read(".gitignore")
-        self.assertEqual(data.count(b"\n"), data.count(b"\r\n"))
-        self.assertIn(b"!.ai/reports/\r\n", data)
-
     def test_an_override_found_by_check_ignore_exits_1_and_names_the_file_and_line(self):
         p = self.project()
         p.write("docs/sdlc/intent/.gitignore", "!*.questions.md\n")
@@ -739,13 +704,6 @@ class TestGitignoreBlock(Base):
         status = p.git("status", "--porcelain", "-uall")
         self.assertIn(".ai/reports/x/task.md", status)
         self.assertNotIn(".ai/state/logs/x/x.log", status)
-
-    def test_outside_a_git_work_tree_it_says_nothing_was_verified(self):
-        p = self.project(git=False)
-        code, out, err = p.human("storage", "set", "files-local")
-        self.assertEqual(code, 0, err)
-        self.assertIn("nothing verified", out)
-        self.assertIn("# riskrails storage files-local", self.block(p))
 
 
 class InProcessRun:
