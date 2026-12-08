@@ -426,7 +426,10 @@ class InstallDryRun(ScratchCase):  # pylint: disable=too-many-public-methods  # 
                   "hooks/guard/paths_base.py", "hooks/guard/paths_fs.py", "hooks/guard/paths_shell.py",
                   "hooks/guard/paths_human.py", "hooks/guard/paths_interp.py",
                   "hooks/guard/paths_classify.py", "hooks/guard/paths_movers.py",
-                  "hooks/guard/paths_bash.py"]:
+                  "hooks/guard/paths_bash.py",
+                  "hooks/guard/runtime_budget.py", "hooks/guard/runtime_claude.py", "hooks/guard/runtime_codex.py",
+                  "hooks/guard/runtime_conf.py", "hooks/guard/runtime_line.py", "hooks/guard/runtime_quota.py",
+                  "hooks/guard/runtime_store.py", "hooks/guard/runtime_task.py"]:
             self.ok("$f installed", os.path.exists(os.path.join(d, f)), f + " missing", {"$f": f})
         self.ok("hooks are executable", is_x(os.path.join(d, "hooks", "ai-guard.py")), "hooks should be executable")
         # The installed hooks/ai-guard.py and its guard/ package must run, not only

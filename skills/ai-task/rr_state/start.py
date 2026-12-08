@@ -111,6 +111,10 @@ def cmd_start(args, root, rt=rr_runtime.Runtime()):
     if args.amend:
         if args.plan_doc:
             fs.die("--plan-doc belongs to the start of a task: --amend only widens the task in flight")
+        for flag, given in (("--choice", args.choice), ("--from-topic", args.from_topic)):
+            if given:
+                fs.die("%s belongs to the start of a task: --amend only widens the task in flight; set a choice "
+                       "with 'state.py choice set <kind>=<value> --by <name> --why <text>'" % flag)
         start_amend(args, root, rt=rt)
         return
     missing = [flag for flag, value in (("--goal", args.goal), ("--workflow", args.workflow),
@@ -147,7 +151,7 @@ def cmd_start(args, root, rt=rr_runtime.Runtime()):
     # task; without the batch loop a step that omits `after` waits for the step before it.
     steps = task.parse_steps(args.steps, args.plan_file, chain=not batch["on"])
     implied = task.order_shared_files(steps, not batch["on"])
-    task.check_steps(steps, implied)
+    task.check_steps(steps, implied, not batch["on"])
     concrete = [f for f in files if not any(c in f for c in "*?[")]
     try:
         result = rr_policy.weigh(root, concrete, parse_declares(args.declare), args.goal, policy,

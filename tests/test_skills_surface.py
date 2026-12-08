@@ -256,13 +256,18 @@ class TestNewSkills(unittest.TestCase):
         """The batch loop's skill names the state.py commands it runs, and each
         one is a subcommand state.py accepts (docs/sdlc/specs/batch-build.md R12)."""
         text = read("rr-build-all").replace("\n  ", " ").replace(" \\\n", " ")
-        for phrase in ("$STATE steps --ready", "$STATE batch off --by", "--batch --by", "$STATE step-done",
-                       "$STATE start --amend --files", "$STATE verify --scope all --after-fix",
-                       "$STATE review --closes", "agents/implementer.md", "batch.review_rounds_max",
+        for phrase in ("$STATE batch off --by", "--batch --by", "$STATE step-done",
+                       "$STATE verify --scope all --after-fix",
+                       "$STATE review --closes", "batch.review_rounds_max",
                        "batch.max_suite_runs", "batch.parallel", "batch.tier", "batch.default"):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
         self.assertNotIn("Sonnet", text, "tiers, never models (Codex runs the same text)")
+        with open(os.path.join(ROOT, "ai", "workers.md"), encoding="utf-8") as fh:
+            workers = fh.read().replace("\n  ", " ")
+        for phrase in ("$STATE steps --ready", "$STATE start --amend --files", "agents/implementer.md"):
+            with self.subTest(phrase=phrase, file="workers.md"):      # §3 points here; the wave rules live there
+                self.assertIn(phrase, workers)
         state_py = os.path.join(SKILLS, "ai-task", "state.py")
         usage = {name: subprocess.run([sys.executable, "-I", state_py, name, "--help"], capture_output=True,
                                       text=True, check=False) for name in ("steps", "batch", "start")}
@@ -331,7 +336,40 @@ class TestNewSkills(unittest.TestCase):
         self.assertIn("/rr-ship", pass_item)
         self.assertIn("§0", pass_item)
         self.assertNotIn("directly", pass_item)
-        self.assertIn("prints `off`", pass_item)          # the one-call chain only when simplify asks nothing
+        # the one-call chain only when the ask prints skip or done; `off` is never printed, `run` may not have run
+        self.assertIn("`simplify=skip` or `simplify=done`", pass_item)
+        self.assertNotIn("prints `off`", pass_item)
+
+    def test_the_batch_loop_points_at_workers_md(self):
+        # §3 and §4 are pointers: the wave and fixer rules live in ai/workers.md, once.
+        text = read("rr-build-all")
+        waves = text[text.index("## 3."):text.index("## 4.")]
+        fixers = text[text.index("## 4."):text.index("## 5.")]
+        for part, head in ((waves, "Waves"), (fixers, "Fixers")):
+            self.assertIn("workers.md", part)
+            self.assertIn("**%s**" % head, part)
+        self.assertNotIn("cap.n", waves, "the cap rule is workers.md's")
+        with open(os.path.join(ROOT, "ai", "workers.md"), encoding="utf-8") as fh:
+            headings = fh.read().split("\n")
+        for head in ("## Waves", "## Fixers"):
+            self.assertIn(head, headings)
+
+    def test_the_picks_and_the_plan_texts_match_the_code(self):
+        flat = lambda name: " ".join(read(name).split())
+        # --from-topic carries what START_KINDS says, and not simplify
+        build_all = flat("rr-build-all")
+        self.assertIn("(workers, research, architect)", build_all)
+        self.assertIn("not simplify", build_all)
+        self.assertIn("/rr-ship` §0", build_all)
+        # the research ask comes before plan mode; the project-default command carries --root
+        plan = flat("rr-plan")
+        self.assertLess(plan.index("--kind research --stage plan"), plan.index("`EnterPlanMode`"))
+        self.assertRegex(plan, r"workers --set architect=on --root <project>")
+        self.assertIn("`--via self` is refused for the workers, research and architect picks", flat("rr-spec"))
+        ship = flat("rr-ship")
+        self.assertIn("`simplify: off`", ship)
+        self.assertIn("has not started", ship)
+        self.assertIn("was already started", ship)
 
     def test_spec_and_plan_ask_the_architect_model(self):
         # The architect pick is asked before `architect` starts, in both skills; the plan records it.

@@ -101,7 +101,8 @@ verdict, each MEDIUM and LOW is one `$STATE memory risk add`
 
 - **pass:** `/rr-ship`, starting at its §0 (Simplify: the question is asked in every
   mode before close); the verdict is already recorded. Never `$STATE close` straight from here. Only
-  when `choice ask --kind simplify --stage close` prints `off`, or the pick is already recorded, may
+  when `choice ask --kind simplify --stage close` prints `simplify=skip` or `simplify=done` (a recorded `run` is not enough: the pass may not
+  have run) may
   §3's `review --verdict pass … <<'EOF' && $STATE close` record and close in one call
   (`review` exits 0 for every verdict, so that chain is for `pass` only); otherwise it would skip the question.
 - **pass_with_findings:** fix every in-scope HIGH in one batch, then

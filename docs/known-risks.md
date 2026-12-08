@@ -236,6 +236,17 @@ enforced.
 the quota with its `stale` and `resets_at` fields, not as a hard figure.
 **Source.** WP5 spec, accepted concerns 1, 3 and 4; `hooks/runtime-gate.py`.
 
+## A missing runtime module silences the runtime gate
+
+**Risk.** When a `hooks/guard/runtime_*.py` module is missing (a hand copy of
+`runtime-gate.py`, or the moment during an update), `runtime-gate.py` does
+nothing and exits 0. The statusline, including the user's own `--then`
+command, is blank until the install is complete. The same happens when the hook
+is a symlink without `guard/` beside it and runs under `python3 -I`; no shipped
+hook entry does that.
+**What to do.** Reinstall with `npx riskrails`.
+**Source.** WP6 plan, D5; its review, L4.
+
 ## The usage report's parse cache trusts mtime and size
 
 **Risk.** `usage-report.py` keeps each transcript's parse state on disk, keyed

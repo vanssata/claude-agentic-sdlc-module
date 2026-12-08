@@ -1,6 +1,6 @@
 """questions_cmd: the question file's commands -- ask, answer, the sync of hand edits, and the gate closed from its own answer line.
 
-shell: append_asked, cmd_ask, default_command, announce_pick, refresh_task_md, apply_answers, cmd_answer, sync_answers, cmd_questions, close_gate_from_file, choice_context, choice_line, cmd_choice, choice_show, choice_ask, offer_choice_dialog, choice_set, set_topic_pick
+shell: append_asked, cmd_ask, default_command, announce_pick, refresh_task_md, topic_pick, apply_answers, cmd_answer, sync_answers, cmd_questions, close_gate_from_file, choice_context, choice_line, cmd_choice, choice_show, choice_ask, offer_choice_dialog, choice_set, answer_pending, settle_decisions, set_topic_pick
 """
 import contextlib
 import json
@@ -9,6 +9,7 @@ import shlex
 import sys
 
 from rr_state import choices, dialog, fs, gate, handoff, journal, locks, report, task
+from rr_state import ledger as rr_ledger
 from rr_state import policy as rr_policy
 from rr_state import profile
 from rr_state import questions as rr_questions
@@ -140,10 +141,10 @@ def cmd_ask(args, root, rt=rr_runtime.Runtime()):
         print("WAITING_FOR_ANSWERS %s %s" % (relative, " ".join(new_ids)))
 
 
-def default_command(kind, value):
-    """The human's command that writes the project default (rr-setup's setup.py, beside this skill)."""
+def default_command(root, kind, value):
+    """The human's command that writes the project default (rr-setup's setup.py, beside this skill), for this project."""
     setup = os.path.join(os.path.dirname(os.path.dirname(fs.ENTRY)), "rr-setup", "setup.py")
-    return "python3 %s workers --set %s=%s" % (shlex.quote(setup), kind, value)
+    return "python3 %s workers --set %s=%s --root %s" % (shlex.quote(setup), kind, value, shlex.quote(root))
 
 
 def refresh_task_md(root, state):
@@ -152,12 +153,17 @@ def refresh_task_md(root, state):
         report.write_task_md(root, state)
 
 
-def announce_pick(pick, in_flight):
+def announce_pick(root, pick, in_flight):
     """Option D of workers, option C of architect (a project default): state.py never writes workers.json; it
     prints the command to run."""
     if pick and pick[3]:
         print("DEFAULT_REQUESTED %s=%s — %s: %s" % (pick[0], pick[2], "run it after the task closes" if in_flight else "run it now",
-                                                    default_command(pick[0], pick[2])))
+                                                    default_command(root, pick[0], pick[2])))
+
+
+def topic_pick(question):
+    """The pick a topic's keyed question means (what announce_pick reads), None for an unkeyed or unanswered one."""
+    return choices.pick_of(question["key"], question["choice"]) if question["key"] and question["choice"] else None
 
 
 def apply_answers(lines, by_id, assignments, args, relative):
@@ -197,6 +203,10 @@ def cmd_answer(args, root, rt=rr_runtime.Runtime()):
             assignments.append(rr_questions.parse_assignment(token))
         if not assignments:
             fs.die("answer takes Q1=B …, or --prose \"1B 2A 3: text\"")
+        keyed = [qid for qid, _, _ in assignments if (by_id.get(qid) or {}).get("key")]
+        if args.via == "self" and keyed:
+            fs.die("%s: a workers, research or architect pick is the human's, not the model's own: relay it with "
+                   "--via picker or --via prose" % ", ".join(keyed))
         apply_answers(lines, by_id, assignments, args, os.path.relpath(path, root))
         rr_questions.write_questions(path, lines)
         lines, questions = rr_questions.parse_questions(path)
@@ -209,15 +219,14 @@ def cmd_answer(args, root, rt=rr_runtime.Runtime()):
             journal.emit(root, state, "question_answered", "%s = %s" % (qid, question["choice"]),
                  {"id": qid, "choice": question["choice"], "text": question["text"],
                   "via": args.via, "by": args.by}, actor="agent", rt=rt)
-            announce_pick(choices.record_answer(root, state, question, args.by, args.via, rt), True)
+            announce_pick(root, choices.record_answer(root, state, question, args.by, args.via, rt), True)
         rr_questions.set_pending(root, state, questions, path)
         handoff.write_handoff(root, state, "stage", rt=rt)
         task.save(root, state)
         refresh_task_md(root, state)
     else:
         for qid, _, _ in assignments:        # a topic's file is the record; only the default's command is owed
-            question = by_id[qid]
-            announce_pick(choices.pick_of(question["key"], question["choice"]) if question["key"] and question["choice"] else None, False)
+            announce_pick(root, topic_pick(by_id[qid]), False)
     pending = [q["id"] for q in questions if rr_questions.is_pending(q)]
     print("%s answered; %s" % (", ".join(qid for qid, _, _ in assignments),
                                ("still pending: " + ", ".join(pending)) if pending else "none pending"))
@@ -267,7 +276,10 @@ def sync_answers(root, state, path, lines, questions, args, rt=rr_runtime.Runtim
             journal.emit(root, state, "question_answered", "%s = %s" % (current["id"], current["choice"]),
                  {"id": current["id"], "choice": current["choice"], "text": current["text"],
                   "via": "file", "by": args.by}, actor="human", rt=rt)
-            announce_pick(choices.record_answer(root, state, current, args.by, "file", rt), True)
+            announce_pick(root, choices.record_answer(root, state, current, args.by, "file", rt), True)
+    else:
+        for question in changed:                  # a topic's file is the record; only the default's command is owed
+            announce_pick(root, topic_pick(question), False)
     return changed + gates
 
 
@@ -399,6 +411,8 @@ def choice_line(root, ctx, kind, res, stage=None):
     if res["source"] == "plan:free":
         out.append("no workers or research on this plan (%s)" % ctx["cap"]["from"])
         return out
+    if res["source"] == "upgrade":
+        return out                                    # a task started before 4.6: its steps have no order to change
     scoped = stage if kind == "research" or res["source"] == "pick:%s" % stage else None
     values = "|".join(v for v in choices.SET_VALUES[kind] if not (scoped and v == "every"))
     out.append("change: python3 %s --root %s choice set %s=%s%s%s --by <name> --why <text>" % (
@@ -437,6 +451,8 @@ def choice_ask(args, root, rt):
                "not %r" % args.kind, 2)
     ctx = choice_context(args, root, rt)
     state, stage = ctx["state"], args.stage
+    if state is not None and isinstance(state.get("choices"), dict):
+        task.claim_runtime(root, state, rt=rt)       # every ask below writes: a task handed to the other runtime is refused
     pending, free = choices.open_keys(ctx["questions"])
     results, items = [], []
     for kind in kinds:
@@ -452,8 +468,11 @@ def choice_ask(args, root, rt):
             elif kind == "simplify" and res["value"] == "run" and state is not None and not entry:
                 choices.record_pick(root, state, kind, "run", res["by"], "default", res["source"], rt)
             elif kind == "simplify" and entry.get("value") == "run" and not entry.get("tree_after"):
-                lines.insert(1, "the simplify pass was already started: what remains is `verify --scope all` and "
-                                "`choice set simplify=done`; do not simplify again unless no edit was made")
+                if entry.get("tree_before") and entry["tree_before"] == fs.current_tree(root):
+                    lines.insert(1, "the simplify pass has not started: no file changed since the pick, so run it now")
+                else:
+                    lines.insert(1, "the simplify pass was already started: what remains is `verify --scope all` and "
+                                    "`choice set simplify=done`; do not simplify again unless no edit was made")
             results.append((lines, None))
         elif key in pending:
             results.append((["CHOICE_ASK %s %s" % (pending[key], kind)], None))
@@ -525,10 +544,54 @@ def choice_set(args, root, rt):
         fs.die("no task in flight: record the pick on a topic with --topic SLUG, or start the task with "
                "--choice %s=%s" % (kind, value))
     choices.record_pick(root, state, kind, value, args.by, "terminal", "choice set", rt, scope=stage, why=args.why)
+    answered, questions = answer_pending(root, state, kind, value, stage, args.by, rt)
+    if answered:
+        rr_questions.set_pending(root, state, questions, fs.questions_path(root, state, None))
     handoff.write_handoff(root, state, "stage", rt=rt)
     task.save(root, state)
     refresh_task_md(root, state)
+    settle_decisions(root, answered)
     print("CHOICE %s%s=%s source=choice set by=%s" % (kind, "." + stage if stage else "", value, args.by))
+
+
+def answer_pending(root, state, kind, value, stage, by, rt):
+    """The pending keyed questions a `choice set` pick answers, with the letter that means its value: a pick without
+    --stage answers every one of its kind, a pick with --stage only the question keyed `<kind>.<stage>`. The answer
+    line is the human's pick relayed (via prose); the pick itself was recorded once by the caller. Returns
+    (the answered ids, every question of the file)."""
+    path = fs.questions_path(root, state, None)
+    answered = []
+    with locks.question_lock(path):
+        lines, questions = rr_questions.parse_questions(path)
+        for question in questions:
+            parsed = choices.parse_key(question["key"])
+            if not parsed or parsed[0] != kind or not rr_questions.is_pending(question):
+                continue
+            if stage is not None and question["key"] != choices.key_for(kind, stage, per_stage=True):
+                continue
+            letter = choices.letter_for(question["key"], value, stage is None)
+            if letter:
+                lines[question["answer_at"]] = rr_questions.answer_line(letter, None, by, "prose")
+                answered.append(question["id"])
+        if answered:
+            rr_questions.write_questions(path, lines)
+            lines, questions = rr_questions.parse_questions(path)
+    by_id = {q["id"]: q for q in questions}
+    for qid in answered:
+        journal.emit(root, state, "question_answered", "%s = %s" % (qid, by_id[qid]["choice"]),
+                     {"id": qid, "choice": by_id[qid]["choice"], "text": by_id[qid]["text"], "via": "prose", "by": by},
+                     actor="agent", rt=rt)
+    return answered, questions
+
+
+def settle_decisions(root, question_ids):
+    """The open dialog decisions of the questions a `choice set` answered are settled: a later pick of one cannot
+    overwrite the answer."""
+    if not question_ids:
+        return
+    for decision in rr_ledger.read_decisions(root)["open"]:
+        if decision.get("question_id") in question_ids:
+            dialog.settle_decision(root, decision["id"], "answered")
 
 
 def set_topic_pick(args, root, rt, kind, value):
@@ -548,6 +611,6 @@ def set_topic_pick(args, root, rt, kind, value):
     with locks.question_lock(ctx["path"]):
         lines, questions = rr_questions.parse_questions(ctx["path"])
         target = [q for q in questions if q["key"] == key][-1]       # the one just asked, or the newest of the kind
-        lines[target["answer_at"]] = rr_questions.answer_line(letter, None, args.by, "self")
+        lines[target["answer_at"]] = rr_questions.answer_line(letter, None, args.by, "prose")
         rr_questions.write_questions(ctx["path"], lines)
     print("CHOICE %s=%s source=choice set by=%s" % (key, value, args.by))

@@ -116,7 +116,6 @@ modules to split. Measured with `wc -l` on 2026-11-15, the non-test `.py` and
 | File | Lines |
 |---|---|
 | `bin/riskrails.js` | 1792 |
-| `hooks/runtime-gate.py` | 1362 |
 | `skills/ai-task/memory_compact.py` | 993 |
 | `skills/usage-report/usage-report.py` | 927 |
 | `skills/rr-setup/setup.py` | 846 |
@@ -126,7 +125,7 @@ modules to split. Measured with `wc -l` on 2026-11-15, the non-test `.py` and
 | `hooks/guard/common.py` | 640 |
 | `hooks/guard/ere.py` | 611 |
 
-These are facts to start from, not limits. `runtime-gate.py` is a standalone
-hook for two runtimes and must stay one file (`.pylintrc`), so its split is the
-open question. Record: `docs/sdlc/specs/ui-first-approvals.md`, R28 and
+These are facts to start from, not limits. `hooks/runtime-gate.py` (1362 lines
+then) is no longer on the list: it was split on 2026-12-04
+(`docs/sdlc/plans/small-oop-modules-wp6.md`). Record: `docs/sdlc/specs/ui-first-approvals.md`, R28 and
 "Open questions".

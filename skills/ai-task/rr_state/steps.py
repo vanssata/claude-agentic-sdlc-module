@@ -80,8 +80,11 @@ def cmd_steps(args, root, rt=rr_runtime.Runtime()):
                                     runtime=rr_runtime.own_runtime(runtime=rt.name))
         for warning in cap.pop("warnings"):
             print(warning, file=sys.stderr)
+        shown_policy = rr_policy.batch_policy(rr_policy.weight_policy(root))
+        if cap["n"] >= 3 and shown_policy["tier"] in ("STRONG", "EXPERT"):
+            shown_policy["tier"] = "BALANCED"
         print(json.dumps({"task_id": state["task_id"], "batch": rr_policy.batch_on(state), "ready": ready, "steps": steps,
-                          "batch_policy": rr_policy.batch_policy(rr_policy.weight_policy(root)), "cap": cap},
+                          "batch_policy": shown_policy, "cap": cap},
                          indent=2, ensure_ascii=False))
         return
     if args.ready:
