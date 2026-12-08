@@ -15,6 +15,8 @@ metadata:
 <the fact; for feedback/project add **Why:** and **How to apply:** lines>
 ```
 
+- Where this project uses notes (`state.py note status` says so), a new note goes to `state.py note put`,
+  not to this directory; this advice is for a project without them.
 - Keep `MEMORY.md` as the index: one line per memory, no content.
 - Put machine-local notes in `local/` (git-ignored).
 - Do not record what the repo already says (code structure, git history, the

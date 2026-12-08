@@ -1,17 +1,19 @@
 $ state.py --help
 exit 0
 --- stdout
-usage: state.py [-h] [--root ROOT] [--runtime {claude,codex}] {step-done,ask,answer,choice,questions,handoff,profile,weight,event,approve,reject,close,start,steps,batch,verify,review,status,decision,consent,recall,memory,storage} ...
+usage: state.py [-h] [--root ROOT] [--runtime {claude,codex}] {step-done,ask,answer,choice,questions,handoff,profile,weight,event,approve,reject,close,start,steps,batch,verify,review,status,decision,consent,recall,memory,note,storage} ...
 
 Task state for /rr-build — the small, machine-readable record of one task.
 
 positional arguments:
-  {step-done,ask,answer,choice,questions,handoff,profile,weight,event,approve,reject,close,start,steps,batch,verify,review,status,decision,consent,recall,memory,storage}
+  {step-done,ask,answer,choice,questions,handoff,profile,weight,event,approve,reject,close,start,steps,batch,verify,review,status,decision,consent,recall,memory,note,storage}
     choice              the workers, research, simplify and architect picks
                         (docs/sdlc/specs/parallel-light-workers.md)
     recall              what the record holds about these files, within a
                         token budget
     memory              the compact project record (docs/local-memory.md)
+    note                durable notes of the project, kept outside git
+                        (docs/notes.md)
     storage             where the task record is kept (docs/storage.md)
 
 options:
@@ -372,7 +374,7 @@ options:
 $ state.py recall --help
 exit 0
 --- stdout
-usage: state.py recall [-h] [--files FILES] [--budget BUDGET] [--kinds KINDS] [--all-risks] [--offset OFFSET] [--json]
+usage: state.py recall [-h] [--files FILES] [--budget BUDGET] [--kinds KINDS] [--all-risks] [--offset OFFSET] [--json] [--goal GOAL]
 
 options:
   -h, --help       show this help message and exit
@@ -382,6 +384,7 @@ options:
   --all-risks
   --offset OFFSET
   --json
+  --goal GOAL
 --- stderr
 
 $ state.py memory --help
@@ -620,6 +623,192 @@ options:
   -h, --help     show this help message and exit
   --field FIELD
   --why WHY
+--- stderr
+
+$ state.py note --help
+exit 0
+--- stdout
+usage: state.py note [-h] {put,show,search,retract,status,bind,unbind,import,export,verify,rebuild,erase} ...
+
+positional arguments:
+  {put,show,search,retract,status,bind,unbind,import,export,verify,rebuild,erase}
+    put                 add a note, or a new revision of one (--rev, the
+                        revision you read)
+    show                one note, with its revision; --history lists every
+                        revision
+    search              notes that hold every word; no words lists them
+    retract             withdraw a note and keep its history
+    status              the database, the copies and the counts
+    bind                the human's, from a terminal or as the command they
+                        picked: make a feedback note's description a rule
+    unbind              the human's, from a terminal or as the command they
+                        picked: remove a rule
+    import              read Claude memory files (--from DIR, --archive FILE)
+                        into notes; --check writes nothing
+    export              write one memory-format file per live note into a
+                        directory outside the project
+    verify              check the database, the hashes and the copies; read-
+                        only
+    rebuild             the human's, from a terminal: restore the database
+                        from the copies
+    erase               the human's, from a terminal: remove a note for good
+
+options:
+  -h, --help            show this help message and exit
+--- stderr
+
+$ state.py note put --help
+exit 0
+--- stdout
+usage: state.py note put [-h] [--file FILE] [--type {user,feedback,project,reference}] [--description DESCRIPTION] [--body BODY] [--files FILES] [--rev REV] name
+
+positional arguments:
+  name
+
+options:
+  -h, --help            show this help message and exit
+  --file FILE           a file in the memory format, or - for stdin
+  --type {user,feedback,project,reference}
+  --description DESCRIPTION
+  --body BODY
+  --files FILES         the files the note is about, "a,b"
+  --rev REV
+--- stderr
+
+$ state.py note show --help
+exit 0
+--- stdout
+usage: state.py note show [-h] [--rev REV] [--history] [--json] name
+
+positional arguments:
+  name
+
+options:
+  -h, --help  show this help message and exit
+  --rev REV
+  --history
+  --json
+--- stderr
+
+$ state.py note search --help
+exit 0
+--- stdout
+usage: state.py note search [-h] [--type {user,feedback,project,reference}] [--all] [--limit LIMIT] [--offset OFFSET] [--json] [words ...]
+
+positional arguments:
+  words
+
+options:
+  -h, --help            show this help message and exit
+  --type {user,feedback,project,reference}
+  --all                 retracted notes too
+  --limit LIMIT
+  --offset OFFSET
+  --json
+--- stderr
+
+$ state.py note retract --help
+exit 0
+--- stdout
+usage: state.py note retract [-h] --why WHY name
+
+positional arguments:
+  name
+
+options:
+  -h, --help  show this help message and exit
+  --why WHY
+--- stderr
+
+$ state.py note status --help
+exit 0
+--- stdout
+usage: state.py note status [-h] [--json]
+
+options:
+  -h, --help  show this help message and exit
+  --json
+--- stderr
+
+$ state.py note bind --help
+exit 0
+--- stdout
+usage: state.py note bind [-h] [--sha SHA] name
+
+positional arguments:
+  name
+
+options:
+  -h, --help  show this help message and exit
+  --sha SHA   the first 12 hex characters of the rule text's sha256
+--- stderr
+
+$ state.py note unbind --help
+exit 0
+--- stdout
+usage: state.py note unbind [-h] [--sha SHA] name
+
+positional arguments:
+  name
+
+options:
+  -h, --help  show this help message and exit
+  --sha SHA   the first 12 hex characters of the rule text's sha256
+--- stderr
+
+$ state.py note import --help
+exit 0
+--- stdout
+usage: state.py note import [-h] [--from SOURCE] [--archive ARCHIVE] [--check]
+
+options:
+  -h, --help         show this help message and exit
+  --from SOURCE      a Claude memory directory of Markdown files
+  --archive ARCHIVE  the sqlite file of claude-memory-archive
+  --check            write nothing; exit 0 only when every source note is
+                     imported and identical
+--- stderr
+
+$ state.py note export --help
+exit 0
+--- stdout
+usage: state.py note export [-h] --out OUT
+
+options:
+  -h, --help  show this help message and exit
+  --out OUT   the directory; outside every checkout, or ignored by git
+--- stderr
+
+$ state.py note verify --help
+exit 0
+--- stdout
+usage: state.py note verify [-h]
+
+options:
+  -h, --help  show this help message and exit
+--- stderr
+
+$ state.py note rebuild --help
+exit 0
+--- stdout
+usage: state.py note rebuild [-h]
+
+options:
+  -h, --help  show this help message and exit
+--- stderr
+
+$ state.py note erase --help
+exit 0
+--- stdout
+usage: state.py note erase [-h] [--confirm-delete CONFIRM_DELETE] [--backups] name
+
+positional arguments:
+  name
+
+options:
+  -h, --help            show this help message and exit
+  --confirm-delete CONFIRM_DELETE
+  --backups             also remove the old databases kept by rebuild
 --- stderr
 
 $ state.py storage --help

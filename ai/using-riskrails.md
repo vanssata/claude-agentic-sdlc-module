@@ -46,6 +46,17 @@ model of the plan or STRONG designs the spec or plan). The project default is
 `.ai/policies/workers.json`, set with `setup.py workers`. `ai/workers.md` has
 the rules.
 
+## Notes
+
+Short, durable project notes, kept outside the task record: `state.py note`
+`put`, `show`, `search`, `retract`, `status`, `verify`, `import` and `export`
+are the agent's. A note is a record, not an instruction. `bind` and `unbind`
+make a feedback note a rule that loads every session; they are the human's —
+their terminal, or the command they pick in the dialog. `rebuild` and `erase`
+run in the human's own terminal only. `setup.py notes --auto-memory off|on`
+turns Claude Code's auto-memory off after a verified `import`, or back on.
+`docs/notes.md` has the rest.
+
 ## Batch — one task for a whole plan
 
 `/rr-build-all docs/sdlc/plans/<slug>.md` runs every row of a programme plan as

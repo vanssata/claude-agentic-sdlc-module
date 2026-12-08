@@ -6,11 +6,13 @@ matcher, the ranker's budget and the matcher (spec §D3, §D8, §I1, §I2).
 """
 import os
 import sys
+import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import memory_harness  # noqa: E402,F401  pylint: disable=wrong-import-position,unused-import
 import memory_format as mf  # noqa: E402  pylint: disable=wrong-import-position
+FACTOR = float(os.environ.get("AI_TIMED_FACTOR") or 1)
 
 
 def entry(**fields):
@@ -167,6 +169,44 @@ class TestRank(unittest.TestCase):
         text, _ = mf.rank_recall(self.items(3), ["src/a.py"], 1500, 40)
         kinds = [line.split("]")[0] for line in text.splitlines()[1:]]
         self.assertEqual(kinds, ["- [decision agent"] * 3 + ["- [task"] * 3)
+
+
+class TestUrlCredentials(unittest.TestCase):
+    """The URL-credentials pattern, the last of mf.REDACTIONS, alone."""
+    URL = mf.REDACTIONS[-1]
+    SMALL = 40 * 1024
+    SIZE = 500 * 1024
+
+    def bodies(self, size):
+        return {
+            "a.": "a." * (size // 2),
+            "a-": "a-" * (size // 2),
+            "a. then no @": "a." * (size // 4) + "://b:" + "c" * (size // 2),
+        }
+
+    def timed(self, size, max_s):
+        for label, body in self.bodies(size).items():
+            start = time.perf_counter()
+            self.URL.sub("[redacted]", body)
+            took = time.perf_counter() - start
+            self.assertLess(took, max_s * FACTOR, "%s at %d bytes took %.2f s (budget %.1f s)"
+                            % (label, size, took, max_s * FACTOR))
+
+    def test_stays_linear(self):
+        # The small size first: a quadratic pattern fails here, in seconds, and never reaches 500 KB.
+        self.timed(self.SMALL, 0.5)
+        self.timed(self.SIZE, 1)
+
+    def test_hides_the_password_for_every_scheme_length(self):
+        secret = "pw" + "Zq7" + "xK"
+        for n in (5, 64, 65, 300):
+            for kind, scheme in (("letters", "a" * n), ("dotted", ("a." * n)[:n])):
+                text = "see " + scheme + "://user:" + secret + "@host/x end"
+                out = mf.redact(text)
+                self.assertNotIn(secret, out, "%s %d" % (kind, n))
+                self.assertIn("host/x end", out, "%s %d" % (kind, n))
+                if n <= 64:
+                    self.assertEqual(out, "see [redacted]host/x end", "%s %d" % (kind, n))
 
 
 class TestLongLine(unittest.TestCase):

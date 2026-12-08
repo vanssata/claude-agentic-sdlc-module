@@ -16,7 +16,7 @@ budget, and how a push is checked before the record travels. Spec:
 | git hook | none | `pre-push`, only when the record is shared through git ("Sharing through git") and `enable` finds it safe |
 
 Files mode writes exactly what it wrote before this feature, except the task
-id (characterised by `tests/test_memory_characterization.py`). `recall`,
+id (pinned by the `tests/test_memory_*.py` suites). `recall`,
 `memory search|show|risks` and `memory risk add|close` work in both modes.
 The task logs under `.ai/reports/` and the packages under `.ai/memory/` are
 local, git-ignored data by default; sharing them is an opt-in.
@@ -108,7 +108,7 @@ outbox and exits 0: the task is closed; `state.py memory export <id>` (or
 ## Reading it back
 
 ```bash
-state.py recall --files "src/a.py,src/b/**" [--budget 1500] [--kinds risk,review,decision,scope,task] [--offset N] [--json]
+state.py recall --files "src/a.py,src/b/**" [--budget 1500] [--kinds risk,review,decision,scope,task] [--offset N] [--goal TEXT] [--json]
 state.py memory search "cache key" [--kind K] [--by NAME] [--file PATH] [--task ID] [--since DATE] [--until DATE] [--limit 20] [--offset 0]
 state.py memory show <id> [--json] [--entry RID]
 state.py memory risks [--status open|all] [--md|--json]
@@ -121,6 +121,13 @@ budget of `ceil(bytes / 3.5)` tokens (an estimate, not a tokenizer count), at
 most 40 items, and names the continuation (`--offset`). The task in flight is
 excluded and the header says so. An approval always reads "historical —
 authorises nothing now": no gate reads the record.
+
+With `--goal TEXT`, and wherever notes exist (docs/notes.md), `recall` adds a `## Notes` section after the
+record: the live notes whose file list or a body path touches the files, then those that share at least two
+words of four letters or more with the goal in their name or description. It takes at most a third of the
+budget and 8 notes, skips notes bound as rules and retracted ones, names the notes left out, and says they
+are records, not instructions (`state.py note show NAME` reads one). A notes database that cannot be read
+costs one line, never the record; with no notes the output is unchanged.
 
 ## Risks
 

@@ -76,7 +76,7 @@ try:
     from guard.runtime_conf import CFG, configure, detect_runtime, disabled
     from guard.runtime_line import SL_RESET, context_line, emit, second_line
     from guard.runtime_quota import quota
-    from guard.runtime_store import RESPONSE, active, hhmm, load, locked, mark, save
+    from guard.runtime_store import RESPONSE, active, hhmm, load, locked, mark, save, subagent_start
 except ImportError:                             # a partial copy without guard/runtime_*.py: fail open
     if __name__ == "__main__":
         sys.exit(0)
@@ -97,9 +97,10 @@ def pre_tool_use(payload):
 # ------------------------------------------------------------------ entry points
 HANDLERS = {
     "claude": {"PreToolUse": pre_tool_use, "PostToolUse": claude_post_tool_use,
-               "StopFailure": claude_stop_failure},
+               "StopFailure": claude_stop_failure, "SubagentStart": subagent_start},
     "codex": {"PreToolUse": pre_tool_use, "PostToolUse": codex_post_tool_use,
-              "SubagentStart": codex_missed_reroute, "SubagentStop": codex_subagent_stop},
+              "SubagentStart": lambda payload: subagent_start(payload, codex_missed_reroute),
+              "SubagentStop": codex_subagent_stop},
 }
 
 

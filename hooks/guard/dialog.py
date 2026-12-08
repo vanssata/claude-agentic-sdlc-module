@@ -48,6 +48,8 @@ INTERPRETER_FLAG_RE = re.compile(r"^-[IS]+$")
 PUSH_REF_RE = re.compile(r"^[A-Za-z0-9._/-]+$")
 NPX_PACKAGE_RE = re.compile(r"^riskrails@[0-9A-Za-z.+-]+$")
 BATCH_ON = {"--by": True, "--why": False}   # `batch on` options, each at most once; True = required. rr_state/labels.py keeps the same table
+NOTE_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")   # rr_state/labels.py keeps a copy
+NOTE_SHA_RE = re.compile(r"[0-9a-f]{12}")
 STORAGE_MODES = ("files-local", "files-shared-light", "files-shared-full", "db-local", "db-shared")   # rr_store.MODES; rr_state/labels.py keeps a copy
 TS = "%Y-%m-%dT%H:%M:%SZ"
 
@@ -326,14 +328,14 @@ def validate_label(label):
     if state_label_ok(tokens):
         return None
     return ("a label starts with git commit, git push, a human-only state.py command (approve, reject, "
-            "profile set, verify/review/start --by, batch on --by, memory enable, storage migrate --to <mode> --apply) or npx riskrails@<v>")
+            "profile set, verify/review/start --by, batch on --by, memory enable, storage migrate --to <mode> --apply, note bind|unbind <name> --sha <12 hex>) or npx riskrails@<v>")
 
 
 def state_label_ok(tokens):
     """python3 [-I|-S…] <…/state.py> approve|reject|profile set|verify --by|
     review --by|start --mode … --by|batch on --by S [--why S]|memory enable [--author S] [--period month|quarter|year]
     [--index none|sqlite]: each option at most once, as two words, in any order, and no other
-    memory verb; storage migrate --to <MODE> --apply, exactly. rr_state/labels.py keeps the same rule;
+    memory verb; storage migrate --to <MODE> --apply, exactly; note bind|unbind <name> --sha <12 hex>, exactly. rr_state/labels.py keeps the same rule;
     tests/test_dialog_contract.py pins the two equal."""
     if not tokens or not INTERPRETER_RE.match(tokens[0]):
         return False
@@ -345,6 +347,9 @@ def state_label_ok(tokens):
     rest = tokens[i + 1:]
     while rest[:1] in (["--root"], ["--runtime"]) and len(rest) >= 2:
         rest = rest[2:]
+    if rest[:1] == ["note"]:
+        return (len(rest) == 5 and rest[1] in ("bind", "unbind") and bool(NOTE_NAME_RE.fullmatch(rest[2]))
+                and rest[3] == "--sha" and bool(NOTE_SHA_RE.fullmatch(rest[4])))
     if rest[:2] == ["storage", "migrate"]:
         return len(rest) == 5 and rest[2] == "--to" and rest[3] in STORAGE_MODES and rest[4] == "--apply"
     if rest[:2] == ["batch", "on"]:
@@ -704,7 +709,7 @@ GIT_CONSENT_RE = re.compile(
     r"(?:^|[|;&(\n]|\$\()\s*(?:(?:[A-Za-z_][A-Za-z0-9_]*=\S*|env|command|exec|nohup|time|sudo)\s+)*"
     r"git(?:\s+(?:-[Cc]\s+\S+|--?[A-Za-z][\w-]*(?:=\S+)?))*\s+(commit|push)(?=$|[\s|;&)])([^|;&\n)]*)")
 HUMAN_VERB_RE = re.compile(r"(^|\s)(approve|reject)(\s|$)|(^|\s)profile\s+set(\s|$)|"
-                           r"(^|\s)(verify|review|start)(\s.*)?\s--by(\s|=|$)")
+                           r"(^|\s)(verify|review|start)(\s.*)?\s--by(\s|=|$)|(^|\s)note\s+(bind|unbind)(\s|$)")
 DECISION_VERBS = ("show", "settle", "fallback")
 
 

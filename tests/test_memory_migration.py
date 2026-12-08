@@ -23,7 +23,7 @@ RISKS = ("# Known risks\n\n<!-- notes -->\n\n## First thing\n\n- **Found**: 2026
 
 
 def legacy_project(name="p", tmp=None):
-    p = mh.Project(name, tmp=tmp)
+    p = mh.copy_project(name, tmp=tmp)
     for task in sorted(os.listdir(LEGACY)):
         shutil.copytree(os.path.join(LEGACY, task), p.path(".ai/reports/" + task))
     p.write(".ai/project/known-risks.md", RISKS)

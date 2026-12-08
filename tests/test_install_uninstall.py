@@ -12,7 +12,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from install_harness import ScratchCase, env_with, install, read, read_json, write  # noqa: E402  pylint: disable=wrong-import-position
+from install_harness import ScratchCase, env_with, install, install_template, read, read_json, write  # noqa: E402  pylint: disable=wrong-import-position
 
 CLOCK = "2026-03-04T05:06:07"
 STAMP = "backups/2026-03-04T050607"
@@ -56,19 +56,26 @@ def plan_lines(out):
     return [line for line in out.splitlines() if line.startswith(("moved:", "edited:", "kept:"))]
 
 
+def build_seeded_claude(home):
+    """The seeded home, then the install over it, once: ((exit code, output), the seed's files)."""
+    write(os.path.join(home, "settings.json"), json.dumps(SETTINGS))
+    write(os.path.join(home, "CLAUDE.md"), CLAUDE_MD)
+    write(os.path.join(home, "agents", "mine.md"), "---\nname: mine\n---\nmy agent\n")
+    write(os.path.join(home, "skills", "myskill", "SKILL.md"), "---\nname: myskill\n---\nmine\n")
+    write(os.path.join(home, "hooks", "mine.sh"), "#!/bin/sh\n")
+    before = files(home)
+    return run(home, "--yes", "--target", "claude", "--plan", "pro"), before
+
+
 class Uninstall(ScratchCase):
 
-    def seeded_claude(self, name):
-        home = self.path(name)
-        write(os.path.join(home, "settings.json"), json.dumps(SETTINGS))
-        write(os.path.join(home, "CLAUDE.md"), CLAUDE_MD)
-        write(os.path.join(home, "agents", "mine.md"), "---\nname: mine\n---\nmy agent\n")
-        write(os.path.join(home, "skills", "myskill", "SKILL.md"), "---\nname: myskill\n---\nmine\n")
-        write(os.path.join(home, "hooks", "mine.sh"), "#!/bin/sh\n")
-        before = files(home)
-        code, out = run(home, "--yes", "--target", "claude", "--plan", "pro")
+    def seeded_claude(self, _name=None):
+        """The seeded home with our install over it, put back as it was after that install, at the path it
+        was made at (the install bakes the path into the files the uninstall compares): (home, the seed's files)."""
+        template = install_template("uninstall-seeded-claude", build_seeded_claude)
+        (code, out), before = template.result
         self.assertEqual(code, 0, out)
-        return home, before
+        return template.restore(), before
 
     def test_01_a_seeded_home_comes_back_and_nothing_is_deleted(self):
         home, before = self.seeded_claude("claude-roundtrip")

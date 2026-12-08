@@ -12,6 +12,7 @@ judge to BALANCED, inside the 2560 B global budget.
 re-run this file under python3.
 """
 import glob
+import importlib.util
 import os
 import re
 import shutil
@@ -84,6 +85,35 @@ class TestSessionStart(unittest.TestCase):
                 total = (len(render("global", runtime).encode()) + len(render("project", runtime).encode())
                          + len(handoff.encode()) + SUPERPOWERS_BYTES)
                 self.assertLessEqual(total, SESSION_START_BUDGET, "%s SessionStart %d B" % (runtime, total))
+
+
+class TestNotesPointer(unittest.TestCase):
+    """R8: the pointer is 232 bytes plus the sentence with the state.py path; the block stays under 1,900."""
+
+    @staticmethod
+    def module():
+        spec = importlib.util.spec_from_file_location("notes_context_under_test",
+                                                      os.path.join(ROOT, "hooks", "notes_context.py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+
+    def test_pointer_bytes(self):
+        mod = self.module()
+        path = "/home/someone/.claude/skills/ai-task/state.py"
+        text = (mod.POINTER % (160, path)).rstrip("\n")
+        sentence = " state.py is %s." % path
+        self.assertTrue(text.endswith(sentence))
+        self.assertEqual(len(text[:-len(sentence)].encode()), 232, "the fixed text of the pointer")
+        self.assertEqual(len(text.encode()), 232 + len(sentence.encode()))
+        self.assertEqual(len((mod.POINTER % (160, "/home/ikakarov/.claude/skills/ai-task/state.py")).encode()), 293,
+                         "about 84 tokens at bytes / 3.5, as the spec says")
+
+    def test_block_cap(self):
+        mod = self.module()
+        self.assertEqual((mod.BLOCK_MAX, mod.RULES_MAX), (1900, 1400))
+        short = mod.POINTER % (99999, "/home/someone/.claude/skills/ai-task/state.py")
+        self.assertLessEqual(len(short.encode()) + len(mod.HEAD) + mod.RULES_MAX, mod.BLOCK_MAX)
 
 
 class TestReaderTiers(unittest.TestCase):

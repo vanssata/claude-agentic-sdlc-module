@@ -23,7 +23,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from install_harness import PLUGIN, ScratchCase, env_with, install, read, read_json, write  # noqa: E402  pylint: disable=wrong-import-position
+from install_harness import PLUGIN, ScratchCase, env_with, install, install_template, read, read_json, write  # noqa: E402  pylint: disable=wrong-import-position
 
 HOME_FILE = {"claude": "settings.json", "codex": "hooks.json"}
 PLUGIN_FILE = {"claude": "hooks.json", "codex": "codex-hooks.json"}
@@ -132,15 +132,26 @@ def inventory(home, runtime, plugin_dir=None):
     return inv
 
 
+def npx_run(home, runtime, *args):
+    """`npx riskrails --target runtime` into the scratch home: (exit code, output)."""
+    if runtime == "claude" and "--plan" not in args:
+        args = ("--plan", "pro") + args
+    env = env_with(HOME=home, CLAUDE_DIR=os.path.join(home, ".claude"), CODEX_DIR=os.path.join(home, ".codex"))
+    return install("--target", runtime, *args, env=env)
+
+
 class InstallRoutes(ScratchCase):
 
     def npx(self, home, runtime, *args, rc=0):
-        if runtime == "claude" and "--plan" not in args:
-            args = ("--plan", "pro") + args
-        env = env_with(HOME=home, CLAUDE_DIR=os.path.join(home, ".claude"), CODEX_DIR=os.path.join(home, ".codex"))
-        got, out = install("--target", runtime, *args, env=env)
+        got, out = npx_run(home, runtime, *args)
         self.assertEqual(got, rc, out)
         return out
+
+    def npx_home(self, runtime):
+        """A home with the plain npx install of runtime in it, put back as it was made, at the path it was made at."""
+        template = install_template("routes-npx-" + runtime, lambda home: npx_run(home, runtime))
+        self.assertEqual(template.result[0], 0, template.result[1])
+        return template.restore()
 
     def test_the_retired_skills_are_moved_to_backups(self):
         """R20: an install over a home holding the five retired skills moves them into backups/<date>/skills/."""
@@ -208,9 +219,7 @@ class InstallRoutes(ScratchCase):
         """Risk 8: npx first, then the plugin, then npx again — nothing runs twice."""
         for runtime in ("claude", "codex"):
             with self.subTest(runtime=runtime):
-                home = self.path("dup-" + runtime)
-                os.makedirs(home)
-                self.npx(home, runtime)
+                home = self.npx_home(runtime)
                 self.assertNoDuplicate(home, runtime, None)
                 plugin_dir = make_plugin_cache(home, runtime)
                 out = self.npx(home, runtime)
@@ -262,9 +271,7 @@ class InstallRoutes(ScratchCase):
                  ("codex", None, True), ("codex", "user", False))
         for runtime, scope, enabled in cases:
             with self.subTest(runtime=runtime, scope=scope, enabled=enabled):
-                home = self.path("inactive-%s-%s-%s" % (runtime, scope, enabled))
-                os.makedirs(home)
-                self.npx(home, runtime)
+                home = self.npx_home(runtime)
                 make_plugin_cache(home, runtime, scope=scope, enabled=enabled)
                 out = self.npx(home, runtime)
                 self.assertNotIn("loads the skills and runs the hooks", out)

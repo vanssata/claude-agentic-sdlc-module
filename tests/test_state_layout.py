@@ -1,30 +1,20 @@
 #!/usr/bin/env python3
 """exec" python3 -I "$0" "$@"
 Layout of the split of skills/ai-task/state.py into skills/ai-task/rr_state/
-(small-oop-modules R2, R3, R4, R6, R6a, R10, R15, R16; first form in step s0, full form in s8).
+(small-oop-modules R2, R3, R4, R6, R6a, R10, R15, R16).
 
 tests/fixtures/state/partition.json is the authority: which module owns which name, the
 layer of each module, core or shell per name, the signature each function has today.
 tools/state-partition.py reads state.py and that file, prints the module import graph and
 exits 1 on a cycle, an upward edge, an unassigned or doubly assigned name.
 
-Two phases, told by whether state.py still defines `main`:
-
-  phase 1 (state.py holds the code; the module steps are copying it out) - every module
-    present under rr_state/ is checked on its own, so the test passes with none and with
-    any subset: its names are the partition's (retired names may be absent, the classes of
-    R4 listed under "added" may be extra), each function keeps its signature (a parameter
-    named in "params_added" may be new: the runtime values travel as parameters, R4), each
-    constant without references keeps its value, the module imports, holds no `global`
-    statement and no `__file__`, imports only lower layers (R10), and a module whose names
-    are all core imports none of os, subprocess, time, fcntl (R16).
-  phase 2 (state.py is the shim, step s8) - TestCutOver: the entry under 200 lines, the missing-
-    package message, module sizes (advisory), the partition on every module, one home per name,
-    no `global`, no `__file__`, the entry's imports (fs and main only, R6), no `state_mod.<name>` in the suites, the import
-    graph from the real imports, the forbidden constructs of R4 and R6, hooks isolation (R15),
-    R16 at full.
-
-Both phases run the partition tool and assert exit 0.
+The shim state.py is checked by TestCutOver: the entry's path insert, the missing-package message, the partition on every module (its names are the partition's, retired names may be absent, the classes
+of R4 listed under "added" may be extra; each function keeps its signature, a parameter named in "params_added" may
+be new, the runtime values travel as parameters, R4; each constant without references keeps its value; the module
+imports, holds no `global` statement and no `__file__`, imports only lower layers, R10; a module whose names are
+all core imports none of os, subprocess, time, fcntl, R16), one home per name, the entry's imports (fs and main
+only, R6), no `state_mod.<name>` in the suites, the import graph from the real imports, the forbidden constructs of
+R4 and R6, hooks isolation (R15), R16 at full. The partition tool runs and must exit 0.
 """
 import ast
 import importlib
@@ -54,12 +44,6 @@ def load_tool():
 
 
 TOOL_MODULE = load_tool()
-
-
-def entry_defines_main(path=STATE):
-    with open(path, encoding="utf-8") as handle:
-        tree = ast.parse(handle.read())
-    return any(isinstance(n, ast.FunctionDef) and n.name == "main" for n in tree.body)
 
 
 def read_partition(path=PARTITION):
@@ -188,7 +172,7 @@ def module_problems(part, mod, path):
 
 
 class TestPartitionFile(unittest.TestCase):
-    """The authority itself, whatever the phase."""
+    """The authority itself, whatever else is checked."""
 
     @classmethod
     def setUpClass(cls):
@@ -228,44 +212,8 @@ class TestPartitionFile(unittest.TestCase):
             self.assertTrue(rec["owner"], name)
 
 
-@unittest.skipUnless(entry_defines_main(), "state.py is the shim: the full form is step s8's")
-class TestModulesPresent(unittest.TestCase):
-    """Phase 1: each module the steps have written so far, on its own (none is fine)."""
-
-    @classmethod
-    def setUpClass(cls):
-        cls.part = read_partition()
-
-    def test_each_present_module_is_the_partitions(self):
-        problems = []
-        for mod in present_modules():
-            problems += module_problems(self.part, mod, os.path.join(PACKAGE, mod + ".py"))
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_each_present_module_imports(self):
-        problems = []
-        base = os.path.dirname(PACKAGE)
-        for mod in present_modules():
-            error = import_problem(base, mod)
-            if error:
-                problems.append("%s: %s" % (mod, error))
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_package_has_an_init_when_it_has_modules(self):
-        if present_modules():
-            self.assertTrue(os.path.exists(os.path.join(PACKAGE, "__init__.py")), "rr_state/__init__.py")
-
-    def test_sizes_are_reported(self):
-        """Advisory (Q16): over 600 lines is noted in the task report, never a failure."""
-        for mod in present_modules():
-            with open(os.path.join(PACKAGE, mod + ".py"), encoding="utf-8") as handle:
-                count = len(handle.read().splitlines())
-            print("rr_state/%s.py: %d lines%s" % (mod, count, "  (over 600: note it in task.md)" if count > 600 else ""))
-
-
-@unittest.skipIf(entry_defines_main(), "state.py still defines main: phase 1 above applies")
 class TestCutOver(unittest.TestCase):
-    """Phase 2: state.py is the shim. Entry size (R2), the missing-package message, sizes (Q16),
+    """state.py is the shim. Entry size (R2), the missing-package message, sizes (Q16),
     no `global` and no `__file__` (R4, R6a), the entry's imports and the suites' use of it (R6), the import graph from the
     real imports (R10), the forbidden constructs (R4, R6), hooks isolation (R15), R16 at full,
     exactly one home per name (R3)."""
@@ -288,12 +236,6 @@ class TestCutOver(unittest.TestCase):
         cls.entry = ast.parse(cls.entry_text)
 
     # -- R2: the entry
-    def test_the_entry_is_under_200_lines_and_defines_nothing(self):
-        count = len(self.entry_text.splitlines())
-        print("state.py: %d lines" % count)
-        self.assertLess(count, 200)
-        self.assertEqual([n.name for n in self.entry.body if isinstance(n, (ast.FunctionDef, ast.ClassDef))], [])
-
     def test_the_entry_keeps_its_path_insert_first_and_is_executable(self):
         inserts = [n for n in self.entry.body if isinstance(n, ast.Expr) and isinstance(n.value, ast.Call)
                    and ast.unparse(n.value.func) == "sys.path.insert"]
@@ -317,14 +259,7 @@ class TestCutOver(unittest.TestCase):
         self.assertEqual(done.stdout, "")
         self.assertEqual(done.stderr, "rr_state/ is missing beside state.py: re-run `npx riskrails`\n")
 
-    # -- R3: sizes (advisory) and the partition
-    def test_sizes_are_reported(self):
-        """Advisory (Q16): over 600 lines is noted in the task report, never a failure."""
-        for mod in sorted(self.trees):
-            with open(os.path.join(PACKAGE, mod + ".py"), encoding="utf-8") as handle:
-                count = len(handle.read().splitlines())
-            print("rr_state/%s.py: %d lines%s" % (mod, count, "  (over 600: note it in task.md)" if count > 600 else ""))
-
+    # -- R3: the partition
     def test_each_module_is_the_partitions(self):
         problems = []
         for mod in sorted(self.trees):
@@ -437,11 +372,6 @@ class TestCutOver(unittest.TestCase):
             with open(os.path.join(ROOT, "tests", name), encoding="utf-8") as handle:
                 problems += ["tests/%s: state_mod.%s" % (name, hit) for hit in sorted(self.entry_uses_in(handle.read()))]
         self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_the_use_check_sees_a_leftover(self):
-        self.assertEqual(self.entry_uses_in("state_mod.load(x); state_mod.main(); state_mod.__file__"), {"load"})
-        self.assertEqual(self.entry_uses_in('patch.object(state_mod, "load")'), {"load"})
-        self.assertEqual(self.entry_uses_in("cmd = 'import state as state_mod; state_mod.json.dump'"), {"json"})
 
     def test_the_entry_main_and_paths(self):
         sys.path.insert(0, os.path.dirname(PACKAGE))

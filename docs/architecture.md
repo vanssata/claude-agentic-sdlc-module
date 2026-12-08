@@ -114,7 +114,7 @@ tools/state-partition.py`):
 | 2 | `journal` | the append-only `events.jsonl` |
 | 3 | `policy`, `task` | pure reads of `weight.json` / `dialog.json`, modes; load and save the task dict |
 | 4 | `dialog`, `report`, `choices` | the dialog, its picks and the authority checks; the two facts and the `task.md` lines; the workers, research, simplify and architect picks |
-| 5 | `gate`, `profile`, `memory_cmd` | the approval gate, which names the dialog in its refusal; the resolved plan and its advice; `recall` and `memory` |
+| 5 | `gate`, `profile`, `memory_cmd` | the approval gate, which names the dialog in its refusal; the resolved plan and its advice; `recall` and `memory`; `note`, whose `bind` and `unbind` take a terminal or the exact picked command `note bind\|unbind <name> --sha <12 hex>` (the dialog's label rule, in `labels.py` and `hooks/guard/dialog.py`) |
 | 6 | `handoff` | `handoff.md` and the resume point |
 | 7 | `questions_cmd`, `gate_cmd`, `report_cmd`, `steps`, `start`, `verify`, `review`, `close` | one module per command group |
 | 8 | `dialog_cmd` | `decision` and `consent` |
@@ -164,8 +164,8 @@ its record (`memory enable --share git`) runs it by path
 (`SELF` in `memory_io` points at it, and the shim text written into a project
 stays byte for byte). It defines only `_git_out`, `base_for_new_branch`,
 `pre_push` and `pre_push_cli`; the rest of packages mode lives in ten sibling
-modules, in layers 0 to 5 that import only downward (the map is
-`tests/fixtures/memory/partition.json`, checked by `tests/test_memory_layout.py`):
+modules, in layers 0 to 5 that import only downward (the layers are
+described here; no layout test checks them any more):
 
 | Layer | Modules | Job |
 |---|---|---|
@@ -180,8 +180,8 @@ modules, in layers 0 to 5 that import only downward (the map is
 `rr_state/memory_cmd.py` reaches a name through the owner module, `close.py`
 calls `memory_export.after_close`, `rr-setup/setup.py` uses `memory_config` and
 `memory_io`; nothing imports a name through `memory_sync`.
-`tests/test_memory_sync_characterization.py` pins what the packages-mode
-commands print, return and write against `tests/fixtures/memory/goldens/sync/`.
+`tests/test_memory_sync.py` pins what the packages-mode commands print,
+return and write.
 `memory_compact.py`, `memory_format.py` and `memory_store.py` are unchanged.
 
 The path guard follows the same rule. `hooks/guard/paths.py` stays the module
@@ -195,8 +195,8 @@ one-liners and in-place edits), `paths_classify` (the sensitive and protected
 patterns), `paths_movers` (cp, mv, rm and kin) in layer 1; `paths_bash` (the
 Bash rule) in layer 2. A rule that was a method is now a function with `self`
 first, and a method table in the body of `PathGuard` binds it
-(`classify = paths_classify.classify`); nothing is inherited. The map is
-`tests/fixtures/guard/partition.json`, checked by `tests/test_guard_layout.py`.
+(`classify = paths_classify.classify`); nothing is inherited. The golden of
+`tests/test_guard_characterization.py` pins the behaviour.
 Nothing under `hooks/` imports `rr_state`, and `rr_state` imports nothing under
 `hooks/`.
 

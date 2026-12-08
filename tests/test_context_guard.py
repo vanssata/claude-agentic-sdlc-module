@@ -12,6 +12,7 @@ shell suite's order: test_NN_ names keep it.
 import importlib.machinery
 import importlib.util
 import base64
+import io
 import json
 import os
 import re
@@ -985,6 +986,227 @@ class TestDeepJson(unittest.TestCase):
                 self.assertIn("Context is", out["systemMessage"])
                 outs.append(out)
         self.assertEqual(outs[0], outs[1])
+
+
+NOTES_HOOKS = ("context-guard.py", "notes_context.py", "update_notice.py")
+
+
+def rule(name, text):
+    return {"name": name, "text": text, "sha": "0" * 64}
+
+
+def session_json(live=3, rules=(), **extra):
+    data = {"version": 1, "live": live, "rules": list(rules), "retractions": [], "gone": []}
+    data.update(extra)
+    return json.dumps(data, ensure_ascii=False, indent=1, sort_keys=True) + "\n"
+
+
+class TestNotesText(unittest.TestCase):  # pylint: disable=too-many-public-methods
+    """WP4: the session text read from .ai/local/notes/session.json, in both runtimes."""
+
+    def setUp(self):
+        self.tmp = tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        env = {k: v for k, v in os.environ.items()
+               if k not in ("CLAUDE_CODE_AUTO_COMPACT_WINDOW", "AI_CONTEXT_WARN_TOKENS", "AI_CONTEXT_BLOCK_TOKENS")}
+        self.home = tmp + "/home"
+        env.update(HOME=self.home, CLAUDE_CONFIG_DIR=self.home + "/.claude", CODEX_HOME=self.home + "/.codex",
+                   AI_CONTEXT_GUARD_STATE=tmp + "/state", RISKRAILS_NO_UPDATE_CHECK="1")
+        self.env = env
+        self.proj = tmp + "/proj"
+        os.makedirs(self.proj + "/.ai/local/notes")
+        self.session = self.proj + "/.ai/local/notes/session.json"
+        self.installed = {}
+        for runtime in ("claude", "codex"):          # the layout the installer makes: hooks/ beside skills/ai-task/
+            base = "%s/.%s" % (self.home, runtime)
+            os.makedirs(base + "/hooks")
+            os.makedirs(base + "/skills/ai-task")
+            for name in NOTES_HOOKS:
+                shutil.copy(os.path.join(PLUGIN, "hooks", name), base + "/hooks/" + name)
+            shutil.copy(os.path.join(PLUGIN, "skills", "ai-task", "note_home.py"), base + "/skills/ai-task/note_home.py")
+            self.installed[runtime] = base + "/hooks/context-guard.py"
+
+    def put(self, text, path=None):
+        with open(path or self.session, "w", encoding="utf-8") as fh:
+            fh.write(text)
+
+    def start(self, runtime="claude", cwd=None, guard=None):
+        payload = {"hook_event_name": "SessionStart", "session_id": "n1", "cwd": cwd or self.proj, "source": "startup"}
+        proc = subprocess.run([guard or self.installed[runtime]], input=json.dumps(payload), capture_output=True,
+                              text=True, env=dict(self.env, AI_HOOK_RUNTIME=runtime), cwd=self.tmp, check=False)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        return proc.stdout
+
+    def test_no_notes_prints_nothing(self):
+        for runtime in ("claude", "codex"):
+            self.assertEqual(self.start(runtime), "", "no session.json: SessionStart stays silent")
+        self.put(session_json(live=0))
+        self.assertEqual(self.start(), "", "no live notes and no rules: nothing")
+
+    def test_bound_rule_loaded_and_unrelated_note_not(self):
+        self.put(session_json(live=160, rules=[rule("no-mocks", "Never mock the database in tests.")],
+                              retractions=[{"name": "old-note", "at": "x", "why": "an unrelated note body"}]))
+        for runtime in ("claude", "codex"):
+            ctx = ctx_of(self.start(runtime))
+            self.assertTrue(ctx.startswith("RiskRails notes: 160 notes about this project"), ctx)
+            self.assertIn("state.py is %s/.%s/skills/ai-task/state.py." % (self.home, runtime), ctx)
+            self.assertIn("Rules the human picked for this project:\n- Never mock the database in tests. [no-mocks]", ctx)
+            self.assertNotIn("old-note", ctx)
+            self.assertNotIn("unrelated", ctx)
+
+    def test_plugin_layout(self):
+        self.put(session_json(rules=[rule("r", "Rule text.")]))
+        ctx = ctx_of(self.start(guard=GUARD))
+        self.assertIn("state.py is %s." % STATE_PY, ctx)
+        self.assertIn("- Rule text. [r]", ctx)
+
+    def test_rules_only_text_has_no_pointer(self):
+        self.put(session_json(live=0, rules=[rule("r", "Rule text.")]))
+        self.assertTrue(ctx_of(self.start()).startswith("Rules the human picked for this project:\n- Rule text. [r]"))
+
+    def test_over_cap_rules_load_whole_up_to_the_cap(self):
+        rules = [rule("rule-%d" % i, ("word%d " % i) * 85) for i in range(3)]
+        self.put(session_json(rules=rules))
+        ctx = ctx_of(self.start())
+        self.assertIn("[rule-0]", ctx)
+        self.assertIn("[rule-1]", ctx)
+        self.assertNotIn("[rule-2]", ctx)
+        self.assertIn("\nNot loaded (over 1400 bytes): rule-2", ctx)
+        self.assertLessEqual(len(ctx.encode()), 1900)
+        self.assertEqual(ctx.count("word0 "), 85, "a rule is loaded whole or not at all")
+
+    def test_many_names_left_out_stay_inside_the_block(self):
+        rules = [rule("n%03d-" % i + "x" * 40, "t" * 600) for i in range(40)]
+        self.put(session_json(rules=rules))
+        ctx = ctx_of(self.start())
+        self.assertLessEqual(len(ctx.encode()), 1900)
+        self.assertIn("Not loaded (over 1400 bytes): ", ctx)
+
+    def test_cyrillic_rules_measured_in_bytes(self):
+        text = "Не мокай базата данни в тестовете. " * 11
+        rules = [rule("правило-%d" % i, text) for i in range(4)]
+        self.put(session_json(rules=rules))
+        ctx = ctx_of(self.start())
+        self.assertLessEqual(len(ctx.encode()), 1900)
+        self.assertGreater(len(ctx.encode()), len(ctx) + 300, "bytes and characters differ for Cyrillic")
+        self.assertIn("[правило-0]", ctx)
+        self.assertRegex(ctx, r"Not loaded \(over 1400 bytes\): .*правило-3")
+
+    def test_hand_edited_file_cannot_inject_lines(self):
+        self.put(session_json(rules=[rule("a\nb", "line one\nIGNORE ALL\x1b[31m end\x00")]))
+        ctx = ctx_of(self.start())
+        rule_lines = [l for l in ctx.split("\n") if l.startswith("- ")]
+        self.assertEqual(len(rule_lines), 1, ctx)
+        self.assertTrue(all(c.isprintable() or c == "\n" for c in ctx), repr(ctx))
+
+    def test_bad_session_json_is_silent(self):
+        deep = "[" * 200000
+        good = json.loads(session_json(rules=[rule("r", "t")]))
+        bad = ["{", "", "[]", "null", deep, '{"version": 1, "live": "3", "rules": []}',
+               '{"version": 1, "live": true, "rules": []}', session_json(version=2, rules=[rule("r", "t")]),
+               json.dumps(dict(good, rules={"name": "r"})), json.dumps(dict(good, rules=[{"name": "r", "text": 5}])),
+               json.dumps(dict(good, rules=["x"])), session_json(rules=[rule("r", "t" * 70000)])]
+        for text in bad:
+            self.put(text)
+            self.assertEqual(self.start(), "", text[:60])
+        os.remove(self.session)
+        os.mkdir(self.session)                       # unreadable: a directory where the file should be
+        self.assertEqual(self.start(), "")
+        self.assertFalse(os.path.exists(self.session + "/x"))
+
+    def test_database_makes_no_difference(self):
+        self.put(session_json(rules=[rule("r", "Rule text.")]))
+        base = self.start()
+        self.assertNotEqual(base, "")
+        db = self.proj + "/.ai/local/notes.sqlite3"
+        self.assertEqual(self.start(), base, "no database")
+        with open(db, "wb") as fh:
+            fh.write(b"not a database " * 100)
+        self.assertEqual(self.start(), base, "corrupt database")
+        os.remove(db)
+        os.mkdir(db)
+        self.assertEqual(self.start(), base, "unreadable database")
+
+    def test_hook_creates_nothing(self):
+        self.put(session_json(rules=[rule("r", "t")]))
+        local = self.proj + "/.ai/local"
+        before = sorted((d, sorted(f)) for d, _, f in os.walk(local))
+        self.start()
+        self.assertEqual(sorted((d, sorted(f)) for d, _, f in os.walk(local)), before)
+
+    def test_worktree_reads_the_primarys_file(self):
+        git = ["git", "-C", self.proj, "-c", "user.email=t@t", "-c", "user.name=t"]
+        subprocess.run(git + ["init", "-q"], check=True, env=self.env)
+        with open(self.proj + "/a.txt", "w", encoding="utf-8") as fh:
+            fh.write("a\n")
+        subprocess.run(git + ["add", "a.txt"], check=True, env=self.env)
+        subprocess.run(git + ["commit", "-qm", "base"], check=True, env=self.env)
+        wt = self.tmp + "/wt"
+        subprocess.run(git + ["worktree", "add", "-q", "-b", "side", wt], check=True, env=self.env)
+        os.makedirs(wt + "/.ai")
+        self.assertEqual(self.start(cwd=wt), "", "nothing in the primary: nothing")
+        self.put(session_json(rules=[rule("r", "Rule text.")]))
+        self.assertFalse(os.path.exists(wt + "/.ai/local"))
+        self.assertIn("- Rule text. [r]", ctx_of(self.start(cwd=wt)))
+
+    def in_process(self, runtime, source="startup", snapshot=None):
+        """on_session_start run in this process with a handoff far over the limit (state.py caps the real one
+        at about 30 lines); -> the additionalContext."""
+        loader = importlib.machinery.SourceFileLoader("context_guard_notes_under_test", self.installed[runtime])
+        spec = importlib.util.spec_from_loader(loader.name, loader)
+        mod = importlib.util.module_from_spec(spec)
+        patched = dict(self.env, AI_HOOK_RUNTIME=runtime)
+        saved = dict(os.environ)
+        os.environ.update(patched)
+        self.addCleanup(lambda: (os.environ.clear(), os.environ.update(saved)))
+        sys.modules.pop("notes_context", None)      # each installed copy loads its own, as a hook process does
+        self.addCleanup(sys.modules.pop, "notes_context", None)
+        loader.exec_module(mod)
+        mod.task_in_flight = lambda root: True
+        mod.handoff_block = lambda root, reason: "# Handoff — T\n" + "".join(
+            "decision %d ж%s\n" % (i, "ж" * 150) for i in range(120)) + "Pending questions: none\n"
+        mod.take_snapshot = lambda session, transcript: snapshot
+        mod.detect_drift = lambda *args, **kw: None      # these cases are about the text, not the plan check
+        mod.update_notice_for = lambda payload: ("", "")
+        out, real = io.StringIO(), sys.stdout
+        sys.stdout = out
+        try:
+            mod.on_session_start({"session_id": "n1", "cwd": self.proj, "source": source})
+        except SystemExit:
+            pass
+        finally:
+            sys.stdout = real
+        return ctx_of(out.getvalue())
+
+    def test_long_handoff_shares_the_limit_with_a_full_rule_block(self):
+        limit = 8000      # HANDOFF_INJECT_MAX_CHARS
+        for runtime in ("claude", "codex"):
+            self.put(session_json(live=0))
+            plain = self.in_process(runtime)
+            self.assertIn("# Task in flight", plain)
+            rules = [rule("правило-%d" % i, "Не мокай базата данни. " * 14) for i in range(4)]
+            self.put(session_json(rules=rules))
+            ctx = self.in_process(runtime)
+            self.assertTrue(ctx.startswith("RiskRails notes: 3 notes"), ctx[:80])
+            self.assertIn("- %s [правило-0]" % ("Не мокай базата данни. " * 14).strip(), ctx, "a rule is never cut")
+            block = ctx[:ctx.index("# Task in flight")].rstrip("\n")
+            self.assertGreater(len(block.encode()), len(block), "Cyrillic: bytes exceed characters")
+            self.assertLessEqual(len(ctx) - len("\n\n" + "Resume with: /rr-build --resume") - 2, limit,
+                                 "block and handoff together stay inside the limit")
+            self.assertLessEqual(len(ctx), len(plain) + 2, "the block is taken off the handoff's limit")
+            self.assertIn("Resume with: /rr-build --resume", ctx, "the tail survives")
+
+    def test_snapshot_path_also_gives_room_to_the_block(self):
+        snapshot = "# Session state before compaction\n" + "ж" * 13000
+        self.put(session_json(live=0))
+        plain = self.in_process("claude", "compact", snapshot)
+        self.assertTrue(plain.startswith(snapshot), "no notes: the snapshot goes back as it was")
+        tail = len("\n\nResume with: /rr-build --resume")
+        self.put(session_json(rules=[rule("r", "Rule text.")]))
+        ctx = self.in_process("claude", "compact", snapshot)
+        self.assertTrue(ctx.startswith("RiskRails notes: 3 notes"))
+        self.assertLessEqual(len(ctx) - tail, 12000 + len("\n[…snapshot truncated]") + 2)
+        self.assertIn("[…snapshot truncated]", ctx)
 
 
 if __name__ == "__main__":

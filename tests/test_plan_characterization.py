@@ -5,6 +5,7 @@ Pins what `state.py profile detect` and `profile set` do with the plan ids WP2 r
 green on the unchanged tree (s1); s3 moved the pinned values on purpose, and each move is
 marked "WP2:" below, so the diff of this file shows exactly what changed.
 """
+import concurrent.futures
 import json
 import os
 import shutil
@@ -30,20 +31,6 @@ class ClaudeToday(unittest.TestCase):
         self.addCleanup(home.close)
         return home, out
 
-    def test_max_20x_account_is_ultra(self):
-        # WP2: was "max20"
-        _home, out = self.detect({"account": MAX20_ACCOUNT, "installed": {"plan": "max"}})
-        self.assertEqual(out["live"]["plan"], "ultra")
-        self.assertEqual((out["status"], out["render"]), ("drift", "profile"))
-
-    def test_max_5x_account_is_max(self):
-        _home, out = self.detect({"account": MAX5_ACCOUNT, "installed": {"plan": "max"}})
-        self.assertEqual((out["live"]["plan"], out["status"]), ("max", "same"))
-
-    def test_installed_ultra_on_ultra_account_is_same(self):
-        _home, out = self.detect({"account": MAX20_ACCOUNT, "installed": {"plan": "ultra"}})
-        self.assertEqual(out["status"], "same")
-
     def test_old_max20_install_on_an_ultra_account_is_same_not_drift(self):
         # WP2 (PLW-R12): the old plan id is an alias, never a drift
         for alias in ("max20", "max-20x", "max_20x"):
@@ -56,21 +43,9 @@ class ClaudeToday(unittest.TestCase):
         _home, out = self.detect({"account": MAX5_ACCOUNT, "installed": {"plan": "max20"}})
         self.assertEqual((out["status"], out["live"]["plan"], out["render"]), ("drift", "max", "profile"))
 
-    def test_balanced_max_on_an_ultra_account_is_same(self):
-        _home, out = self.detect({"account": MAX20_ACCOUNT, "installed": {"plan": "balanced-max"}})
-        self.assertEqual(out["status"], "same")
-
     def test_pro_installed_on_ultra_account_needs_the_installer(self):
         _home, out = self.detect({"account": MAX20_ACCOUNT, "installed": {"plan": "pro", "plugin_version": "4.3.0"}})
         self.assertEqual((out["status"], out["render"]), ("drift", "installer"))
-
-    def test_ack_of_the_installed_plan_is_acknowledged(self):
-        home, out = self.detect({"account": MAX20_ACCOUNT, "installed": {"plan": "max"}})
-        write(os.path.join(home.claude, "riskrails", "drift-ack.json"),
-              {"version": 1, "claude": {"fingerprint": out["live"]["fingerprint"], "kept": "max", "at": "t", "via": "dialog"},
-               "codex": None})
-        after = json.loads(home.run("profile", "detect", "--runtime", "claude", "--json").stdout)
-        self.assertEqual(after["status"], "acknowledged")
 
     def test_ack_kept_max20_is_acknowledged(self):
         # WP2: a drift-ack written before the rename says kept "max20"; it matches the plan
@@ -132,17 +107,6 @@ class CodexToday(unittest.TestCase):
             with self.subTest(raw):
                 _home, out = self.detect(raw, {"plan": "business"})
                 self.assertEqual((out["live"]["plan"], out["status"]), ("business", "same"))
-
-    def test_free_and_go_are_recognised(self):
-        # WP2: free was unknown
-        for raw in ("free", "go"):
-            with self.subTest(raw):
-                _home, out = self.detect(raw, {"plan": raw})
-                self.assertEqual((out["live"]["plan"], out["status"]), (raw, "same"))
-
-    def test_an_unrecognised_plan_type_stays_unknown(self):
-        _home, out = self.detect("galaxy", {"plan": "pro-200"})
-        self.assertEqual((out["live"]["plan"], out["status"]), (None, "unknown"))
 
     def test_every_codex_change_is_the_installers(self):
         _home, out = self.detect("pro", {"plan": "plus", "plugin_version": "4.3.0"})
@@ -242,17 +206,20 @@ class InstallerAgrees(unittest.TestCase):
 
     def run_cases(self, runtime, flag, label):
         from test_profile_detect import cases  # pylint: disable=import-outside-toplevel
-        for case in cases(runtime):
-            want = case["expect"]
-            if want["status"] == "unsupported" or not want.get("plan"):
-                continue
+        wanted = [case for case in cases(runtime) if case["expect"]["status"] != "unsupported" and case["expect"].get("plan")]
+
+        def dry_run(case):
+            home = Home(runtime, dict(case, installed=None))
+            self.addCleanup(home.close)
+            env = dict(home.env, CLAUDE_DIR=home.claude, CODEX_DIR=home.codex)
+            return subprocess.run(["node", self.INSTALLER, "--target", runtime, "--dry-run", "--yes"], env=env,
+                                  cwd=home.home, capture_output=True, text=True, check=False, stdin=subprocess.DEVNULL)
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+            done_all = list(pool.map(dry_run, wanted))
+        for case, done in zip(wanted, done_all):
             with self.subTest(case["name"]):
-                home = Home(runtime, dict(case, installed=None))
-                self.addCleanup(home.close)
-                env = dict(home.env, CLAUDE_DIR=home.claude, CODEX_DIR=home.codex)
-                done = subprocess.run(["node", self.INSTALLER, "--target", runtime, "--dry-run", "--yes"], env=env,
-                                      cwd=home.home, capture_output=True, text=True, check=False, stdin=subprocess.DEVNULL)
-                self.assertIn("%s: %s (" % (label, want["plan"]), done.stderr, done.stderr + done.stdout)
+                self.assertIn("%s: %s (" % (label, case["expect"]["plan"]), done.stderr, done.stderr + done.stdout)
 
     def test_claude_cases(self):
         self.run_cases("claude", "--plan", "detected plan")

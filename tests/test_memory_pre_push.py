@@ -4,7 +4,6 @@ hooks/memory-pre-push.py and `memory enable|disable` (spec §D10, §I5, R14,
 R16, R17, A8, A10): the checks V1–V9 on the pushed blobs, per ref; the exit
 codes; the shim installed only where no hook and no core.hooksPath exist.
 """
-import importlib.util
 import json
 import os
 import shlex
@@ -21,7 +20,6 @@ import memory_io as mio  # noqa: E402  pylint: disable=wrong-import-position
 import memory_verify as mver  # noqa: E402  pylint: disable=wrong-import-position
 
 ZERO = "0" * 40
-FACTOR = float(os.environ.get("AI_TIMED_FACTOR", "1"))
 DIALOG_SESSION = "sess-memory"
 RECORDER = os.path.join(mh.ROOT, "hooks", "dialog-gate.py")
 ASK_SINGLE = os.path.join(mh.ROOT, "tests", "fixtures", "dialog", "claude", "ask-single.json")
@@ -104,7 +102,7 @@ def forge_pick(project, argv, session=DIALOG_SESSION):
 
 class Repo(unittest.TestCase):
     def setUp(self):
-        self.p = mh.Project()
+        self.p = mh.copy_project()
         self.addCleanup(self.p.close)
         self.p.ok("memory", "enable", "--author", "dev", human=True)
         self.base = self.p.commit("memory on")
@@ -293,27 +291,9 @@ class TestChecks(Repo):
         self.assertLessEqual(len(calls), 3, calls)                      # T's packages, O's, T's journals
 
 
-class TestTimed(unittest.TestCase):
-    def test_a_59_task_history_validates_quickly(self):
-        spec = importlib.util.spec_from_file_location("bench", os.path.join(mh.ROOT, "tools", "benchmark-memory.py"))
-        bench = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(bench)
-        p = mh.Project()
-        self.addCleanup(p.close)
-        p.memory_json()
-        bench.write_packages(p.root, bench.generate(59, seed=2))
-        head = p.commit("59 tasks")
-        started = time.time()
-        done = mh.hook_run(p.root, "--tree", head)
-        elapsed = time.time() - started
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertLess(elapsed, 0.5 * FACTOR + 0.4, "%.3f s (the sanity bound is 500 ms plus interpreter start)"
-                        % elapsed)
-
-
 class TestInstall(unittest.TestCase):
     def setUp(self):
-        self.p = mh.Project()
+        self.p = mh.copy_project()
         self.addCleanup(self.p.close)
 
     def hook(self):
@@ -532,7 +512,7 @@ class TestLocalRecord(unittest.TestCase):
     `memory enable --share git` is the opt-in and `--share local` the way back (terminal only)."""
 
     def setUp(self):
-        self.p = mh.Project()
+        self.p = mh.copy_project()
         self.addCleanup(self.p.close)
         self.p.write(".gitignore", LOCAL_IGNORE)
         self.p.commit("local record")

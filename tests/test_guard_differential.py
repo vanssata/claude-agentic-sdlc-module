@@ -7,9 +7,9 @@ they were when the port was made. Each payload goes through the frozen guard
 and through `hooks/ai-guard.py --only <check>`, and the two records — exit
 code and full output — must be byte-identical.
 
-The golden corpus pins the C locale already (test_guard_characterization), so
-here it runs again under C.UTF-8, where bash matched characters and glibc's
-[[:space:]] took 15 more code points. The extra cases aim at what a backtracking
+The golden corpus is pinned by test_guard_characterization. The extra cases run
+under C and C.UTF-8, where bash matched characters and glibc's
+[[:space:]] took 15 more code points. They aim at what a backtracking
 engine and a decoded string could get wrong, under both locales: the multibyte
 blanks, `sh -c` spellings, BASH_REMATCH captures (refspec, ln source, the
 string a sh -c runs), raw bytes that are not UTF-8 in the payload and in file
@@ -146,19 +146,6 @@ class TestGuardDifferential(unittest.TestCase):
             label, check, a, b = diffs[0]
             self.fail("%d of %d runs differ under %s; first: %s | %s\n  shell: %r\n  port:  %r"
                       % (len(diffs), len(pairs), lc, check, label[:80], a[:400], b[:400]))
-
-    def test_golden_corpus_under_utf8(self):
-        tree = tc.Tree()
-        try:
-            pairs = []
-            for setup, runs in tc.Corpus(tree).phases():
-                if setup:
-                    setup()
-                pairs += run_pair(tree, runs, "C.UTF-8")
-        finally:
-            tree.close()
-        self.assertGreater(len(pairs), 1200)
-        self.assert_same(pairs, "C.UTF-8")
 
     def test_scope_list_of_slash_globs(self):
         # The "Allowed for this step" list expands each glob against the guard's

@@ -27,8 +27,12 @@ DESCRIPTIONS = {   # what each offered command does, in words a person without a
     ("start",): "Start the task in the mode the command names instead of the one its weight gives.",
     ("memory", "enable"): "Turn on the project's compact record of tasks.",
     ("batch", "on"): "Turn the batch loop on for this task: more test runs and review passes before you are asked.",
+    ("note", "bind"): "Make the description of a note a rule that loads in every session of this project.",
+    ("note", "unbind"): "Stop a note's rule from loading in the sessions of this project.",
     ("storage", "migrate"): "Switch where the project's task record is kept, and what of it git sees.",
 }
+NOTE_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")   # a note's name (note_text.NAME_RE); hooks/guard/dialog.py keeps a copy
+NOTE_SHA_RE = re.compile(r"[0-9a-f]{12}")
 STORAGE_MODES = ("files-local", "files-shared-light", "files-shared-full", "db-local", "db-shared")   # rr_store.MODES; hooks/guard/dialog.py keeps a copy, tests/test_dialog_contract.py pins all three equal
 
 
@@ -60,9 +64,12 @@ def state_label_ok(argv):
     """approve | reject | profile set | verify --by | review --by | start --mode … --by |
     batch on --by S [--why S] | memory enable [--author S] [--period month|quarter|year] [--index none|sqlite]: each option at most
     once, as two words, in any order, and no other memory verb; storage migrate --to <MODE> --apply, exactly (a
-    dry run, --resume, --abort and `storage set` are not labels). hooks/guard/dialog.py keeps the same
+    dry run, --resume, --abort and `storage set` are not labels); note bind|unbind <name> --sha <12 hex>, exactly. hooks/guard/dialog.py keeps the same
     rule; tests/test_dialog_contract.py pins the two equal."""
     rest = subcommand(argv)
+    if rest[:1] == ["note"]:
+        return (len(rest) == 5 and rest[1] in ("bind", "unbind") and bool(NOTE_NAME_RE.fullmatch(rest[2]))
+                and rest[3] == "--sha" and bool(NOTE_SHA_RE.fullmatch(rest[4])))
     if rest[:2] == ["storage", "migrate"]:
         return len(rest) == 5 and rest[2] == "--to" and rest[3] in STORAGE_MODES and rest[4] == "--apply"
     if rest[:2] == ["batch", "on"]:
@@ -112,7 +119,7 @@ def validate_label(label):
         return None
     return ("a label starts with git commit, git push <remote> <branch>, state.py approve|reject|"
             "profile set|verify --by|review --by|start --mode --by|batch on --by S [--why S]|memory enable "
-            "[--author S] [--period P] [--index none|sqlite]|storage migrate --to <mode> --apply, or npx riskrails@<v> … --yes")
+            "[--author S] [--period P] [--index none|sqlite]|storage migrate --to <mode> --apply|note bind|unbind <name> --sha <12 hex>, or npx riskrails@<v> … --yes")
 
 
 def human_name(root):

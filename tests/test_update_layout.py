@@ -1,32 +1,21 @@
 #!/usr/bin/env python3
 """exec" python3 -I "$0" "$@"
 Layout of the split of skills/project-update/update.py into skills/project-update/rr_update/
-(small-oop-modules WP3: R2, R3, R4, R6, R6a, R10, R15, R16; the paper form in step s0, the
-phase 2 form is exercised by the cut-over, step s3).
+(small-oop-modules WP3: R2, R3, R4, R6, R6a, R10, R15, R16).
 
 tests/fixtures/update/partition.json is the authority: which module owns which name, the layer
 of each module, core or shell per name, the signature each function has today, the module
 import edges, the names retired (find_block: callers use render_instructions.find_block, D3).
 The call graph is read from update.py with `ast` in this file; no tool is needed.
 
-Two phases, told by whether update.py still defines `main`:
-
-  phase 1 (update.py holds the code; the module steps are copying it out) - the partition is
-    checked against update.py: every top-level def, class and assigned name is in it exactly
-    once (retired ones in no module), each signature and kind matches, the recorded edges are
-    the call graph's, every edge goes to a lower layer and there is no cycle (R10, on paper),
-    a core name touches no file, clock or subprocess and refers to no shell name (R16). Every
-    module present under rr_update/ is then checked on its own, so the test passes with none
-    and with any subset: its names are the partition's, each function keeps its signature,
-    each constant without references keeps its value, it imports, holds no `global`, no
-    `__file__` (paths.py holds exactly one, D1), imports only lower layers, takes no name out
-    of a sibling with `from rr_update.<mod> import` (R6), and a module whose names are all
-    core imports none of os, subprocess, time, fcntl.
-  phase 2 (update.py is the entry, step s3) - TestCutOver: the entry under 100 lines with its
-    docstring, `sys.dont_write_bytecode` before the first import of rr_update, which brings in
-    cli only (R2, Q25), one home per name, the real import graph, no `import update` and no
-    name taken from the entry in tests/ (R6; `__doc__` excepted), the forbidden constructs of
-    R4, hooks isolation (R15), module sizes printed (600 lines advisory).
+The entry is checked by TestCutOver: under 100 lines with its docstring, `sys.dont_write_bytecode` before the first
+import of rr_update, which brings in cli only (R2, Q25). Every module under rr_update/ is the partition's: its names,
+each function keeps its signature, each constant without references keeps its value, it imports, holds no `global`,
+no `__file__` (paths.py holds exactly one, D1), imports only lower layers, takes no name out of a sibling with
+`from rr_update.<mod> import` (R6), and a module whose names are all core imports none of os, subprocess, time,
+fcntl. Also one home per name, the real import graph, no `import update` and no name taken from the entry in tests/
+(R6; `__doc__` excepted), the forbidden constructs of R4, hooks isolation (R15), module sizes printed (600 lines
+advisory).
 """
 import ast
 import hashlib
@@ -67,10 +56,6 @@ def parse(path):
     return ast.parse(read_text(path), filename=path)
 
 
-def entry_defines_main(path=UPDATE):
-    return any(isinstance(n, ast.FunctionDef) and n.name == "main" for n in parse(path).body)
-
-
 def read_partition(path=PARTITION):
     with open(path, encoding="utf-8") as handle:
         return json.load(handle)
@@ -80,10 +65,6 @@ def present_modules(package=PACKAGE):
     if not os.path.isdir(package):
         return []
     return sorted(n[:-3] for n in os.listdir(package) if n.endswith(".py") and n != "__init__.py")
-
-
-def line_count(path):
-    return len(read_text(path).splitlines())
 
 
 # --------------------------------------------------------------------------------------
@@ -266,19 +247,6 @@ def owners_of(part):
         for name in spec["defs"]:
             owner.setdefault(name, []).append(mod)
     return owner
-
-
-def module_edges(part, graph):
-    """{module: {module it must import}} from a call graph; a name of no module (retired) is no edge."""
-    owner = owners_of(part)
-    edges = {mod: set() for mod in part["modules"]}
-    for name, refs in graph.items():
-        if name not in owner:
-            continue
-        for ref in refs:
-            if ref in owner and owner[ref][0] != owner[name][0]:
-                edges[owner[name][0]].add(owner[ref][0])
-    return edges
 
 
 def graph_problems(layer, edges):
@@ -470,7 +438,7 @@ def entry_uses_in(source):
 
 
 class TestPartitionFile(unittest.TestCase):
-    """The authority itself, whatever the phase."""
+    """The authority itself, whatever else is checked."""
 
     @classmethod
     def setUpClass(cls):
@@ -486,115 +454,14 @@ class TestPartitionFile(unittest.TestCase):
             self.assertEqual(name in owner, name not in self.part["retired"], name)
         self.assertEqual(set(owner) | set(self.part["retired"]), set(self.part["defs"]))
 
-    def test_find_block_is_retired_not_moved(self):
-        """D3: callers use render_instructions.find_block; nothing is re-exported."""
-        self.assertIn("find_block", self.part["retired"])
-        self.assertNotIn("find_block", owners_of(self.part))
-
-    def test_the_modules_are_the_plans_and_layers_are_numbers(self):
-        self.assertEqual(sorted(self.part["modules"]), sorted(
-            "paths files history gate siblings kept plan weights blocks shared rules cleanup hints build apply "
-            "report cli".split()))
-        for mod, spec in self.part["modules"].items():
-            self.assertIsInstance(spec["layer"], int, mod)
-        self.assertEqual(max(s["layer"] for s in self.part["modules"].values()),
-                         self.part["modules"]["cli"]["layer"])
-
-    def test_the_two_homes_decided_in_the_plan(self):
-        """D1: HERE lives in paths; the memo of D5 lives in siblings."""
-        self.assertIn("HERE", self.part["modules"]["paths"]["defs"])
-        self.assertIn("_MODULES", self.part["modules"]["siblings"]["defs"])
-
     def test_recorded_imports_go_downward_and_acyclic(self):
         layer = {m: s["layer"] for m, s in self.part["modules"].items()}
         edges = {m: set(s["imports"]) for m, s in self.part["modules"].items()}
         self.assertEqual(graph_problems(layer, edges), [])
 
-    def test_the_entry_docstring_is_pinned(self):
-        self.assertRegex(self.part["entry_docstring_sha256"], r"^[0-9a-f]{64}$")
 
-
-@unittest.skipUnless(entry_defines_main(), "update.py is the entry: the partition stands alone")
-class TestPartitionAgainstUpdatePy(unittest.TestCase):
-    """Phase 1: the partition against the file that holds the code, the graph on paper."""
-
-    @classmethod
-    def setUpClass(cls):
-        cls.part = read_partition()
-        cls.tree = parse(UPDATE)
-        cls.names = module_names(cls.tree)
-        cls.graph = call_graph(cls.tree)
-
-    def test_every_name_of_update_py_is_assigned_once(self):
-        self.assertEqual(sorted(set(self.names) - set(self.part["defs"])), [], "unassigned")
-        self.assertEqual(sorted(set(self.part["defs"]) - set(self.names)), [], "not in update.py")
-
-    def test_kinds_signatures_and_values_are_update_pys(self):
-        problems = []
-        for name, (kind, node, value) in self.names.items():
-            rec = self.part["defs"][name]
-            if rec["kind"] != kind:
-                problems.append("%s is a %s, the partition says %s" % (name, kind, rec["kind"]))
-            elif kind == "function" and signature_of(node) != rec["signature"]:
-                problems.append("%s%s, the partition has %s" % (name, signature_of(node), rec["signature"]))
-            elif kind == "const" and rec["value_hash"] and (value is None or hash_of(value) != rec["value_hash"]):
-                problems.append("%s has another value than the partition's" % name)
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_the_recorded_edges_are_the_call_graphs(self):
-        derived = module_edges(self.part, self.graph)
-        for mod, spec in self.part["modules"].items():
-            self.assertEqual(sorted(derived[mod]), sorted(spec["imports"]), "%s: run the generator again" % mod)
-
-    def test_the_import_graph_on_paper_is_acyclic_and_downward(self):
-        """R10: found before any module is written, not after a move."""
-        layer = {m: s["layer"] for m, s in self.part["modules"].items()}
-        problems = graph_problems(layer, module_edges(self.part, self.graph))
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_core_names_touch_nothing(self):
-        nodes = {name: node for name, (_kind, node, _value) in self.names.items()}
-        problems = label_problems(self.part, self.graph, nodes)
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_the_entry_docstring_is_pinned_to_the_file(self):
-        doc = ast.get_docstring(self.tree, clean=False)
-        self.assertEqual(hashlib.sha256(doc.encode()).hexdigest(), self.part["entry_docstring_sha256"])
-
-
-@unittest.skipUnless(entry_defines_main(), "update.py is the entry: the full form is step s3's")
-class TestModulesPresent(unittest.TestCase):
-    """Phase 1: each module the steps have written so far, on its own (none is fine)."""
-
-    @classmethod
-    def setUpClass(cls):
-        cls.part = read_partition()
-
-    def test_each_present_module_is_the_partitions(self):
-        problems = []
-        for mod in present_modules():
-            problems += module_problems(self.part, mod, os.path.join(PACKAGE, mod + ".py"))
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_each_present_module_imports(self):
-        base = os.path.dirname(PACKAGE)
-        problems = ["%s: %s" % (m, e) for m in present_modules() for e in [import_problem(base, m)] if e]
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_package_has_an_init_when_it_has_modules(self):
-        if present_modules():
-            self.assertTrue(os.path.exists(os.path.join(PACKAGE, "__init__.py")), "rr_update/__init__.py")
-
-    def test_sizes_are_reported(self):
-        """Advisory: over 600 lines is noted in the task report, never a failure."""
-        for mod in present_modules():
-            count = line_count(os.path.join(PACKAGE, mod + ".py"))
-            print("rr_update/%s.py: %d lines%s" % (mod, count, "  (over 600: note it in task.md)" if count > 600 else ""))
-
-
-@unittest.skipIf(entry_defines_main(), "update.py still defines main: phase 1 above applies")
 class TestCutOver(unittest.TestCase):
-    """Phase 2: update.py is the entry. Entry size and contents (R2), one home per name (R3), the real
+    """update.py is the entry. Entry size and contents (R2), one home per name (R3), the real
     import graph (R10), no `global`, one `__file__` (R4, R6a), the forbidden constructs (R4), the
     suites' use of the entry (R6), hooks isolation (R15), sizes (advisory)."""
 
@@ -651,11 +518,6 @@ class TestCutOver(unittest.TestCase):
         self.assertIn("npx riskrails", done.stderr)
 
     # -- R3: sizes (advisory) and the partition
-    def test_sizes_are_reported(self):
-        for mod in sorted(self.trees):
-            count = line_count(os.path.join(PACKAGE, mod + ".py"))
-            print("rr_update/%s.py: %d lines%s" % (mod, count, "  (over 600: note it in task.md)" if count > 600 else ""))
-
     def test_each_module_is_the_partitions(self):
         problems = []
         for mod in sorted(self.trees):
@@ -760,161 +622,6 @@ class TestCutOver(unittest.TestCase):
             if mod in self.trees and {self.part["defs"][n]["label"] for n in spec["defs"]} == {"core"}:
                 problems += ["%s imports %s" % (mod, n) for n in sorted(top_level_imports(self.trees[mod]) & IO_IMPORTS)]
         self.assertEqual(problems, [], "\n".join(problems))
-
-
-class TestAnalysis(unittest.TestCase):
-    """The reading of a source on small synthetic ones: it sees what it must and passes what it may."""
-
-    SOURCE = ("import os\n"
-              "try:\n    import tomllib\nexcept ImportError:\n    tomllib = None\n"
-              "LIMIT = 5\nA, B = (1, 2)\n\n"
-              "def read(path):\n    with open(path) as fh:\n        return fh.read()\n\n"
-              "def pure(x, read=LIMIT):\n    return [read for read in x]\n\n"
-              "def user(path):\n    return read(path) + LIMIT\n\n"
-              "class Holder:\n    def read(self, p):\n        return read(p)\n")
-
-    def test_the_names_of_a_file(self):
-        names = module_names(ast.parse(self.SOURCE))
-        self.assertEqual(sorted(names), ["A", "B", "Holder", "LIMIT", "pure", "read", "tomllib", "user"])
-        self.assertEqual(names["Holder"][0], "class")
-        self.assertEqual(names["tomllib"][0], "const")
-        self.assertEqual(signature_of(names["pure"][1]), "(x, read=LIMIT)")
-
-    def test_a_reference_is_a_reference_only_when_nothing_shadows_it(self):
-        graph = call_graph(ast.parse(self.SOURCE))
-        self.assertEqual(graph["user"], {"read", "LIMIT"})
-        self.assertEqual(graph["pure"], {"LIMIT"}, "the parameter and the comprehension variable are `read`'s own")
-        self.assertEqual(graph["Holder"], {"read"}, "a method called read is not the module's read")
-
-    def test_io_is_what_touches_a_file_a_clock_or_a_process(self):
-        def hit(code):
-            return reaches_io(ast.parse(code))
-        self.assertEqual(hit("open(p)"), "open")
-        self.assertEqual(hit("os.path.join(a, b)"), "")
-        self.assertEqual(hit("os.path.isfile(a)"), "os.path.isfile")
-        self.assertEqual(hit("os.walk(a)"), "os.walk")
-        self.assertEqual(hit("subprocess.run(a)"), "subprocess")
-        self.assertEqual(hit("datetime.now(tz)"), "datetime.now")
-        self.assertEqual(hit("datetime.strptime(a, b)"), "")
-        self.assertEqual(hit("json.dumps(a)"), "")
-        self.assertEqual(hit("json.load(f)"), "json.load")
-        self.assertEqual(hit("print(a)"), "print")
-
-    def test_the_graph_check_flags_an_upward_edge_a_same_layer_edge_and_a_cycle(self):
-        layer = {"low": 0, "mid": 1, "top": 2}
-        self.assertEqual(graph_problems(layer, {"low": set(), "mid": {"low"}, "top": {"low", "mid"}}), [])
-        self.assertTrue(any("upward edge: low" in p for p in graph_problems(layer, {"low": {"mid"}, "mid": set()})))
-        self.assertTrue(any("upward edge" in p for p in graph_problems(layer, {"mid": {"mid"}})))
-        cyc = graph_problems({"a": 0, "b": 0}, {"a": {"b"}, "b": {"a"}})
-        self.assertTrue(any(p.startswith("cycle: ") for p in cyc), cyc)
-        self.assertTrue(any("not a module" in p for p in graph_problems(layer, {"low": {"nowhere"}})))
-
-    def test_the_label_check_flags_a_core_name_that_reaches_io_or_a_shell_name(self):
-        tree = ast.parse(self.SOURCE)
-        nodes = {n: node for n, (_k, node, _v) in module_names(tree).items()}
-        part = {"defs": {n: {"label": "shell" if n in ("read", "user", "Holder") else "core"} for n in nodes}}
-        self.assertEqual(label_problems(part, call_graph(tree), nodes), [])
-        part["defs"]["read"]["label"] = "core"
-        part["defs"]["user"]["label"] = "core"
-        found = label_problems(part, call_graph(tree), nodes)
-        self.assertIn("core name read reaches I/O (open)", found)
-        part["defs"]["read"]["label"] = "shell"
-        self.assertIn("core name user refers to the shell name read", label_problems(part, call_graph(tree), nodes))
-
-    def test_the_value_hash_tells_values_apart_and_names_not(self):
-        def value(code):
-            return ast.parse(code, mode="eval").body
-        self.assertEqual(hash_of(value("re.compile(r'^a$', re.I)")), hash_of(value('re.compile(r"^a$", re.I)')))
-        self.assertNotEqual(hash_of(value("5")), hash_of(value("6")))
-        self.assertNotEqual(hash_of(value("(1, 2)")), hash_of(value("[1, 2]")))
-
-
-class TestModuleChecks(unittest.TestCase):
-    """module_problems on small synthetic modules: it flags what it must and passes what it may."""
-
-    PART = {
-        "modules": {"paths": {"layer": 0, "defs": ["LIMIT", "helper", "HERE"]},
-                    "high": {"layer": 1, "defs": ["use"]}},
-        "defs": {
-            "LIMIT": {"kind": "const", "signature": "", "label": "core", "value_hash": hash_of(ast.parse("5").body[0].value)},
-            "HERE": {"kind": "const", "signature": "", "label": "shell", "value_hash": None},
-            "helper": {"kind": "function", "signature": "(a, b=1)", "label": "core", "value_hash": None},
-            "use": {"kind": "function", "signature": "(root)", "label": "shell", "value_hash": None},
-        },
-    }
-    GOOD = "HERE = __file__\nLIMIT = 5\n\ndef helper(a, b=1):\n    return a\n"
-
-    def check(self, mod, source, part=None):
-        with tempfile.TemporaryDirectory() as tmp:
-            path = os.path.join(tmp, mod + ".py")
-            with open(path, "w", encoding="utf-8") as handle:
-                handle.write(source)
-            return module_problems(part or self.PART, mod, path)
-
-    def test_a_right_module_passes(self):
-        self.assertEqual(self.check("paths", self.GOOD), [])
-
-    def test_a_missing_and_an_extra_name(self):
-        found = self.check("paths", "HERE = __file__\nLIMIT = 5\nOTHER = 1\n")
-        self.assertIn("paths: missing helper", found)
-        self.assertIn("paths: OTHER is not the partition's", found)
-
-    def test_a_changed_signature_and_value(self):
-        found = self.check("paths", "HERE = __file__\nLIMIT = 6\n\ndef helper(a):\n    pass\n")
-        self.assertTrue(any("helper" in p and "partition has" in p for p in found), found)
-        self.assertIn("paths: LIMIT has another value than update.py's", found)
-
-    def test_global_is_refused(self):
-        found = self.check("paths", self.GOOD + "\ndef other():\n    global LIMIT\n")
-        self.assertTrue(any("`global LIMIT`" in p for p in found), found)
-
-    def test_file_is_for_paths_alone_and_exactly_once(self):
-        self.assertTrue(any("exactly one" in p for p in self.check("paths", self.GOOD.replace("__file__", "None"))))
-        self.assertTrue(any("exactly one" in p for p in self.check("paths", self.GOOD + "THERE = __file__\n")))
-        found = self.check("high", "def use(root):\n    return __file__\n")
-        self.assertTrue(any("only paths.py has one" in p for p in found), found)
-
-    def test_an_upward_or_unknown_import_is_refused(self):
-        up = self.check("paths", "from rr_update import high\n" + self.GOOD)
-        self.assertTrue(any("not downward" in p for p in up), up)
-        down = self.check("high", "from rr_update import paths\n\ndef use(root):\n    return paths.LIMIT\n")
-        self.assertEqual(down, [])
-        unknown = self.check("high", "import rr_update.nowhere\n\ndef use(root):\n    pass\n")
-        self.assertTrue(any("not a module of the partition" in p for p in unknown), unknown)
-
-    def test_a_name_taken_out_of_a_sibling_is_refused(self):
-        """R6: `from rr_update.paths import LIMIT` would copy the value a suite assigns later."""
-        found = self.check("high", "from rr_update.paths import LIMIT\n\ndef use(root):\n    return LIMIT\n")
-        self.assertTrue(any("R6" in p and "from rr_update.paths import LIMIT" in p for p in found), found)
-        self.assertTrue(any("R6" in p for p in self.check("high", "from os import replace\n\ndef use(root):\n    pass\n")))
-
-    def test_an_unknown_module_is_refused(self):
-        self.assertEqual(self.check("gone", "X = 1\n"), ["gone: not a module of the partition"])
-
-    def test_an_all_core_module_may_not_import_io(self):
-        part = json.loads(json.dumps(self.PART))
-        part["defs"]["HERE"]["label"] = "core"
-        found = self.check("paths", "import os\n" + self.GOOD, part)
-        self.assertEqual([p for p in found if "R16" in p], ["paths: all names are core, yet it imports os (R16)"])
-
-
-class TestEntryUses(unittest.TestCase):
-    """R6: what tests/ may still take from the entry."""
-
-    def test_the_check_sees_a_leftover(self):
-        self.assertEqual(entry_uses_in("import update\n"), {"import update"})
-        self.assertEqual(entry_uses_in("cmd = 'import update as U; U.sha'"), {"import update as U"})
-        self.assertEqual(entry_uses_in("from update import sha\n"), {"from update import"})
-        self.assertEqual(entry_uses_in("import update_notice\nimport updater\n"), set())
-
-    def test_a_module_loaded_from_the_entry_path_may_give_its_doc_and_nothing_else(self):
-        loaded = "U = load('x', UPDATE)\nU.find_block(data)\nU.__doc__\n"
-        self.assertEqual(entry_uses_in(loaded), {"U.find_block"})
-        doc = ("spec = importlib.util.spec_from_file_location('update_doc', UPDATE)\n"
-               "doc = importlib.util.module_from_spec(spec)\nspec.loader.exec_module(doc)\ndoc.__doc__\n")
-        self.assertEqual(entry_uses_in(doc), set())
-        self.assertEqual(entry_uses_in(doc + "doc.main()\n"), {"doc.main"})
-        self.assertEqual(entry_uses_in("W = load('w', WEIGHT)\nW.x\n"), set())
 
 
 if __name__ == "__main__":

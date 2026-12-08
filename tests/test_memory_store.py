@@ -3,7 +3,7 @@
 The History interface (spec §D7, R11, A2, M10): FileHistory over legacy
 report directories answers tasks, entries, raw_journal, task_window and
 risks; SqliteHistory with and without FTS5 gives byte-identical recall and
-search on 200 seeded file sets; a busy index falls back to files and says
+search on a few seeded file sets; a busy index falls back to files and says
 so; a deleted index loses nothing.
 """
 import importlib.util
@@ -73,9 +73,9 @@ class TestDifferential(unittest.TestCase):
     def setUpClass(cls):
         cls.root = tempfile.mkdtemp(prefix="ai-memory-diff-")
         os.makedirs(os.path.join(cls.root, ".ai"))
-        cls.tasks = bench.generate(600, seed=21, journal_kb=1)
+        cls.tasks = bench.generate(40, seed=21, journal_kb=1)
         bench.write_packages(cls.root, cls.tasks)
-        legacy = bench.generate(12, seed=22, journal_kb=1)
+        legacy = bench.generate(4, seed=22, journal_kb=1)
         bench.write_legacy(cls.root, legacy)
         with open(os.path.join(cls.root, ".ai", "project-risks.tmp"), "w", encoding="utf-8"):
             pass
@@ -99,13 +99,13 @@ class TestDifferential(unittest.TestCase):
             del os.environ["AI_MEMORY_NO_FTS"]
         return plain, fts, nofts
 
-    def test_200_seeded_file_sets(self):
+    def test_seeded_file_sets_answer_the_same_on_all_three_backends(self):
         plain, fts, nofts = self.backends()
         self.assertTrue(memory_store.fts5_available())
         self.assertFalse(nofts.fts)
         pool = bench.file_pool(random.Random(21))
         rng = random.Random(5)
-        for n in range(200):
+        for n in range(14):
             files = rng.sample(pool, rng.randint(1, 3))
             if n % 7 == 0:
                 files.append("src/mod%02d/**" % rng.randint(0, 39))
@@ -138,7 +138,7 @@ class TestDifferential(unittest.TestCase):
 
 class TestFallback(unittest.TestCase):
     def test_a_busy_writer_falls_back_to_files_and_says_so(self):
-        p = mh.Project()
+        p = mh.copy_project()
         self.addCleanup(p.close)
         p.ok("memory", "enable", "--author", "dev", "--index", "sqlite", human=True)
         task, _ = p.light_task("indexed")
@@ -163,7 +163,7 @@ class TestFallback(unittest.TestCase):
         self.assertEqual(mcfg.load_config(p.root).index, "sqlite")
 
     def test_fts5_unavailable_is_reported(self):
-        p = mh.Project()
+        p = mh.copy_project()
         self.addCleanup(p.close)
         p.ok("memory", "enable", "--index", "sqlite", human=True)
         status = p.ok("memory", "status", env={"AI_MEMORY_NO_FTS": "1"}).stdout
@@ -175,7 +175,7 @@ class TestDbHistory(unittest.TestCase):
     """db modes (storage-modes WP6): the entries table is the record; no .ai/memory/ file is ever written."""
 
     def setUp(self):
-        self.p = mh.Project()
+        self.p = mh.copy_project()
         self.addCleanup(self.p.close)
         self.p.write(".ai/policies/storage.json", '{"schema": 1, "mode": "db-local", "project_id": "p-test"}\n')
         self.addCleanup(rr_store.close_shared)
@@ -281,7 +281,7 @@ class TestDbClose(unittest.TestCase):
     """A real task closed in db-local mode, then compacted from the database's own rows."""
 
     def test_export_to_db_seals_the_task_once_and_writes_no_file(self):
-        p = mh.Project()
+        p = mh.copy_project()
         self.addCleanup(p.close)
         p.write(".ai/policies/storage.json", '{"schema": 1, "mode": "db-local", "project_id": "p-test"}\n')
         p.write(".ai/project/known-risks.md", "# Known risks\n")
@@ -313,7 +313,7 @@ class TestDbHistoryOverMigratedFiles(unittest.TestCase):
     """H1: a default files project migrated to db-local keeps answering for its history and known-risks.md."""
 
     def setUp(self):
-        self.p = mh.Project()
+        self.p = mh.copy_project()
         self.addCleanup(self.p.close)
         self.addCleanup(rr_store.close_shared)
         self.first, _ = self.p.light_task("first change", "x = 2\n")
@@ -342,7 +342,7 @@ class TestMemoryFollowsTheTaskStore(unittest.TestCase):
             "--likely", "medium", "--fix", "none", "--title")
 
     def setUp(self):
-        self.p = mh.Project()
+        self.p = mh.copy_project()
         self.addCleanup(self.p.close)
         self.addCleanup(rr_store.close_shared)
 

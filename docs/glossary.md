@@ -12,6 +12,13 @@ Code). It is on by default and off with `"enabled": false` in
 `.ai/policies/dialog.json`; off, every decision is a command you run in your
 own terminal ([hooks.md](hooks.md), the dialog gate).
 
+**Note.** Two things share the word. An *agent note* is a durable note about the
+project, written with `state.py note put` and kept in `.ai/local/` outside git
+([notes.md](notes.md)). A task's *journal `note`* entry is one line in that
+task's `events.jsonl` and goes with the task. They are separate: `state.py note`
+never reads or writes the journal, and `state.py event note` never touches an
+agent note.
+
 **Pick.** Your answer in the dialog. If it is a command, a hook records it in
 the consent ledger and the agent then runs that command, verbatim, once. A
 command that is not your pick is refused (`CONSENT_REQUIRED`).

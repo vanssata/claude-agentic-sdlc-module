@@ -4,8 +4,9 @@ install.sh: rendering must be complete and correct for every plan/fable
 combination, and a real install into a scratch CLAUDE_DIR must be idempotent.
 Stdlib only; the installer runs through install_harness.install().
 
-The sections share scratch directories and sequential installs, in the shell
-suite's order: test_NN_ names keep it.
+The real-install sections start from one max+fable install made once per run
+(install_harness.install_template), put back fresh for each test: no test
+depends on another's order.
 """
 import datetime
 import glob
@@ -19,7 +20,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from install_harness import PLUGIN, ScratchCase, env_with, install, read, write  # noqa: E402  pylint: disable=wrong-import-position
+from install_harness import PLUGIN, ScratchCase, env_with, install, install_template, read, write  # noqa: E402  pylint: disable=wrong-import-position
 
 TWIN_OF = "test-install-dry-run.sh"
 
@@ -125,7 +126,16 @@ def is_x(path):
     return os.access(path, os.X_OK)
 
 
+def max_fable_install():
+    """The one real `--plan max --fable yes` install of this process: (exit code, output) in .result, the tree in .restore()."""
+    return install_template("dry-run-max-fable", lambda home: run("--plan", "max", "--fable", "yes", CLAUDE_DIR=home))
+
+
 class InstallDryRun(ScratchCase):  # pylint: disable=too-many-public-methods  # one test per case keeps failures named
+
+    def claude(self):
+        """A fresh copy, at the path it was installed at, of the max+fable install: a test may write to it."""
+        return max_fable_install().restore()
 
     def ok(self, label, cond, detail="", subs=None):
         text = label
@@ -391,9 +401,8 @@ class InstallDryRun(ScratchCase):  # pylint: disable=too-many-public-methods  # 
 
     # == real install into a scratch CLAUDE_DIR
     def test_11_real_install(self):
-        d = self.path("claude")
-        os.makedirs(d, exist_ok=True)
-        rc, out = run("--plan", "max", "--fable", "yes", CLAUDE_DIR=d)
+        d = self.claude()
+        rc, out = max_fable_install().result
         self.ok("install exits 0", rc == 0, out)
         prof = jload(os.path.join(d, "riskrails", "profile.json"))
         self.ok("profile.json written for the Claude install (R4)",
@@ -489,12 +498,12 @@ class InstallDryRun(ScratchCase):  # pylint: disable=too-many-public-methods  # 
         self.ok("pro: settings.json model is opusplan", jr(jv(st, "model")) == "opusplan", "pro: model not opusplan")
         self.ok("pro: fallback is sonnet", jr(jv(st, "fallbackModel", 0)) == "sonnet", "pro: fallback wrong")
         self.ok("pro: default effort is medium", jr(jv(st, "effortLevel")) == "medium", "pro: effort wrong")
-        arch_max = rd(os.path.join(self.path("claude"), "agents", "architect.md"))
+        arch_max = rd(os.path.join(self.claude(), "agents", "architect.md"))
         self.ok("max: architect is not pinned to opus", not line_eq(arch_max, "model: opus"), "max: architect must not pin opus")
 
     # == settings.json
     def test_13_settings_json(self):
-        d = self.path("claude")
+        d = self.claude()
         sp = os.path.join(d, "settings.json")
         st = jload(sp)
         n = len(cmds(st, "PreToolUse"))
@@ -647,10 +656,9 @@ class InstallDryRun(ScratchCase):  # pylint: disable=too-many-public-methods  # 
 
     # == backups never land inside skills/
     def test_14_backups_never_land_in_skills(self):
-        d = self.path("claude")
+        d = self.claude()
         write(os.path.join(d, "skills", "ai-init", "EXTRA.md"), "stale\n")
-        # An earlier test installed into this home today: its backups/<date> is taken, so a run now stamps a time. Start the day over.
-        shutil.rmtree(os.path.join(d, "backups"), ignore_errors=True)
+        shutil.rmtree(os.path.join(d, "backups"), ignore_errors=True)   # the template's own install took no backup; keep the day free
         run("--plan", "max", "--fable", "yes", CLAUDE_DIR=d)
         bak = glob.glob(os.path.join(d, "skills", "*.bak"))
         self.ok("no *.bak directory is left in skills/ (they would load as duplicate skills)", not bak,
@@ -665,7 +673,7 @@ class InstallDryRun(ScratchCase):  # pylint: disable=too-many-public-methods  # 
 
     # == an older install: its *.bak files, the stale agents and the shim move to backups/<date>/
     def test_15_an_older_install(self):
-        d = self.path("claude")
+        d = self.claude()
         day = datetime.date.today().isoformat()
         for a in STALE + RETIRED_24:
             write(os.path.join(d, "agents", a + ".md"), "---\nname: %s\n---\nold\n" % a)
@@ -679,8 +687,7 @@ class InstallDryRun(ScratchCase):  # pylint: disable=too-many-public-methods  # 
         write(os.path.join(d, "CLAUDE.md.bak"), "old\n")
         write(os.path.join(d, "hooks", "fable-gate.py"), "#!/usr/bin/env python3\n")
         write(os.path.join(d, "bin", "claude-1m.bak"), "old\n")
-        # An earlier test installed into this home today: its backups/<date> is taken, so a run now stamps a time. Start the day over.
-        shutil.rmtree(os.path.join(d, "backups"), ignore_errors=True)
+        shutil.rmtree(os.path.join(d, "backups"), ignore_errors=True)   # the template's own install took no backup; keep the day free
         write(os.path.join(d, "skills", "status", "SKILL.md"), "---\nname: status\n---\nold\n")
         for alias in ("ai-status", "sdlc-intent", "sdlc-plan", "sdlc-spec"):
             write(os.path.join(d, "skills", alias, "SKILL.md"), "---\nname: %s\n---\nold\n" % alias)
@@ -735,13 +742,10 @@ class InstallDryRun(ScratchCase):  # pylint: disable=too-many-public-methods  # 
         self.ok("settings.json and CLAUDE.md are backed up into backups/<date>/",
                 os.path.isfile(os.path.join(bk, "settings.json")) and os.path.isfile(os.path.join(bk, "CLAUDE.md")),
                 "root backups missing: %s" % (os.listdir(bk) if os.path.isdir(bk) else bk))
-        for f in (os.path.join(d, "agents", "x.md"), os.path.join(d, "agents", "gone.md.bak")):
-            if os.path.exists(f):
-                os.remove(f)
 
     # == re-install is idempotent
     def test_16_reinstall_is_idempotent(self):
-        d = self.path("claude")
+        d = self.claude()
         run("--plan", "max", "--fable", "yes", CLAUDE_DIR=d)
         st = jload(os.path.join(d, "settings.json"))
         n = len(cmds(st, "PreToolUse"))
@@ -752,7 +756,7 @@ class InstallDryRun(ScratchCase):  # pylint: disable=too-many-public-methods  # 
 
     # == a user edit to the git guard config survives a re-install
     def test_17_user_edit_to_git_guard_config_survives(self):
-        d = self.path("claude")
+        d = self.claude()
         cfg = os.path.join(d, "hooks", "ai-git-guard.json")
         doc = jload(cfg)
         doc["protected_branches"] = doc.get("protected_branches", []) + ["develop"]
@@ -843,10 +847,8 @@ class InstallDryRun(ScratchCase):  # pylint: disable=too-many-public-methods  # 
             subs = {"$1": plan, "$2": fable}
             self.ok("--plan $1 --fable $2 renders no askUserQuestionTimeout",
                     rc == 0 and "askUserQuestionTimeout" not in out, out, subs)
-        d = self.path("claude")
-        if os.path.exists(os.path.join(d, "settings.json")):
-            self.ok("the installed settings.json has no askUserQuestionTimeout",
-                    "askUserQuestionTimeout" not in read(os.path.join(d, "settings.json")))
+        self.ok("the installed settings.json has no askUserQuestionTimeout",
+                "askUserQuestionTimeout" not in read(os.path.join(self.claude(), "settings.json")))
 
 
 if __name__ == "__main__":

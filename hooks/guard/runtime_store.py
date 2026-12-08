@@ -8,6 +8,7 @@ import datetime as dt
 import json
 import math
 import os
+import sys
 import time
 
 try:
@@ -132,3 +133,20 @@ def profile():
         return data if isinstance(data, dict) else {}
     except (OSError, ValueError, RecursionError):
         return {}
+
+
+def subagent_start(payload, *first):
+    """SubagentStart: the handlers in `first` (they may add their own text), then the rules the
+    human picked, without the pointer (hooks/notes_context.py); respond() joins the texts."""
+    for handler in first:
+        handler(payload)
+    try:
+        hooks = os.path.dirname(CFG.ENTRY)
+        if hooks not in sys.path:
+            sys.path.insert(0, hooks)
+        import notes_context  # pylint: disable=import-outside-toplevel
+        text = notes_context.session_text(notes_context.find_root(payload.get("cwd")), pointer=False)
+    except Exception:  # pylint: disable=broad-exception-caught
+        text = ""
+    if text:
+        respond({"hookSpecificOutput": {"hookEventName": "SubagentStart", "additionalContext": text}})
