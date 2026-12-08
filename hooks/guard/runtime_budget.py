@@ -5,6 +5,7 @@ Moved from hooks/runtime-gate.py in WP6 (small-oop-modules), unchanged.
 """
 import os
 from guard.runtime_conf import CFG
+from guard.unattended import ai_unattended
 from guard.runtime_store import RESPONSE, load, locked, profile, respond, save
 from guard.runtime_task import project_task
 from guard.runtime_claude import agent_model
@@ -52,12 +53,6 @@ def launch_tier(tool_input, payload, tiers):
         if name in ((tiers.get(tier) or {}).get("agents") or []):
             return tier
     return model_tier(agent_model(tool_input, payload), tiers)
-
-
-def ai_unattended():
-    """AI_UNATTENDED is set when it is non-empty and not 0, false or no (case
-    and blanks ignored): one rule in every reader (risk 0587)."""
-    return os.environ.get("AI_UNATTENDED", "").strip().lower() not in ("", "0", "false", "no")
 
 
 def unattended():

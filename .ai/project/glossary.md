@@ -15,5 +15,5 @@
 | golden | byte-compared record of guard decisions | `tests/fixtures/guard-characterization/golden.txt` |
 | record / project memory | `.ai/memory/` packages written at close | `skills/ai-task/memory_*.py` |
 | handoff | resume point `.ai/state/handoff.md` | `rr_state/handoff.py` |
-| `AI_UNATTENDED` | marks a run with no human, which relaxes the terminal checks | `rr_state/fs.py:79` and four other copies |
+| `AI_UNATTENDED` | marks a run with no human, which relaxes the terminal checks | `hooks/guard/unattended.py` and three copies, kept equal by `tests/test_unattended_parity.py` |
 | documents rule | a change whose files are all documents or all tests measures behaviour, domain and novelty as 0 | `weight.project.json` `documents`, `rr_state/policy.py` |

@@ -1034,6 +1034,14 @@ def decision_for(option, root, name):
     return verify_decision(option)
 
 
+def ai_unattended():
+    """AI_UNATTENDED is set when it is non-empty and not 0, false or no (case
+    and blanks ignored): one rule in every reader (risk 0587). A copy, because
+    this skill installs apart from the others; tests/test_unattended_parity.py
+    keeps the copies equal."""
+    return os.environ.get("AI_UNATTENDED", "").strip().lower() not in ("", "0", "false", "no")
+
+
 def dialog_off_why(root):
     """Why state.py's switch is off here, as the first cause found in the order it tests them: the project's
     dialog.json, an unattended run or session, then the two it cannot be told apart by from here (the runtime's dialog
@@ -1045,7 +1053,7 @@ def dialog_off_why(root):
         enabled = False
     if not enabled:
         return "no enabled .ai/policies/dialog.json"
-    if os.environ.get("AI_UNATTENDED", "").strip().lower() not in ("", "0", "false", "no"):
+    if ai_unattended():
         return "AI_UNATTENDED is set (an unattended run)"
     if os.environ.get("CLAUDE_CODE_SESSION_ATTENDED") == "0":
         return "CLAUDE_CODE_SESSION_ATTENDED=0 (an unattended session)"
