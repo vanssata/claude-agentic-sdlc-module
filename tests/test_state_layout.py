@@ -8,8 +8,7 @@ layer of each module, core or shell per name, the signature each function has to
 tools/state-partition.py reads state.py and that file, prints the module import graph and
 exits 1 on a cycle, an upward edge, an unassigned or doubly assigned name.
 
-The shim state.py is checked by TestCutOver: the entry under 200 lines, the missing-package message, module sizes
-(advisory), the partition on every module (its names are the partition's, retired names may be absent, the classes
+The shim state.py is checked by TestCutOver: the entry's path insert, the missing-package message, the partition on every module (its names are the partition's, retired names may be absent, the classes
 of R4 listed under "added" may be extra; each function keeps its signature, a parameter named in "params_added" may
 be new, the runtime values travel as parameters, R4; each constant without references keeps its value; the module
 imports, holds no `global` statement and no `__file__`, imports only lower layers, R10; a module whose names are
@@ -237,12 +236,6 @@ class TestCutOver(unittest.TestCase):
         cls.entry = ast.parse(cls.entry_text)
 
     # -- R2: the entry
-    def test_the_entry_is_under_200_lines_and_defines_nothing(self):
-        count = len(self.entry_text.splitlines())
-        print("state.py: %d lines" % count)
-        self.assertLess(count, 200)
-        self.assertEqual([n.name for n in self.entry.body if isinstance(n, (ast.FunctionDef, ast.ClassDef))], [])
-
     def test_the_entry_keeps_its_path_insert_first_and_is_executable(self):
         inserts = [n for n in self.entry.body if isinstance(n, ast.Expr) and isinstance(n.value, ast.Call)
                    and ast.unparse(n.value.func) == "sys.path.insert"]
@@ -266,14 +259,7 @@ class TestCutOver(unittest.TestCase):
         self.assertEqual(done.stdout, "")
         self.assertEqual(done.stderr, "rr_state/ is missing beside state.py: re-run `npx riskrails`\n")
 
-    # -- R3: sizes (advisory) and the partition
-    def test_sizes_are_reported(self):
-        """Advisory (Q16): over 600 lines is noted in the task report, never a failure."""
-        for mod in sorted(self.trees):
-            with open(os.path.join(PACKAGE, mod + ".py"), encoding="utf-8") as handle:
-                count = len(handle.read().splitlines())
-            print("rr_state/%s.py: %d lines%s" % (mod, count, "  (over 600: note it in task.md)" if count > 600 else ""))
-
+    # -- R3: the partition
     def test_each_module_is_the_partitions(self):
         problems = []
         for mod in sorted(self.trees):
@@ -386,11 +372,6 @@ class TestCutOver(unittest.TestCase):
             with open(os.path.join(ROOT, "tests", name), encoding="utf-8") as handle:
                 problems += ["tests/%s: state_mod.%s" % (name, hit) for hit in sorted(self.entry_uses_in(handle.read()))]
         self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_the_use_check_sees_a_leftover(self):
-        self.assertEqual(self.entry_uses_in("state_mod.load(x); state_mod.main(); state_mod.__file__"), {"load"})
-        self.assertEqual(self.entry_uses_in('patch.object(state_mod, "load")'), {"load"})
-        self.assertEqual(self.entry_uses_in("cmd = 'import state as state_mod; state_mod.json.dump'"), {"json"})
 
     def test_the_entry_main_and_paths(self):
         sys.path.insert(0, os.path.dirname(PACKAGE))

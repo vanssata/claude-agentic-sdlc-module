@@ -26,11 +26,10 @@ import sensors  # noqa: E402  pylint: disable=wrong-import-position
 
 
 def enabled(name="p", tmp=None, author="dev", **policy):
-    p = mh.Project(name, tmp=tmp)
-    p.ok("memory", "enable", "--author", author, human=True)
+    p = mh.copy_project(name, tmp=tmp, enabled=True, author=author)
     if policy:
         p.memory_json(**policy)
-    p.commit("memory on")
+        p.commit("memory on")
     return p
 
 
@@ -172,6 +171,17 @@ class TestExportAtClose(unittest.TestCase):
         recall = self.p.ok("recall", "--files", "src/widget.py").stdout
         self.assertIn("current task %s excluded" % task, recall)
 
+    def test_usage_errors_and_unknown_ids_are_refused(self):
+        """What the port's refusals golden pinned: a bad --range, an id nothing recorded, a risk nobody added, a
+        restore without a target."""
+        for argv, code in ((("memory", "verify", "--range", "nodots"), 2),
+                           (("memory", "export", "not-an-id"), 1),
+                           (("memory", "show", "T-2026-01-01-001"), 1),
+                           (("memory", "show", "not-an-id"), 1),
+                           (("memory", "risk", "close", "k-none", "--status", "fixed", "--why", "x"), 1),
+                           (("memory", "restore"), 2)):
+            self.assertEqual(self.p.run(*argv).returncode, code, argv)
+
     def test_risk_recorded_is_not_forgeable(self):
         self.p.start()
         done = self.p.run("event", "risk_recorded", "--data", "{}")
@@ -214,7 +224,7 @@ class TestExportAtClose(unittest.TestCase):
         self.assertIn("not valid JSON", done.stdout)
 
     def test_pending_closes_are_exported_by_the_next_close(self):
-        q = mh.Project("files", tmp=self.p.tmp)
+        q = mh.copy_project("files", tmp=self.p.tmp)
         first, out = q.light_task("closed in files mode")
         self.assertNotIn("record:", out)
         q.ok("memory", "enable", "--author", "dev", human=True)

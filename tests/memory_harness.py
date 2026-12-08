@@ -2,6 +2,7 @@
 tests/test_task_id.py): a git repository with .ai/, a verification.md whose
 commands read flag files outside the tree, and helpers that run state.py the
 way an agent and a human do. Not a test module: discover skips it."""
+import atexit
 import json
 import os
 import shutil
@@ -188,6 +189,41 @@ class Project:
         self.ok("close", env=env)
         self.ok("approve", "--by", "vanssa", "--note", "looks right", human=True)
         return task, self.ok("close", env=env).stdout
+
+
+_TEMPLATES = {}
+
+
+def template_project(enabled=False, author="dev"):
+    """The shared template: a Project (or one with `memory enable` run and committed), built once per process under
+    a directory removed at exit. Read it, copy it with `copy_project`, never write to it or run state.py against it."""
+    key = (bool(enabled), author)
+    if key not in _TEMPLATES:
+        project = Project("template")
+        atexit.register(project.close)
+        if enabled:
+            project.ok("memory", "enable", "--author", author, human=True)
+            project.commit("memory on")
+        _TEMPLATES[key] = project
+    return _TEMPLATES[key]
+
+
+def copy_project(name="p", tmp=None, enabled=False, author="dev"):
+    """A Project of its own that starts as the template (see `template_project`): the same tree and one commit, the
+    verification commands pointing at this copy's flag files. Every test that writes takes one of these."""
+    source = template_project(enabled, author)
+    project = Project.__new__(Project)
+    project.own_tmp = tmp is None
+    project.tmp = tmp or tempfile.mkdtemp(prefix="ai-memory-")
+    project.root = os.path.join(project.tmp, name)
+    project.flags = os.path.join(project.tmp, "flags-" + name)
+    os.makedirs(project.flags, exist_ok=True)
+    shutil.copytree(source.root, project.root, symlinks=True)
+    text = project.read(".ai/policies/verification.md").replace(source.flags, project.flags)
+    project.write(".ai/policies/verification.md", text)
+    project.git("add", "-A")
+    project.git("commit", "-qm", "memory on" if enabled else "init", "--amend", "--allow-empty")
+    return project
 
 
 def hook_run(repo, *args, stdin="", env=None):

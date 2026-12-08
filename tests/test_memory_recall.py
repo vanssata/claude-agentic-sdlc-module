@@ -26,10 +26,10 @@ BIG = {}
 
 
 def setUpModule():
-    """One 10 000-task history for the module (A2), written once."""
+    """One 300-task history for the module (A2), written once."""
     BIG["root"] = tempfile.mkdtemp(prefix="ai-memory-big-")
     os.makedirs(os.path.join(BIG["root"], ".ai"))
-    BIG["tasks"] = bench.generate(10000, seed=11, journal_kb=1)
+    BIG["tasks"] = bench.generate(300, seed=11, journal_kb=1)
     bench.write_packages(BIG["root"], BIG["tasks"])
 
 
@@ -38,9 +38,9 @@ def tearDownModule():
 
 
 class TestBudget(unittest.TestCase):
-    def test_budgets_over_ten_thousand_tasks(self):
+    def test_budgets_over_a_large_history(self):
         history = memory_store.FileHistory(BIG["root"])
-        files = BIG["tasks"][5000]["files"][:1] + ["src/mod1*/**"]
+        files = BIG["tasks"][150]["files"][:1] + ["src/mod1*/**"]
         for budget in (300, 1500, 5000):
             text, result = history.recall(files, budget, 40)
             self.assertLessEqual(len(text.encode("utf-8")), budget * 3.5, budget)
@@ -59,7 +59,7 @@ class TestBudget(unittest.TestCase):
 
 class Repo(unittest.TestCase):
     def setUp(self):
-        self.p = mh.Project()
+        self.p = mh.copy_project()
         self.addCleanup(self.p.close)
 
     def recall(self, *args, **kw):

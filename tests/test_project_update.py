@@ -44,6 +44,10 @@ def read_json(path):
         return json.load(fh)
 
 
+TEMPLATE_DIR = tempfile.TemporaryDirectory()  # pylint: disable=consider-using-with  # ends with the process
+TEMPLATE = []  # the committed scaffold, built by the first Project
+
+
 class Project:
     """Today's scaffold of one runtime, committed, for the cases that need a project on disk."""
 
@@ -56,12 +60,17 @@ class Project:
         self.env = {k: v for k, v in os.environ.items()
                     if k not in ("CODEX_HOME", "AI_UNATTENDED", "CLAUDE_CONFIG_DIR") and not k.startswith("RISKRAILS_")}
         self.env.update(HOME=self.home, RISKRAILS_SHARED=os.path.join(ROOT, "ai"))
+        if TEMPLATE:
+            shutil.copytree(TEMPLATE[0], self.root, symlinks=True, dirs_exist_ok=True)
+            return
         subprocess.run(["bash", SCAFFOLD, self.root, "--runtime", "claude"], env=self.env, check=True,
                        capture_output=True)
         settle(self.root)
         subprocess.run(["git", "init", "-q", self.root], check=True)
         subprocess.run(GIT + ["-C", self.root, "add", "-A"], check=True)
         subprocess.run(GIT + ["-C", self.root, "commit", "-qm", "scaffold"], check=True)
+        TEMPLATE.append(os.path.join(TEMPLATE_DIR.name, "p"))  # one scaffold per process, a copy per test
+        shutil.copytree(self.root, TEMPLATE[0], symlinks=True)
 
     def path(self, *parts):
         return os.path.join(self.root, ".ai", *parts)

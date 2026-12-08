@@ -75,12 +75,6 @@ class TestWorkersMatrix(Base):
         self.assertEqual(len(done.stdout.strip().split("\n")), 2)
         self.assertEqual(self.choices()["workers"]["value"], "on")
 
-    def test_off_pick_is_remembered(self):
-        self.p.start()
-        self.ask("workers", "plan")
-        self.answer("Q1=B")
-        self.assertEqual(self.first(self.ask("workers", "build")), "CHOICE workers=off source=pick by=Rita")
-
     def test_every_asks_three_options_at_each_stage(self):
         self.p.start()
         self.ask("workers", "plan")

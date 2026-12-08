@@ -35,7 +35,7 @@ def package_entries(p):
 
 class Base(unittest.TestCase):
     def setUp(self):
-        self.p = mh.Project()
+        self.p = mh.copy_project()
         self.addCleanup(self.p.close)
         self.p.ok("memory", "enable", "--author", "dev", human=True)
         self.task, _ = self.p.rich_task("decide the key")
