@@ -7,8 +7,8 @@ neither runtime must fail loudly instead of writing a half-configured tree.
 PATH is reduced to /usr/bin:/bin plus a scratch bin/, so the developer's own
 claude and codex executables (typically in ~/.local/bin) are invisible here.
 The environment is the shell suite's `env -i`: HOME, PATH, CLAUDE_DIR, CODEX_DIR
-and nothing else. The sections share one scratch tree in the shell suite's
-order (the reinstall reuses the explicit-both homes): test_NN_ names keep it.
+and nothing else. The explicit-both install is made once per run and put back
+fresh for each test that reads or edits it.
 """
 import os
 import re
@@ -18,7 +18,7 @@ import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from install_harness import PLUGIN, ScratchCase, install, read  # noqa: E402  pylint: disable=wrong-import-position
+from install_harness import PLUGIN, ScratchCase, install, install_template, read  # noqa: E402  pylint: disable=wrong-import-position
 
 TWIN_OF = "test-dual-runtime-install.sh"
 
@@ -63,6 +63,23 @@ def same_tree(a, b):
         return tree(a) == tree(b)
     except OSError:
         return False
+
+
+def both_env(root):
+    """The environment of an install into root: no runtime on PATH, both homes inside root."""
+    return {"HOME": os.path.join(root, "home"), "PATH": os.path.join(root, "bin") + ":" + BASE_PATH,
+            "CLAUDE_DIR": os.path.join(root, "claude"), "CODEX_DIR": os.path.join(root, "codex")}
+
+
+def build_both(root):
+    """`--target both --plan pro` with no runtime on PATH, once: (exit code, output)."""
+    os.makedirs(os.path.join(root, "bin"))
+    return install("--target", "both", "--plan", "pro", env=both_env(root))
+
+
+def explicit_both():
+    """The one explicit-both install of this process: .result is (exit code, output), .restore() the tree."""
+    return install_template("dual-explicit-both", build_both)
 
 
 class DualRuntimeInstall(ScratchCase):
@@ -167,18 +184,19 @@ class DualRuntimeInstall(ScratchCase):
         self.check("--target codex leaves Claude alone", not wrote(self.path("explicit-codex", "claude")),
                    "--target codex must leave Claude alone")
 
-        self.stub()
-        _, out = self.run_case("explicit-both", "--target", "both", "--plan", "pro")
-        self.check("--target both installs Claude without detection", wrote(self.path("explicit-both", "claude")),
+        root = explicit_both().restore()
+        out = explicit_both().result[1]
+        self.check("--target both installs Claude without detection", wrote(os.path.join(root, "claude")),
                    "should install Claude\n" + out)
-        self.check("--target both installs Codex without detection", wrote(self.path("explicit-both", "codex")),
+        self.check("--target both installs Codex without detection", wrote(os.path.join(root, "codex")),
                    "should install Codex\n" + out)
 
     def test_07_each_runtime_renders_its_own_routing(self):
         # Each runtime renders its own routing.md; one shared temp file meant the
         # second render (Codex) overwrote the first before Claude's was installed.
-        cr = self.path("explicit-both", "claude", "riskrails", "routing.md")
-        xr = self.path("explicit-both", "codex", "riskrails", "routing.md")
+        root = explicit_both().restore()
+        cr = os.path.join(root, "claude", "riskrails", "routing.md")
+        xr = os.path.join(root, "codex", "riskrails", "routing.md")
         self.check("Claude's routing.md is the Claude text", has(cr, CLAUDE_MARK) and not has(cr, CODEX_MARK),
                    "Claude's routing.md is not the Claude text")
         self.check("Codex's routing.md is the Codex text", has(xr, CODEX_MARK) and not has(xr, CLAUDE_MARK),
@@ -187,9 +205,10 @@ class DualRuntimeInstall(ScratchCase):
     def test_08_the_shared_tree_per_home(self):
         # The shared .ai/ tree (T-2026-10-13-004): each home gets its own copy and its
         # own resolver, and its routing.md names that home's tree, never the other's.
+        root = explicit_both().restore()
         for home in ("claude", "codex"):
             other = "codex" if home == "claude" else "claude"
-            h = self.path("explicit-both", home)
+            h = os.path.join(root, home)
             rr = os.path.join(h, "riskrails")
             routing = os.path.join(rr, "routing.md")
             self.check("$home: riskrails/ai equals ai/".replace("$home", home),
@@ -201,7 +220,7 @@ class DualRuntimeInstall(ScratchCase):
             self.check("$home: routing.md names its own shared tree".replace("$home", home),
                        contains(routing, os.path.join(rr, "ai") + "/"), "%s: routing.md does not name %s/ai/" % (home, rr))
             self.check("$home: routing.md does not name the $other tree".replace("$home", home).replace("$other", other),
-                       not contains(routing, self.path("explicit-both", other, "riskrails", "ai")),
+                       not contains(routing, os.path.join(root, other, "riskrails", "ai")),
                        "%s: routing.md names the %s tree" % (home, other))
             if os.path.exists(ai_path):
                 proc = subprocess.run([ai_path, "--root", self.tmp, "policies/git.md"], cwd=self.tmp,
@@ -216,11 +235,11 @@ class DualRuntimeInstall(ScratchCase):
 
     def test_09_a_reinstall_backs_up_an_edited_tree(self):
         # A reinstall over a tree someone edited backs that tree up, then replaces it.
-        c = self.path("explicit-both", "claude")
+        root = explicit_both().restore()
+        c = os.path.join(root, "claude")
         with open(os.path.join(c, "riskrails", "ai", "policies", "git.md"), "a", encoding="utf-8") as fh:
             fh.write("local edit\n")
-        self.stub()
-        _, out = self.run_case("explicit-both", "--target", "both", "--plan", "pro")
+        _, out = install("--target", "both", "--plan", "pro", env=both_env(root))
         backup = os.path.join(c, "backups", time.strftime("%Y-%m-%d"), "riskrails", "ai", "policies", "git.md")
         self.check("reinstall backs up an edited shared tree", has(backup, re.compile(r"^local edit$", re.M)),
                    "no backup of the edited shared tree\n" + out)

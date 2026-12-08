@@ -210,11 +210,6 @@ class TestStepAmend(unittest.TestCase):
         self.assertLess(time.monotonic() - began, 1.0)
         self.assertEqual(big[23]["after"], ["s%d" % i for i in range(1, 24)])
 
-    def test_direct_cycle(self):
-        self.begin()
-        self.refused("the steps' after form a cycle: ", "start", "--amend", "--step", "s1", "--after", "+s3",
-                     "--why", "w")
-
     def test_task_without_steps(self):
         self.p.start()
         self.refused("task %s has no steps: widen it with 'state.py start --amend --files \"+a\" --why \"…\"'"

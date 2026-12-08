@@ -85,6 +85,10 @@ def rows(out):
     return found
 
 
+TEMPLATE_DIR = tempfile.TemporaryDirectory()  # pylint: disable=consider-using-with  # ends with the process
+TEMPLATES = {}  # kind -> the committed tree, built once; every test copies it
+
+
 class Tree:
     """One project under test."""
 
@@ -98,9 +102,15 @@ class Tree:
         self.env = {k: v for k, v in os.environ.items()
                     if k not in ("CODEX_HOME", "AI_UNATTENDED", "CLAUDE_CONFIG_DIR") and not k.startswith("RISKRAILS_")}
         self.env.update(HOME=self.home, RISKRAILS_SHARED=os.path.join(ROOT, "ai"))
+        template = TEMPLATES.get(kind)
+        if template:
+            shutil.copytree(template, self.root, symlinks=True, dirs_exist_ok=True)
+            return
         getattr(self, "build_" + kind.replace(".", "_").replace("-", "_"))()
         subprocess.run(["git", "init", "-q", self.root], check=True)
         self.commit("start")
+        TEMPLATES[kind] = os.path.join(TEMPLATE_DIR.name, kind)  # one build per kind and process, a copy per test
+        shutil.copytree(self.root, TEMPLATES[kind], symlinks=True)
 
     # ---- the four trees
     def lay(self, name):

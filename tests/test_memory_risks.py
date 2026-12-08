@@ -59,7 +59,7 @@ class TestParser(unittest.TestCase):
 
 class TestFilesMode(unittest.TestCase):
     def setUp(self):
-        self.p = mh.Project()
+        self.p = mh.copy_project()
         self.addCleanup(self.p.close)
         self.p.write(".ai/project/known-risks.md", "# Known risks\n")
         self.p.commit("risks")
@@ -96,7 +96,7 @@ class TestFilesMode(unittest.TestCase):
 
 class TestPackagesMode(unittest.TestCase):
     def setUp(self):
-        self.p = mh.Project()
+        self.p = mh.copy_project()
         self.addCleanup(self.p.close)
         self.p.ok("memory", "enable", "--author", "dev", human=True)
 
@@ -137,7 +137,7 @@ class TestDbMode(unittest.TestCase):
     """db-local (storage-modes WP6): risks are entries in the database; known-risks.md and .ai/memory/ stay unwritten."""
 
     def setUp(self):
-        self.p = mh.Project()
+        self.p = mh.copy_project()
         self.addCleanup(self.p.close)
         self.p.write(".ai/policies/storage.json", '{"schema": 1, "mode": "db-local", "project_id": "p-test"}\n')
 

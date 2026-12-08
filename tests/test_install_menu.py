@@ -507,7 +507,9 @@ def run_menu(spec, keys, **env):
             os.close(slave)
             slave = -1
             for key in [None, *keys]:
-                while select.select([master], [], [], 1.0 if key is None else 0.3)[0]:
+                if key is None:   # the first frame: wait for it (node's start-up), then for the quiet below
+                    select.select([master], [], [], 10.0)
+                while select.select([master], [], [], 0.15)[0]:
                     try:
                         chunk = os.read(master, 65536)
                     except OSError:

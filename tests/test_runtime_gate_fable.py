@@ -21,6 +21,7 @@ import sys
 import tempfile
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from string import Template
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -574,6 +575,16 @@ class TestRuntimeGateFable(unittest.TestCase):  # pylint: disable=too-many-publi
                          "the replaced command is recorded on the moved path too (review L4)")
 
     def test_16_installer_the_quota_check_runs_through_the_statusline_on_every_plan(self):
+        # The sections use homes (and, where the hook runs, a state file) of their own, so they run side by side.
+        workers = [self.statusline_replaced_and_wrapped, self.statusline_own_wrapper,
+                   self.statusline_none, self.statusline_own_twice,
+                   self.statusline_bad_then, lambda: self.statusline_every_plan("max", "no"),
+                   lambda: self.statusline_every_plan("pro", "no")]
+        with ThreadPoolExecutor(len(workers)) as pool:
+            for future in [pool.submit(worker) for worker in workers]:
+                future.result()
+
+    def statusline_replaced_and_wrapped(self):
         h = self.tmp + "/h-wrap"
         d = h + "/.claude"
         os.makedirs(d)
@@ -638,9 +649,14 @@ class TestRuntimeGateFable(unittest.TestCase):  # pylint: disable=too-many-publi
         self.node(d, "--plan", "max", "--fable", "no")
         self.assertEqual(command(), full, "and is remembered in turn")
 
+    def statusline_own_wrapper(self):
+        full = PREFIX + " --context --line"
         h = self.tmp + "/h-own"
         d = h + "/.claude"
         os.makedirs(d)
+
+        def command():
+            return read_json(d + "/settings.json")["statusLine"]["command"]
         write_json(d + "/settings.json", {"statusLine": {"type": "command", "command": ORIG, "padding": 1}})
         out = self.node(d, "--plan", "max", "--fable", "yes", "--statusline", "own")
         cmd = command()
@@ -650,8 +666,8 @@ class TestRuntimeGateFable(unittest.TestCase):  # pylint: disable=too-many-publi
         self.node(d, "--plan", "max", "--fable", "yes", "--statusline", "own")
         self.assertEqual(command(), cmd, "a re-install does not wrap twice")
         write(h + "/.claude/statusline-command.sh", '#!/usr/bin/env bash\ncat >/dev/null; printf "my-statusline %s" "$*"\n')
-        self.reset_state()
-        out = self.bash_c(cmd, h, self.high())
+        out = self.run_cmd(["bash", "-c", cmd], self.high(),   # a state file of its own: sections run side by side
+                           {"HOME": h, "AI_RUNTIME_GATE_STATE": h + "/state/runtime-gate.json"})[1]
         self.assertEqual(sub(out), "\033[36mSonnet\033[00m\nmy-statusline --flag two words single",
                          "the wrapper prints the model, then runs the original statusline with its arguments intact")
         out = self.node(d, "--plan", "max", "--fable", "no", "--statusline", "own", "--statusline-context", "no")
@@ -665,33 +681,48 @@ class TestRuntimeGateFable(unittest.TestCase):  # pylint: disable=too-many-publi
         self.assertEqual(command(), full, "--statusline riskrails replaces the wrapped command")
         self.assertIn("statusline: replaced your statusline command", out)
 
+    def statusline_none(self):
+        full = PREFIX + " --context --line"
         h = self.tmp + "/h-none"
         d = h + "/.claude"
         os.makedirs(d)
+
+        def command():
+            return read_json(d + "/settings.json")["statusLine"]["command"]
         self.node(d, "--plan", "max", "--fable", "yes", "--statusline-context", "no")
         self.assertEqual(command(), PREFIX + " --line",
                          "with no statusline and --statusline-context no, an install adds the prompt line alone")
-        out = self.bash_c(command(), h, self.high())
+        out = self.run_cmd(["bash", "-c", command()], self.high(),   # a state file of its own: sections run side by side
+                           {"HOME": h, "AI_RUNTIME_GATE_STATE": h + "/state/runtime-gate.json"})[1]
         self.assertTrue(len(out.splitlines()) == 1 and out.startswith("\033[01;32m"), "which prints one line: %r" % out)
         self.node(d, "--plan", "max", "--fable", "yes")
         self.assertEqual(command(), full, "by default the added statusline shows both lines")
         self.node(d, "--plan", "max", "--fable", "yes", "--statusline", "own")
         self.assertEqual(command(), PREFIX + " --context", "--statusline own with no own command: the context line alone")
 
+    def statusline_own_twice(self):
         # review M1 (a8d3), second home: a record with no statusline; own twice writes the same line
         h = self.tmp + "/h-own-twice"
         d = h + "/.claude"
         os.makedirs(d + "/riskrails")
+
+        def command():
+            return read_json(d + "/settings.json")["statusLine"]["command"]
         write_json(d + "/riskrails/statusline.json", {"mode": "riskrails", "replaced": ORIG})
         self.node(d, "--plan", "max", "--fable", "no", "--statusline", "own")
         first = command()
         self.node(d, "--plan", "max", "--fable", "no", "--statusline", "own")
         self.assertEqual(command(), first, "--statusline own is idempotent: a second run changes nothing")
 
+    def statusline_bad_then(self):
         # review I5 of T-2026-10-31-1841 (d7ec): a malformed --then tail is not recorded over a good one
+        full = PREFIX + " --context --line"
         h = self.tmp + "/h-bad-then"
         d = h + "/.claude"
         os.makedirs(d + "/riskrails")
+
+        def command():
+            return read_json(d + "/settings.json")["statusLine"]["command"]
         write_json(d + "/riskrails/statusline.json", {"mode": "riskrails", "replaced": ORIG})
         write_json(d + "/settings.json", {"statusLine": {"type": "command",
                                                          "command": PREFIX + " --context --then 'unterminated"}})
@@ -700,14 +731,14 @@ class TestRuntimeGateFable(unittest.TestCase):  # pylint: disable=too-many-publi
         self.assertEqual(read_json(d + "/riskrails/statusline.json")["replaced"], ORIG,
                          "an unparsable --then tail does not overwrite the recorded command")
 
-        for plan, fable in (("max", "no"), ("pro", "no")):
-            h = "%s/h-%s-%s" % (self.tmp, plan, fable)
-            d = h + "/.claude"
-            os.makedirs(d)
-            write_json(d + "/settings.json", {"statusLine": {"type": "command", "command": ORIG}})
-            self.node(d, "--plan", plan, "--fable", fable)
-            self.assertEqual(command(), full,
-                             "--plan $1 --fable $2 writes the statusline too (OQ4)".replace("$1", plan).replace("$2", fable))
+    def statusline_every_plan(self, plan, fable):
+        h = "%s/h-%s-%s" % (self.tmp, plan, fable)
+        d = h + "/.claude"
+        os.makedirs(d)
+        write_json(d + "/settings.json", {"statusLine": {"type": "command", "command": ORIG}})
+        self.node(d, "--plan", plan, "--fable", fable)
+        self.assertEqual(read_json(d + "/settings.json")["statusLine"]["command"], PREFIX + " --context --line",
+                         "--plan $1 --fable $2 writes the statusline too (OQ4)".replace("$1", plan).replace("$2", fable))
 
 
 if __name__ == "__main__":

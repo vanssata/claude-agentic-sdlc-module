@@ -51,16 +51,25 @@ def tree(root):
 
 @unittest.skipIf(tomllib is None, "python3 has no tomllib (needs 3.11+)")
 class TestCodexAgentRender(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # The default render is built once; the tests only read it (each test writes its own renders under self.tmp).
+        cls.shared = tempfile.TemporaryDirectory()  # pylint: disable=consider-using-with  # tearDownClass ends it
+        home = os.path.join(cls.shared.name, "home")
+        os.makedirs(home)
+        cls.env = {k: v for k, v in os.environ.items() if k not in ("CODEX_HOME", "CODEX_DIR", "CLAUDE_DIR",
+                                                                    "CLAUDE_CONFIG_DIR", "RISKRAILS_SHARED")
+                   and not k.startswith("RISKRAILS_")}
+        cls.env["HOME"] = home
+        cls.out = os.path.join(cls.shared.name, "agents")
+        cls.first = cls.render("--out", cls.out)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.shared.cleanup()
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()  # pylint: disable=consider-using-with  # tearDown ends it
-        self.home = self.path("home")
-        os.makedirs(self.home)
-        self.env = {k: v for k, v in os.environ.items() if k not in ("CODEX_HOME", "CODEX_DIR", "CLAUDE_DIR",
-                                                                     "CLAUDE_CONFIG_DIR", "RISKRAILS_SHARED")
-                    and not k.startswith("RISKRAILS_")}
-        self.env["HOME"] = self.home
-        self.out = self.path("agents")
-        self.first = self.render("--out", self.out)
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -68,8 +77,9 @@ class TestCodexAgentRender(unittest.TestCase):
     def path(self, *parts):
         return os.path.join(self.tmp.name, *parts)
 
-    def render(self, *args, env=None):
-        return subprocess.run(["python3", "-I", RENDER, "--src", ROOT] + list(args), env=env or self.env,
+    @classmethod
+    def render(cls, *args, env=None):
+        return subprocess.run(["python3", "-I", RENDER, "--src", ROOT] + list(args), env=env or cls.env,
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False)
 
     def agent(self, name, out=None):
