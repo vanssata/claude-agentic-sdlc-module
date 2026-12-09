@@ -26,6 +26,8 @@ import shlex
 import time
 from datetime import datetime, timedelta, timezone
 
+from guard.unattended import ai_unattended
+
 LABEL_MAX = 400
 WINDOW = (120, 30, 600)                     # window_seconds: default, lower and upper bound
 STOP_BLOCKS_MAX = 2
@@ -231,12 +233,6 @@ def dialog_policy(root):
     return {"window_seconds": bounded("window_seconds", *WINDOW),
             "stop_blocks_max": bounded("stop_blocks_max", STOP_BLOCKS_MAX, 0, STOP_BLOCKS_MAX),
             "background_sessions": data.get("background_sessions") is True}
-
-
-def ai_unattended():
-    """AI_UNATTENDED is set when it is non-empty and not 0, false or no (case
-    and blanks ignored): one rule in every reader (risk 0587)."""
-    return os.environ.get("AI_UNATTENDED", "").strip().lower() not in ("", "0", "false", "no")
 
 
 def unattended(policy):

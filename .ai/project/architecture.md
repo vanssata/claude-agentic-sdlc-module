@@ -30,7 +30,7 @@
 
 - KNOWN FACT: `hooks/guard/dialog.py` (hook side) and `skills/ai-task/rr_state/dialog.py` (state side) share a name and a ledger format but no code.
 - RISK: The shared formats (decision file, consent ledger `.ai/state/consent.jsonl`, `state.json` schema 7) are parsed on both sides. A format change on one side can silently break the other.
-- KNOWN FACT: `AI_UNATTENDED` is interpreted in at least five places (`guard/runtime_budget.py:57`, `guard/dialog.py:122`, `guard/paths.py:119`, `rr_update/gate.py:19`, `rr_state/fs.py:79`). RISK: they can drift.
+- KNOWN FACT: `AI_UNATTENDED` is read by one function per installed package: `hooks/guard/unattended.py` (dialog, runtime_budget and paths call it), `rr_state/fs.py`, `rr_update/gate.py` and `rr-setup/setup.py`. The packages install apart, so the copies stay; `tests/test_unattended_parity.py` feeds them the same values.
 
 ## Where state lives
 

@@ -13,7 +13,7 @@ The deliberate refusals. Each looks like friction an agent could "improve" away.
 
 - **Rule**: `approve`, `profile set`, the `--by` forms of verify/review/reject, and `start --mode light --by` (when the dialog is off) are a human's. An agent may run one only when it is the next live pick.
 - **Enforced in**: `hooks/guard/paths_human.py:27-54`; state side `skills/ai-task/rr_state/dialog.py:30,69,84` (human_route, the isatty check); `gate_cmd.py:36`. A hand-filled `[Answer]: A` does not authorize the gate (`rr_state/gate.py:26-40`).
-- **Exceptions**: `AI_UNATTENDED` set (see Risk in architecture.md about its five copies).
+- **Exceptions**: `AI_UNATTENDED` set (one reader per installed package, kept equal by `tests/test_unattended_parity.py`; see architecture.md).
 - **Tests**: `tests/test_ai_path_guard.py`, `test_dialog_consent.py`
 - **Label**: KNOWN FACT
 

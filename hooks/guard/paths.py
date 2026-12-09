@@ -22,6 +22,7 @@ from guard.common import (Deny, b_bytes, chomp_all, env_b, find_ai_root, is_dir,
                           load_json_file, parse_stream, strip1)
 from guard.paths_base import T, WHY_WORK_CAP
 from guard.paths_fs import cd_physical, lexnorm
+from guard.unattended import ai_unattended
 
 
 class PathGuard:                            # pylint: disable=too-many-instance-attributes,too-many-public-methods
@@ -125,8 +126,7 @@ class PathGuard:                            # pylint: disable=too-many-instance-
         p = self.p
         if p.tool not in ("Read", "Edit", "Write", "MultiEdit", "NotebookEdit", "Bash"):
             return
-        # AI_UNATTENDED is set when non-empty and not 0, false or no: one rule (risk 0587)
-        unattended = env_b("AI_UNATTENDED").strip().lower() not in ("", "0", "false", "no")
+        unattended = ai_unattended()
         if p.tool == "Bash" and not unattended:
             self.confirm_delete(p.bash_command())
         root = find_ai_root(p.cwd, self.ctx.pwd)
