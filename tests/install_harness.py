@@ -61,24 +61,15 @@ def write(path, text):
         fh.write(text)
 
 
-_TEMPLATE_ROOT = []
 _TEMPLATES = {}
 
 
 class InstallTemplate:
-    """One real install, built once per process, handed back byte-identical to every test that asks.
-
-    build(home) runs once, with an empty directory it may install into (its return value is
-    `result`). restore() puts the pristine tree back at that same path and returns it: the paths an
-    install bakes into routing.md, the agents and settings.json then name the directory the test
-    sees, so the tree is the one a real install there would write. copy_to(dest) copies it
-    elsewhere: only for a test that never looks at those paths."""
+    """Build once and restore at the original path because installed files embed absolute paths."""
 
     def __init__(self, build):
-        if not _TEMPLATE_ROOT:
-            _TEMPLATE_ROOT.append(tempfile.mkdtemp(prefix="install-template-"))
-            atexit.register(shutil.rmtree, _TEMPLATE_ROOT[0], True)
-        base = os.path.join(_TEMPLATE_ROOT[0], "t%d" % len(_TEMPLATES))
+        base = tempfile.mkdtemp(prefix="install-template-")
+        atexit.register(shutil.rmtree, base, True)
         self.home = os.path.join(base, "home")
         self._pristine = os.path.join(base, "pristine")
         os.makedirs(self.home)
@@ -86,15 +77,10 @@ class InstallTemplate:
         shutil.copytree(self.home, self._pristine, symlinks=True)
 
     def restore(self):
-        """The home as the install left it, replacing whatever a test did to it; its path."""
+        """Discard the previous test's changes and return the restored home path."""
         shutil.rmtree(self.home, ignore_errors=True)
         shutil.copytree(self._pristine, self.home, symlinks=True)
         return self.home
-
-    def copy_to(self, dest):
-        """A copy of the pristine install at dest (not an install at dest); dest."""
-        shutil.copytree(self._pristine, dest, symlinks=True)
-        return dest
 
 
 def install_template(key, build):

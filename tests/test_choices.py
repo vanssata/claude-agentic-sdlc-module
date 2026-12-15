@@ -605,7 +605,8 @@ class TestChoiceFixes(Base):
 
     def test_1_ask_on_a_handed_off_task_exits_7_and_writes_nothing(self):
         self.p.start()
-        self.p.ok("handoff", "--to", "codex", "--why", "quota")
+        self.p.write(os.path.join(self.p.home, "skills", "ai-task", "state.py"), "")
+        self.p.ok("handoff", "--to", "codex", "--why", "quota", env={"CODEX_HOME": self.p.home})
         before = self.p.state()
         done = self.p.run("choice", "ask", "--kind", "workers", "--stage", "plan")
         self.assertEqual(done.returncode, 7, done.stdout + done.stderr)

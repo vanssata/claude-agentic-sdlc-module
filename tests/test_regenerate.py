@@ -108,6 +108,7 @@ class Tree:
             return
         getattr(self, "build_" + kind.replace(".", "_").replace("-", "_"))()
         subprocess.run(["git", "init", "-q", self.root], check=True)
+        subprocess.run(["git", "-C", self.root, "config", "maintenance.auto", "false"], check=True)
         self.commit("start")
         TEMPLATES[kind] = os.path.join(TEMPLATE_DIR.name, kind)  # one build per kind and process, a copy per test
         shutil.copytree(self.root, TEMPLATES[kind], symlinks=True)

@@ -1,7 +1,7 @@
 ---
 name: rr-build
 description: Do the work of one task in a repository that has .ai/ — resume it from its handoff, or plan and start it through /rr-plan when none is in flight; edit inside the task's files under the scope guard (widened in place with `start --amend`), run each step's own tests, show a bugfix's test failing before the fix, run the verification command once to the end and fix every failure as one batch, and stop only on a real blocker. Hands over to /rr-review and /rr-ship by the task's mode. Use for any change in a repository with .ai/, on "/rr-build", "do it", "continue", "resume the task".
-argument-hint: [what you want done] | --resume
+argument-hint: "[what you want done] | --resume"
 ---
 
 # /rr-build $ARGUMENTS
@@ -10,11 +10,17 @@ You keep your own context small; who implements is the workers choice (§2). The
 under Claude Code and Codex; resolve the install root once:
 
 ```bash
-for AI_HOME in "${CLAUDE_CONFIG_DIR:-$HOME/.claude}" "${CODEX_HOME:-$HOME/.codex}"; do
+for AI_HOME in "${ANTIGRAVITY_PLUGIN_ROOT:-}" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}" "${CODEX_HOME:-$HOME/.codex}" "${GEMINI_HOME:-$HOME/.gemini}/config/plugins/riskrails" "${ANTIGRAVITY_HOME:-$HOME/.gemini/antigravity-cli}/plugins/riskrails" "$PWD/.agents/plugins/riskrails"; do
+  [ -n "$AI_HOME" ] || continue
+  case "$AI_HOME" in "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"|"${CODEX_HOME:-$HOME/.codex}") [ -z "${ANTIGRAVITY_CLI:-}${ANTIGRAVITY_CONVERSATION_ID:-}${GEMINI_CLI:-}" ] || continue ;; esac
   [ -d "$AI_HOME/skills/rr-build" ] && break
 done
+# In the native Google plugin, use "$AI_HOME/scripts/ai-path" wherever this skill calls "$AI_HOME/riskrails/ai-path".
 STATE="python3 $AI_HOME/skills/ai-task/state.py"
 ```
+
+**Google Antigravity.** For the roles below, use native subagents with the
+bundled contracts under `$AI_HOME`. Antigravity selects models. Use `ai/agents/implementer.md` for workers and `ai/agents/tester.md` for test analysis. Preserve file ownership and the worker limit.
 
 Shared policies resolve through `"$AI_HOME/riskrails/ai-path" <path>`: a
 project file at the same path under `.ai/` wins. Read `policies/safety.md` and

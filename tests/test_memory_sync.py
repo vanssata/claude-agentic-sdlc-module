@@ -182,6 +182,31 @@ class TestExportAtClose(unittest.TestCase):
                            (("memory", "restore"), 2)):
             self.assertEqual(self.p.run(*argv).returncode, code, argv)
 
+    def test_files_mode_refuses_export(self):
+        self.p.memory_json(mode="files")
+        done = self.p.run("memory", "export")
+        self.assertEqual(done.returncode, 2)
+        self.assertIn("files mode: nothing is exported", done.stderr)
+
+    def test_invalid_risk_status_is_refused(self):
+        done = self.p.run("memory", "risk", "add", "--title", "t", "--label", "KNOWN FACT",
+                          "--what", "w", "--status", "bogus")
+        self.assertEqual(done.returncode, 2)
+        self.assertIn("--status takes one of: open, ticketed, accepted, fixed", done.stderr)
+
+    def test_human_commands_require_valid_targets(self):
+        rid = "r1-" + "0" * 24
+        for argv, code, message in (
+                (("cleanup", "--confirm-delete", "dev"), 2, "memory cleanup takes IDs or --all"),
+                (("pack", "--period", "nonsense", "--confirm-delete", "dev"), 2, "--period takes YYYY-MM"),
+                (("pack", "--period", "2025-Q1", "--confirm-delete", "dev"), 1, "no package of dev for 2025-Q1"),
+                (("redact", rid, "--field", "text", "--why", "x"), 1, "no entry " + rid),
+                (("redact", rid, "--field", "task", "--why", "x"), 1, "no entry " + rid)):
+            with self.subTest(argv=argv):
+                done = self.p.run("memory", *argv, human=True)
+                self.assertEqual(done.returncode, code)
+                self.assertIn(message, done.stderr)
+
     def test_risk_recorded_is_not_forgeable(self):
         self.p.start()
         done = self.p.run("event", "risk_recorded", "--data", "{}")

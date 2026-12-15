@@ -18,7 +18,8 @@ FIXTURES = os.path.join(ROOT, "tests", "fixtures", "memory")
 sys.path.insert(0, AI_TASK)
 
 AGENT_MARKERS = ("CLAUDECODE", "CODEX_THREAD_ID", "CODEX_SESSION_ID", "CODEX_CI", "CODEX_SANDBOX",
-                 "CODEX_SANDBOX_NETWORK_DISABLED", "CODEX_VERSION")
+                 "CODEX_SANDBOX_NETWORK_DISABLED", "CODEX_VERSION", "ANTIGRAVITY_CLI",
+                 "ANTIGRAVITY_CONVERSATION_ID", "GEMINI_CLI")
 ZERO = ["--declare", "behaviour=0:synthetic", "--declare", "domain=0:synthetic",
         "--declare", "novelty=0:synthetic"]
 CLEAN = "FINDINGS\nnone\n"

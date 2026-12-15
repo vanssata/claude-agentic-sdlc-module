@@ -373,6 +373,11 @@ class TestCutOver(unittest.TestCase):
                 problems += ["tests/%s: state_mod.%s" % (name, hit) for hit in sorted(self.entry_uses_in(handle.read()))]
         self.assertEqual(problems, [], "\n".join(problems))
 
+    def test_the_use_check_sees_a_leftover(self):
+        self.assertEqual(self.entry_uses_in("state_mod.load(x); state_mod.main(); state_mod.__file__"), {"load"})
+        self.assertEqual(self.entry_uses_in('patch.object(state_mod, "load")'), {"load"})
+        self.assertEqual(self.entry_uses_in("cmd = 'import state as state_mod; state_mod.json.dump'"), {"json"})
+
     def test_the_entry_main_and_paths(self):
         sys.path.insert(0, os.path.dirname(PACKAGE))
         try:

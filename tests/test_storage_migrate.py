@@ -658,6 +658,17 @@ class TestGitignoreBlock(Base):
     def block(self, p):
         return p.read(".gitignore").decode("utf-8")
 
+    def test_an_identical_block_is_not_written_again(self):
+        p = self.project()
+        self.assertEqual(p.human("storage", "set", "files-local")[0], 0)
+        os.remove(p.path(rr_store.MODE_REL))
+        stamp = os.stat(p.path(".gitignore")).st_mtime_ns
+        before = p.read(".gitignore")
+        code, out, _ = p.human("storage", "set", "files-local")
+        self.assertEqual(code, 0)
+        self.assertIn("already in place", out)
+        self.assertEqual((p.read(".gitignore"), os.stat(p.path(".gitignore")).st_mtime_ns), (before, stamp))
+
     def test_a_hand_edited_block_exits_9_and_prints_the_expected_block(self):
         p = self.project()
         p.human("storage", "set", "files-local")

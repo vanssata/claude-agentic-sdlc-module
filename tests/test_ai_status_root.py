@@ -21,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from string import Template
 
 PLUGIN = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -50,9 +51,9 @@ def git(*args):
     subprocess.run(["git"] + list(args), capture_output=True, check=True)
 
 
-def status(*args, cwd=None):
+def status(*args, cwd=None, env=None):
     done = subprocess.run([sys.executable, "-I", STATUS] + list(args), capture_output=True, text=True,
-                          cwd=cwd, check=False)
+                          cwd=cwd, env=env, check=False)
     return done.returncode, done.stdout
 
 
@@ -117,6 +118,79 @@ class TestStatusRoot(unittest.TestCase):
         self.assertRegex(out, r"(?m)^task: none — no task in flight")
         self.assertRegex(out, r"(?m)^schema: project 0 · plugin [0-9]",
                          "root, no task in flight and schema: three lines")
+
+
+class TestRouting(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.root = self.tmp / "project"
+        (self.root / ".ai").mkdir(parents=True)
+        self.env = dict(os.environ, HOME=str(self.tmp), CLAUDE_CONFIG_DIR=str(self.tmp / "claude-home"),
+                        CODEX_HOME=str(self.tmp / "codex-home"))
+
+    def write_profile(self, home, contents):
+        path = Path(home) / "riskrails" / "profile.json"
+        path.parent.mkdir(parents=True)
+        path.write_text(contents, encoding="utf-8")
+
+    def read_routing(self):
+        rc, out = status("--routing", cwd=self.root, env=self.env)
+        self.assertEqual(rc, 0, out)
+        self.assertIn(f"root: {self.root}\n", out)
+        self.assertIn("task: none", out)
+        return [tuple(cell.strip() for cell in line.split("|")) for line in out.splitlines() if " | " in line]
+
+    def test_installed_plans_show_tiers_without_writing(self):
+        tiers = ("FAST", "BALANCED", "STRONG", "EXPERT")
+        efforts = ("low", "medium", "high", "xhigh")
+        for home, plan, models in ((self.env["CLAUDE_CONFIG_DIR"], "team-max", ("haiku", "sonnet", "opus", "fable")),
+                                   (self.env["CODEX_HOME"], "pro-100", ("terra", "sol", "sol", "astra"))):
+            self.write_profile(home, json.dumps({"plan": plan, "tiers": {
+                tier: {"model": model, "effort": effort} for tier, model, effort in zip(tiers, models, efforts)
+            }}))
+        before = {p: p.read_bytes() for p in self.tmp.rglob("*") if p.is_file()}
+        self.assertEqual(self.read_routing(), [
+            ("Runtime", "Plan", *tiers),
+            ("Claude Code", "team-max", "haiku (low)", "sonnet (medium)", "opus (high)", "fable (xhigh)"),
+            ("Codex", "pro-100", "terra (low)", "sol (medium)", "sol (high)", "astra (xhigh)"),
+        ])
+        self.assertEqual({p: p.read_bytes() for p in self.tmp.rglob("*") if p.is_file()}, before)
+        self.assertEqual(list((self.root / ".ai").iterdir()), [])
+        _, out = status(cwd=self.root, env=self.env)
+        self.assertNotIn("BALANCED", out)
+        self.assertEqual(len(out.splitlines()), 3, out)
+
+    def test_default_home_and_incomplete_profiles(self):
+        del self.env["CLAUDE_CONFIG_DIR"]
+        self.write_profile(self.tmp / ".claude", '{"plan":"pro","tiers":{"FAST":{"model":"haiku"},"STRONG":[]}}')
+        expected = [
+            ("Claude Code", "pro", "haiku", "—", "—", "—"),
+            ("Codex", "unavailable", "—", "—", "—", "—"),
+        ]
+        self.assertEqual(self.read_routing()[1:], expected)
+        self.write_profile(self.env["CODEX_HOME"], "{invalid JSON")
+        self.assertEqual(self.read_routing()[1:], expected)
+
+    def test_skill_finds_a_routing_script_after_a_codex_only_upgrade(self):
+        legacy = Path(self.env["CLAUDE_CONFIG_DIR"]) / "skills" / "rr-status" / "status.py"
+        legacy.parent.mkdir(parents=True)
+        legacy.write_text('import argparse\nparser = argparse.ArgumentParser()\n'
+                          'parser.add_argument("--root")\nparser.parse_args()\n', encoding="utf-8")
+        current = Path(self.env["CODEX_HOME"]) / "skills" / "rr-status" / "status.py"
+        current.parent.mkdir(parents=True)
+        shutil.copyfile(STATUS, current)
+        self.write_profile(self.env["CLAUDE_CONFIG_DIR"], '{"plan":"max"}')
+        self.write_profile(self.env["CODEX_HOME"], '{"plan":"pro-100"}')
+
+        skill = Path(STATUS).with_name("SKILL.md").read_text(encoding="utf-8")
+        routing = skill.split("\n## --routing\n", 1)[1]
+        script = routing.split("```bash\n", 1)[1].split("\n```", 1)[0]
+        done = subprocess.run(["bash", "-c", script], capture_output=True, text=True, cwd=self.root,
+                              env=self.env, check=False)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertRegex(done.stdout, r"(?m)^Claude Code\s*\|\s*max\s*\|")
+        self.assertRegex(done.stdout, r"(?m)^Codex\s*\|\s*pro-100\s*\|")
 
 
 class TestSchemaLine(unittest.TestCase):

@@ -1,7 +1,7 @@
 # RiskRails
 
-[![Version](https://img.shields.io/badge/version-4.7.0-d2f878?labelColor=101210)](https://github.com/vanssata/claude-agentic-sdlc-module/releases/tag/v4.7.0)
-[![Runtimes](https://img.shields.io/badge/runtimes-Claude%20Code%20%7C%20Codex-d2f878?labelColor=101210)](docs/routing.md)
+[![Version](https://img.shields.io/badge/version-4.8.0-d2f878?labelColor=101210)](https://github.com/vanssata/claude-agentic-sdlc-module/releases/tag/v4.8.0)
+[![Runtimes](https://img.shields.io/badge/runtimes-Claude%20Code%20%7C%20Codex%20%7C%20Antigravity-d2f878?labelColor=101210)](docs/routing.md)
 [![Known risks](https://img.shields.io/badge/known%20risks-documented-d2f878?labelColor=101210)](docs/known-risks.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-d2f878?labelColor=101210)](LICENSE)
 
@@ -9,7 +9,7 @@
 widening its own scope, reading a production secret, force-pushing or
 deploying.**
 
-**RiskRails** (`riskrails`) is a plugin for **Claude Code and Codex**, built for
+**RiskRails** (`riskrails`) is a plugin for **Claude Code, Codex and Google Antigravity with Gemini**, built for
 codebases with undocumented business rules, old workarounds and behaviour
 customers rely on today. Each change is **weighed** on six axes and runs in one
 of three modes — light, guarded, full — so a typo fix stays a one-line edit and
@@ -18,8 +18,14 @@ approval. Risky actions are stopped by a hook, not by a polite request in a
 prompt.
 
 ```bash
-npx riskrails@4.7.0   # detects Claude Code, Codex or both (Node 18+, Python 3.11+)
+npx riskrails@4.8.0   # detects Claude Code, Codex or both (Node 18+, Python 3.11+)
 ```
+
+For **Google Antigravity with Gemini**, run `agy plugin validate . --json`
+and `agy plugin install .` from the 4.8.0 release directory. The native
+plugin includes eight skills and checks commands, edits and reads.
+Antigravity manages model selection and dialogs. See [installation and
+limits](docs/installation.md#google-antigravity-with-gemini) for details.
 
 Then, in any project: `/rr-setup` once, and `/rr-build <what you want>` for
 every change.
@@ -42,7 +48,7 @@ every change.
   that thinks, the top tier only on a named trigger, one short always-loaded
   file per runtime. `/rr-status --cost` shows where the tokens went, at zero
   model cost.
-- **One `.ai/` tree for both runtimes.** Start a task in Claude Code and finish
+- **One shared `.ai/` tree.** Start a task in Claude Code and finish
   it in Codex; the knowledge base, the policies, the task state and the compact
   record of every closed task are shared.
 
@@ -50,7 +56,12 @@ Tuned for **one developer who knows the codebase**, on a Claude Pro, Max or
 Team plan, or a ChatGPT Plus or Pro plan, following the
 [AI-native SDLC playbook](https://claude.com/blog/the-ai-native-sdlc-playbook).
 
-**Version 4.7.0.** The guards have limits: read [Known risks](docs/known-risks.md)
+**Version 4.8.0.** Run `/rr-status --routing` to see the models and effort
+configured for Claude Code and Codex, even before you start a task.
+[Project notes](docs/notes.md) stay local across worktrees. You decide
+which feedback becomes a rule.
+
+The guards have limits: read [Known risks](docs/known-risks.md)
 before relying on them. What is decided but not built is in [ROADMAP.md](ROADMAP.md).
 
 ## Upgrade to 4.0
@@ -67,7 +78,7 @@ the plugin. Step by step, in this order:
 2. **Commit every project's `.ai/`** first; `git restore` is the rollback. From
    4.2 that commit holds the configuration: `.ai/memory/` and `.ai/reports/` are
    git-ignored, so copy them aside if you want them back.
-3. **Update the home** on every machine, for every runtime: `npx riskrails@4.7.0`
+3. **Update the home** on every machine, for every runtime: `npx riskrails@4.8.0`
    (the plugin route and the npm route are separate installs: reinstall both
    if you use both). Restart the runtime. In Codex, open `/hooks` and trust the
    changed entries.
@@ -86,13 +97,13 @@ are removed; use the `/rr-*` commands. Details are in
 ## Install
 
 ```bash
-npx riskrails@4.7.0                       # detects Claude Code, Codex, or both; proposes the detected plan
-npx riskrails@4.7.0 --target codex        # auto | claude | codex | both
-npx riskrails@4.7.0 --plan max --fable no # pro | team-pro | team-max | max | ultra | balanced-max
-npx riskrails@4.7.0 --codex-plan plus     # free | go | plus | pro-100 | pro-200 | pro-500 | business | balanced-max
-npx riskrails@4.7.0 --context economy     # the plan's compaction window; the context guard also blocks
-npx riskrails@4.7.0 --statusline own      # keep your own statusline command (from 3.2.1; default: the plugin's two-line statusline)
-npx riskrails@4.7.0 --dry-run             # print what would be written, write nothing
+npx riskrails@4.8.0                       # detects Claude Code, Codex, or both; proposes the detected plan
+npx riskrails@4.8.0 --target codex        # auto | claude | codex | both
+npx riskrails@4.8.0 --plan max --fable no # pro | team-pro | team-max | max | ultra | balanced-max
+npx riskrails@4.8.0 --codex-plan plus     # free | go | plus | pro-100 | pro-200 | pro-500 | business | balanced-max
+npx riskrails@4.8.0 --context economy     # the plan's compaction window; the context guard also blocks
+npx riskrails@4.8.0 --statusline own      # keep your own statusline command (from 3.2.1; default: the plugin's two-line statusline)
+npx riskrails@4.8.0 --dry-run             # print what would be written, write nothing
 npx -y riskrails@latest --yes             # update in place, keeping the recorded plan
 ```
 
@@ -117,7 +128,7 @@ limit it sets and what loads on every turn: [docs/installation.md](docs/installa
 
 ## Use
 
-The same commands in both runtimes:
+The eight shared skills are available in all three clients.
 
 | You want to | Run |
 |---|---|
@@ -129,6 +140,7 @@ The same commands in both runtimes:
 | run a whole plan as one task | `/rr-build-all docs/sdlc/plans/<slug>.md` |
 | review the change | `/rr-review` — guarded and full, or when `close` asks |
 | close the task, get the human's approval | `/rr-ship` |
+| check both installed plans, models and effort by tier | `/rr-status --routing` |
 | see where the task stands, or what it cost | `/rr-status`, `/rr-status --cost` |
 
 ### Three modes
@@ -201,14 +213,14 @@ within a token budget. Task ids are `T-YYYY-MM-DD-HHMM-<slug>`
 
 | Hook | Where | Does |
 |---|---|---|
-| `ai-guard.py` — **git** | every repository, both runtimes | refuses force push, remote branch delete, history rewrite, push or merge to a protected branch, `gh pr merge`, `--no-verify`, staging a secret, production deploy commands, `npm publish`; a `git commit` or `push` that is not the dialog's pick |
+| `ai-guard.py` — **git** | all three clients, on matched tools | refuses force push, remote branch delete, history rewrite, push or merge to a protected branch, `gh pr merge`, `--no-verify`, staging a secret, production deploy commands, `npm publish`; unapproved commits and pushes. Antigravity requires a human terminal for both |
 | `ai-guard.py` — **paths** | where `.ai/` exists | refuses reading or writing `.env`, `secrets/`, keys, dumps, production logs; writing the task state, the journal, `task.md`, the policies' JSON, the compact record, the installed guards; the human-only `state.py` and `update.py` commands from an agent |
 | `ai-guard.py` — **scope** | during an implementation step | refuses editing a file the step does not name, with `SCOPE_CHANGE_REQUIRED` |
-| `ai-guard.py` — **decision** | while a decision is open | holds every tool until the dialog is answered or settled in the terminal |
-| `cap-large-read.py` | Claude Code | refuses an unbounded `Read` over 4 000 lines or 250 KB; a `limit` within the budget passes |
-| `context-guard.py` | both | warns from 80% of the compaction point, snapshots before a compaction, injects the handoff at session start, checks plan drift |
-| `runtime-gate.py` | both | sends the top model's launches one tier down during an outage or at 90% of the weekly limit; asks before an EXPERT launch past the budget |
-| `dialog-gate.py` | both | records your picks from the runtime's dialog; holds the turn while a decision is open |
+| `ai-guard.py` — **decision** | Claude Code and Codex | holds every tool until the dialog is answered or settled in the terminal |
+| `cap-large-read.py` | Claude Code and Antigravity | refuses an unbounded `Read` over 4 000 lines or 250 KB; a `limit` within the budget passes |
+| `context-guard.py` | Claude Code and Codex | warns from 80% of the compaction point, snapshots before a compaction, injects the handoff at session start, checks plan drift |
+| `runtime-gate.py` | Claude Code and Codex | sends the top model's launches one tier down during an outage or at 90% of the weekly limit; asks before an EXPERT launch past the budget |
+| `dialog-gate.py` | Claude Code and Codex | records your picks from the runtime's dialog; holds the turn while a decision is open |
 
 Every path of a Codex `apply_patch` is checked on its own. The guards are
 regex over a command line or a path — a tripwire for the honest mistake, **not
@@ -254,22 +266,37 @@ to do: [docs/known-risks.md](docs/known-risks.md).
 ## Tests
 
 ```bash
-python3 -I tests/run_suite.py --serial test_guard_characterization.TestTimed --serial test_dialog_gate.TestGateFastPath --serial test_statusline_task.TestStatuslineTask.test_cost_with_100_decisions --serial test_rr_store.TestTimed --serial test_ai_path_guard.TestAiPathGuard.test_11_a_padded_line_cannot_outrun_the_hook_timeout --serial test_ai_path_guard.TestAiPathGuard.test_22c_the_store_patterns_are_timed
+python3 -I tests/run_suite.py --serial test_guard_characterization.TestTimed --serial test_dialog_gate.TestGateFastPath --serial test_statusline_task.TestStatuslineTask.test_cost_with_100_decisions --serial test_rr_store.TestTimed --serial test_ai_path_guard.TestAiPathGuard.test_11_a_padded_line_cannot_outrun_the_hook_timeout --serial test_ai_path_guard.TestAiPathGuard.test_22c_the_store_patterns_are_timed --serial test_note_store.TestTimed
 python3 -I -m unittest discover -s tests -p 'test_*.py'      # CI's serial oracle, same test ids
 AI_E2E=1 python3 -I -m unittest discover -s tests -p test_end_to_end.py
 ```
 
-One hundred and six suites, 2238 tests, about three minutes in parallel. The guards against JSON fixtures for both runtimes and a
-golden of 1 341 recorded decisions, byte for byte, with timed cases that hold
-the hot path under its budget; the state machine, the weight, the batch loop,
-the dialog contract and the documents rule; the compact record and its
-pre-push validator; the installer for every plan and `--target`, the Codex
-agent renderer and the `config.toml` merge against a fixture full of
-third-party settings; `/rr-setup --update` against projects scaffolded from
-the oldest shipped templates and edited by hand; and an end-to-end run that installs both runtimes
-into scratch directories, drives one task through the guards from Claude and
-then from Codex, and proves both see the same state. No suite reads or writes
-the developer's real `~/.claude` or `~/.codex`.
+Guard tests exercise
+Claude Code and Codex against JSON fixtures, compare recorded decisions byte for byte
+and check timing budgets. Other suites cover task state, weight, the batch
+loop, dialogs, the documents rule, the compact record and its pre-push validator.
+
+Installer tests cover every plan and `--target`, Codex agent rendering,
+merging third-party `config.toml` settings and updating hand-edited projects
+from the oldest shipped templates. The separate end-to-end run installs both
+runtimes in scratch directories and checks that Claude and Codex see the same
+task state. No suite reads or writes the developer's real `~/.claude` or
+`~/.codex`.
+
+The [suite measurements](docs/sdlc/specs/slim-test-suite.lessons.md#measurements)
+below used 20 jobs on the same host with the CI timing multiplier. Times are
+in seconds. The earlier checkout had one setup failure, so these runs give
+an approximate comparison. The final run passed with 11 skips, followed by
+six passing end-to-end tests in 5.689 s.
+
+| Measurement | Before (`fc7b8f1`) | After |
+|---|---:|---:|
+| Tests discovered | 2425 | 2266 |
+| Full suite, wall time | 247.285 | 173.308 |
+| Slowest state file | 232.6 | 130.1 |
+| `test_install_menu.py` | 195.2 | 159.4 |
+| `test_guard_characterization.py` | 90.2 | 47.4 |
+| `test_guard_differential.py` | 53.6 | 24.1 |
 
 ## Documentation
 

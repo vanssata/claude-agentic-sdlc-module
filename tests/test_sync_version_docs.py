@@ -9,7 +9,7 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOOL = os.path.join(ROOT, "tools", "sync-version.py")
 MANIFESTS = ("package.json", ".claude-plugin/plugin.json", ".claude-plugin/marketplace.json",
-             ".codex-plugin/plugin.json")
+             ".codex-plugin/plugin.json", ".antigravity-plugin/plugin.json")
 DOCS = ("README.md", "docs/installation.md", "docs/getting-started.md")
 OLD = "4.3.0"
 

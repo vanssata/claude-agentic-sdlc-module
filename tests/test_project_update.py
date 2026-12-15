@@ -34,7 +34,8 @@ HOOK_SCAFFOLD = os.path.join(ROOT, "hooks", "project-scaffold.sh")
 TEMPLATES = os.path.join(ROOT, "skills", "ai-init", "templates")
 BLOCK = os.path.join(TEMPLATES, "AGENTS.block.md")
 NOMARK = ("CLAUDECODE", "CODEX_THREAD_ID", "CODEX_SESSION_ID", "CODEX_CI", "CODEX_SANDBOX",
-          "CODEX_SANDBOX_NETWORK_DISABLED", "CODEX_VERSION", "AI_UNATTENDED")
+          "CODEX_SANDBOX_NETWORK_DISABLED", "CODEX_VERSION", "AI_UNATTENDED",
+          "ANTIGRAVITY_CLI", "ANTIGRAVITY_CONVERSATION_ID", "GEMINI_CLI")
 # R13 reads a shell `pass` up to its first inner quote, and `pass "$3"` in a helper by its
 # parameter name: these are the cases it records for check_refused's rules and the journal count.
 
@@ -1067,9 +1068,10 @@ class TestProjectUpdate(unittest.TestCase):  # pylint: disable=too-many-public-m
         self.assertEqual(tree_sum(d), before)
         if self.has_pty():
             tty = self.cleanup_project("cleanup-tty")
-            rc, out = self.pty(["env", "CLAUDECODE=1", sys.executable, "-I", UPDATE, tty, "--apply",
-                                "--confirm-cleanup", "tester"], unset=NOMARK)
-            self.assertTrue(rc == 5 and "CLAUDECODE" in out, "an agent marker with a terminal is refused\n" + out)
+            for marker in ("CLAUDECODE", "ANTIGRAVITY_CLI", "ANTIGRAVITY_CONVERSATION_ID", "GEMINI_CLI"):
+                rc, out = self.pty(["env", marker + "=1", sys.executable, "-I", UPDATE, tty, "--apply",
+                                    "--confirm-cleanup", "tester"], unset=NOMARK)
+                self.assertTrue(rc == 5 and marker in out, "an agent marker with a terminal is refused\n" + out)
             rc, out = self.pty([sys.executable, "-I", UPDATE, tty, "--apply", "--confirm-cleanup", "tester"],
                                unset=NOMARK)
             self.assertEqual(rc, 0, out)

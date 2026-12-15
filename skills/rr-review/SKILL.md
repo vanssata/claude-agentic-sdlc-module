@@ -1,7 +1,7 @@
 ---
 name: rr-review
 description: One adversarial review of the task's change, at the tier its mode sets — BALANCED in guarded, STRONG in full, security-focused when the domain axis is 2, and in light only when close reports a red fact. A fresh ai-reviewer reads the diff with bounded inputs, returns FINDINGS and a VERDICT, and state.py records them; in-scope BLOCKER and HIGH findings are fixed as one batch, closed by a green verify or one scoped re-review. The pass past the budget is the human's. Use on "/rr-review", "review this", after /rr-build in guarded or full mode, or when close says a review is required.
-argument-hint: [B1,H1 … — a scoped re-review of these findings]
+argument-hint: "[B1,H1 … — a scoped re-review of these findings]"
 ---
 
 # /rr-review $ARGUMENTS
@@ -10,11 +10,16 @@ One reviewer, one pass, on a context that did not write the code. Resolve the
 install root once:
 
 ```bash
-for AI_HOME in "${CLAUDE_CONFIG_DIR:-$HOME/.claude}" "${CODEX_HOME:-$HOME/.codex}"; do
+for AI_HOME in "${ANTIGRAVITY_PLUGIN_ROOT:-}" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}" "${CODEX_HOME:-$HOME/.codex}" "${GEMINI_HOME:-$HOME/.gemini}/config/plugins/riskrails" "${ANTIGRAVITY_HOME:-$HOME/.gemini/antigravity-cli}/plugins/riskrails" "$PWD/.agents/plugins/riskrails"; do
+  [ -n "$AI_HOME" ] || continue
+  case "$AI_HOME" in "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"|"${CODEX_HOME:-$HOME/.codex}") [ -z "${ANTIGRAVITY_CLI:-}${ANTIGRAVITY_CONVERSATION_ID:-}${GEMINI_CLI:-}" ] || continue ;; esac
   [ -d "$AI_HOME/skills/rr-review" ] && break
 done
 STATE="python3 $AI_HOME/skills/ai-task/state.py"
 ```
+
+**Google Antigravity.** For the roles below, use native subagents with the
+bundled contracts under `$AI_HOME`. Antigravity selects models. Use one fresh, read-only native reviewer with `ai/agents/reviewer.md`. Add `ai/agents/security.md` for a security review. Keep the requested review tier, findings format and verdict.
 
 ## 1. Which review
 

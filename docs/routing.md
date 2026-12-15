@@ -3,10 +3,20 @@
 The tiers are the contract; the models are the implementation. A task names
 tiers — FAST, BALANCED, STRONG, EXPERT — and the installed profile says which
 model each tier is on this plan and this runtime. `state.py profile --tier
-STRONG` prints it; `/rr-status` shows all four; the shared prompts name no
-model, and `tests/test_shared_prompts_model_free.py` keeps it that way.
+STRONG` prints the model for one tier. Run `/rr-status --routing` in a
+RiskRails project to see both installed plans and the model and effort for
+all four tiers. The command reads each runtime's `riskrails/profile.json`
+and works without an active task. The shared prompts use tier names, as
+checked by `tests/test_shared_prompts_model_free.py`.
 
-## One module, two runtimes
+## Google Antigravity with Gemini
+
+[Antigravity](installation.md#google-antigravity-with-gemini) selects its
+own models and schedules subagents. The routing table covers the installed
+Claude Code and Codex profiles. Google sessions use the `antigravity`
+runtime in the shared task state.
+
+## Claude Code and Codex profiles
 
 `.ai/**`, `state.py`, the weight table, the workflows and the skill bodies are
 provider-neutral. The runtime-specific part is a thin adapter: where the files

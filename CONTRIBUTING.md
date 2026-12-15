@@ -42,7 +42,7 @@ pull request runs a smoke subset (`tests.yml`), the full suite runs nightly and
 on demand:
 
 ```bash
-python3 -I tests/run_suite.py --serial test_guard_characterization.TestTimed --serial test_dialog_gate.TestGateFastPath --serial test_statusline_task.TestStatuslineTask.test_cost_with_100_decisions --serial test_rr_store.TestTimed --serial test_ai_path_guard.TestAiPathGuard.test_11_a_padded_line_cannot_outrun_the_hook_timeout --serial test_ai_path_guard.TestAiPathGuard.test_22c_the_store_patterns_are_timed
+python3 -I tests/run_suite.py --serial test_guard_characterization.TestTimed --serial test_dialog_gate.TestGateFastPath --serial test_statusline_task.TestStatuslineTask.test_cost_with_100_decisions --serial test_rr_store.TestTimed --serial test_ai_path_guard.TestAiPathGuard.test_11_a_padded_line_cannot_outrun_the_hook_timeout --serial test_ai_path_guard.TestAiPathGuard.test_22c_the_store_patterns_are_timed --serial test_note_store.TestTimed
 python3 -I -m unittest discover -s tests -p 'test_*.py'
 AI_E2E=1 python3 -I -m unittest discover -s tests -p test_end_to_end.py
 pylint $(git ls-files '*.py')
@@ -67,7 +67,7 @@ machine) two things differ from the development machine:
   the way CI does:
 
   ```bash
-  AI_TIMED_FACTOR=3 python3 -I tests/run_suite.py --serial test_guard_characterization.TestTimed --serial test_dialog_gate.TestGateFastPath --serial test_statusline_task.TestStatuslineTask.test_cost_with_100_decisions --serial test_rr_store.TestTimed --serial test_ai_path_guard.TestAiPathGuard.test_11_a_padded_line_cannot_outrun_the_hook_timeout --serial test_ai_path_guard.TestAiPathGuard.test_22c_the_store_patterns_are_timed
+  AI_TIMED_FACTOR=3 python3 -I tests/run_suite.py --serial test_guard_characterization.TestTimed --serial test_dialog_gate.TestGateFastPath --serial test_statusline_task.TestStatuslineTask.test_cost_with_100_decisions --serial test_rr_store.TestTimed --serial test_ai_path_guard.TestAiPathGuard.test_11_a_padded_line_cannot_outrun_the_hook_timeout --serial test_ai_path_guard.TestAiPathGuard.test_22c_the_store_patterns_are_timed --serial test_note_store.TestTimed
   ```
 
 - A cloud session clones shallow, and `test_project_update.py` runs
@@ -88,27 +88,28 @@ Run the suite to the end and fix every failure before you push.
   `skills/ai-task/memory_sync.py`, which the pre-push shim runs by path and so
   stays where it is; the map is in [docs/architecture.md](docs/architecture.md).
   A change goes in the module that owns the function.
-  `tests/test_memory_sync.py` and the other `tests/test_memory_*.py` suites
-  pin its behaviour; there is no layout test or golden any more. Run them with
-  `python3 -I tests/run_suite.py tests/test_memory_*.py`.
+  Run `python3 -I tests/run_suite.py tests/test_memory_*.py` to check the
+  record on disk, export at close, migration and the pre-push validator.
+  Run `tools/benchmark-memory.py` separately to measure large histories.
 - **The runtime gate** is the entry `hooks/runtime-gate.py` and eight modules
   `hooks/guard/runtime_*.py` (layers 0 to 4); the map is in
   [docs/architecture.md](docs/architecture.md). A change goes in the module that
-  owns the function. `tests/test_runtime_gate_layout.py` checks the layers and
+  owns the function. `tests/test_runtime_gate_layout.py` checks that the
+  modules cannot deny a call and a partial install exits silently.
   `tests/test_runtime_gate_characterization.py` pins the output.
 - **The path guard** is the entry `hooks/guard/paths.py` (`PathGuard` and
   `check`) and eight sibling modules `hooks/guard/paths_*.py` (layers 0 to 2);
   the map is in [docs/architecture.md](docs/architecture.md). A change goes in
-  the module that owns the function. The golden of
-  `tests/test_guard_characterization.py` is what proves a move between the
-  modules: it must stay byte for byte. There is no layout test or
-  `partition.json` for the guard any more.
+  the module that owns the function. Check path decisions with
+  `tests/test_ai_path_guard.py` and the recorded decisions for both runtimes
+  with `tests/test_guard_characterization.py`. A move between modules leaves
+  the golden unchanged.
 - **The state machine** is the package `skills/ai-task/rr_state/` (layers 0 to 9,
   imports only downward) behind the entry `skills/ai-task/state.py`, a shim; the
   map is in [docs/architecture.md](docs/architecture.md). A change goes in the
   module that owns the function, not in the entry. One suite runs alone, for
   example `python3 -I tests/run_suite.py tests/test_state_layout.py` (module
-  size, classes, import direction, hook isolation).
+  ownership, import direction, hook isolation).
   `tests/test_state_characterization.py` compares what the entry prints,
   returns and leaves on disk with the goldens in `tests/fixtures/state/goldens/`;
   a refactoring leaves them untouched, and only a change meant to move a
@@ -174,9 +175,9 @@ Run the suite to the end and fix every failure before you push.
 
 A release is one pull request to `main`:
 
-- `python3 tools/sync-version.py X.Y.Z` sets the five version keys in
+- `python3 tools/sync-version.py X.Y.Z` sets the six version keys in
   `package.json`, `.claude-plugin/plugin.json`,
-  `.claude-plugin/marketplace.json` and `.codex-plugin/plugin.json`, and (for
+  `.claude-plugin/marketplace.json`, `.codex-plugin/plugin.json` and `.antigravity-plugin/plugin.json`, and (for
   a version with no prerelease part) the `npx riskrails@`, `badge/version-` and
   `releases/tag/v` forms of the old version in `README.md`,
   `docs/installation.md` and `docs/getting-started.md`; `--check` compares them;

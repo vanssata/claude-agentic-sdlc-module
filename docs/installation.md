@@ -1,41 +1,43 @@
 # Installation
 
+For [Google Antigravity with Gemini](#google-antigravity-with-gemini), use the native plugin below.
+
 One command installs RiskRails into Claude Code, Codex, or both. Pin the
 version: `npx riskrails` alone runs whatever was published last, and the hooks
 it installs see every command an agent runs.
 
 ```bash
-npx riskrails@4.7.0                       # detects Claude Code, Codex, or both, and updates each
-npx riskrails@4.7.0 --target codex        # auto | claude | codex | both
-npx riskrails@4.7.0 --dry-run             # print what would be written, write nothing
-npx riskrails@4.7.0 --home ~/alt-claude   # another Claude home (--codex-home for Codex)
+npx riskrails@4.8.0                       # detects Claude Code, Codex, or both, and updates each
+npx riskrails@4.8.0 --target codex        # auto | claude | codex | both
+npx riskrails@4.8.0 --dry-run             # print what would be written, write nothing
+npx riskrails@4.8.0 --home ~/alt-claude   # another Claude home (--codex-home for Codex)
 # The installer does not read CLAUDE_CONFIG_DIR or CODEX_HOME: with a home other than
 # ~/.claude or ~/.codex, pass it with --home / --codex-home (or CLAUDE_DIR / CODEX_DIR).
 
 # Claude-side options. The plan is detected from ~/.claude.json (organizationRateLimitTier
 # tells Max 5x from 20x; a Team account by its seat) and, on a terminal, proposed for you
 # to confirm with Enter; --yes takes the detection, or the plan recorded last time, without asking:
-npx riskrails@4.7.0 --plan pro            # Pro: opusplan session, opus pinned for STRONG and EXPERT
-npx riskrails@4.7.0 --plan team-pro       # Team, Standard seat: the pro profile with the Team label
-npx riskrails@4.7.0 --plan team-max       # Team, Premium seat: the max profile, Fable on architect
-npx riskrails@4.7.0 --plan max            # Max 5x: Opus 5.5 [1m] session, Fable only on architect
-npx riskrails@4.7.0 --plan ultra          # Ultra (was Max 20x; max20 still works): max's settings, EXPERT twice per task without asking
-npx riskrails@4.7.0 --plan max --fable no # no Fable anywhere; architect inherits the Opus session
-npx riskrails@4.7.0 --plan balanced-max   # BalancedMax: only the session is strong (Opus 5.5, 200k); readers on Haiku,
+npx riskrails@4.8.0 --plan pro            # Pro: opusplan session, opus pinned for STRONG and EXPERT
+npx riskrails@4.8.0 --plan team-pro       # Team, Standard seat: the pro profile with the Team label
+npx riskrails@4.8.0 --plan team-max       # Team, Premium seat: the max profile, Fable on architect
+npx riskrails@4.8.0 --plan max            # Max 5x: Opus 5.5 [1m] session, Fable only on architect
+npx riskrails@4.8.0 --plan ultra          # Ultra (was Max 20x; max20 still works): max's settings, EXPERT twice per task without asking
+npx riskrails@4.8.0 --plan max --fable no # no Fable anywhere; architect inherits the Opus session
+npx riskrails@4.8.0 --plan balanced-max   # BalancedMax: only the session is strong (Opus 5.5, 200k); readers on Haiku,
                                           # judgement on Sonnet, reviews on Opus, EXPERT at high, no Fable, no xhigh;
                                           # also picks the Codex balanced-max profile (Sol session, readers on Luna)
 
 # Codex-side options (the ChatGPT plan is read from ~/.codex/auth.json; unknown means pro-200, and says so):
-npx riskrails@4.7.0 --codex-plan plus     # Plus: Sol at medium, three agent threads, Astra at high, no xhigh
-npx riskrails@4.7.0 --codex-plan pro-200  # Pro 200: Sol at high, six agent threads, Astra at xhigh; pro-100 and pro-500 share its budgets;
+npx riskrails@4.8.0 --codex-plan plus     # Plus: Sol at medium, three agent threads, Astra at high, no xhigh
+npx riskrails@4.8.0 --codex-plan pro-200  # Pro 200: Sol at high, six agent threads, Astra at xhigh; pro-100 and pro-500 share its budgets;
                                           # free, go and business have profiles too; plain `pro` is refused (pick the tier)
-npx riskrails@4.7.0 --codex-plan balanced-max  # Pro's budgets, Sol session, FAST readers on Luna, Astra at high
+npx riskrails@4.8.0 --codex-plan balanced-max  # Pro's budgets, Sol session, FAST readers on Luna, Astra at high
 
 # Context (both runtimes):
-npx riskrails@4.7.0 --context economy     # the plan's compaction window (800 000 Max, 300 000 Pro); the guard also blocks
-npx riskrails@4.7.0 --context default     # the default: each runtime's own window and compaction; the guard only warns
-npx riskrails@4.7.0 --statusline-context no  # no model and context line in the statusline (default yes)
-npx riskrails@4.7.0 --statusline own         # Claude: keep your own statusline command (from 3.2.1; default riskrails: the plugin's)
+npx riskrails@4.8.0 --context economy     # the plan's compaction window (800 000 Max, 300 000 Pro); the guard also blocks
+npx riskrails@4.8.0 --context default     # the default: each runtime's own window and compaction; the guard only warns
+npx riskrails@4.8.0 --statusline-context no  # no model and context line in the statusline (default yes)
+npx riskrails@4.8.0 --statusline own         # Claude: keep your own statusline command (from 3.2.1; default riskrails: the plugin's)
 ```
 
 **Menus on a terminal (from 4.1.0).** Each question is a menu in this order:
@@ -174,6 +176,49 @@ still find their scripts under `~/.claude/skills/`. A plugin cache folder by
 itself changes nothing: `npx` installs everything. With the plugin alone there
 is no `ai-reviewer` agent, so a task whose mode needs a review has nothing to
 run it with.
+
+## Google Antigravity with Gemini
+
+Use the Antigravity CLI (`agy`) and Python 3.11 or newer. From the root of
+a RiskRails 4.8.0 checkout or the extracted npm package, run these commands.
+
+```bash
+agy plugin validate . --json
+agy plugin install .
+agy plugin list --json
+```
+
+Look for `riskrails`, eight skills and one hook group. The checkout can
+produce warnings about `AGENTS.md` and `hooks/hooks.json`. These files serve
+other clients. Antigravity reads `.antigravity-plugin/plugin.json` and the
+top-level `hooks.json`. Check for errors before installing.
+
+Open the project in Antigravity and run `/rr-status`. For a new project,
+start with `/rr-setup` and use `--runtime gemini` for both scaffold commands.
+This creates `GEMINI.md` and `.gemini/`. To remove the plugin run `agy plugin uninstall riskrails`.
+
+### Coverage and limits
+
+- Before a command, read, write or edit, `ai-guard.py` checks the mapped
+  tool call against Git, path and task scope rules.
+  `cap-large-read.py` checks `read_file` and `view_file`. Supply both
+  `StartLine` and `EndLine` to request a bounded range.
+- Antigravity manages model choice, context, dialogs and subagents.
+  The npm installer targets and `/rr-status --routing` profiles remain
+  specific to Claude Code and Codex. Explicit handoff targets also remain
+  Claude Code and Codex. Google sessions have no RiskRails pending-decision
+  hook or dialog recorder. Run approvals, commits and pushes in a human terminal.
+- For review, delegate to a fresh native subagent using `ai/agents/reviewer.md`
+  from the plugin. Discovery and design use `discovery.md` and `planner.md`
+  in the same directory.
+- The state command recognizes `ANTIGRAVITY_CLI`,
+  `ANTIGRAVITY_CONVERSATION_ID` and `GEMINI_CLI`. Gemini support here
+  runs through Antigravity. There is no standalone Gemini CLI extension.
+- The default plugin location is `~/.gemini/config/plugins/riskrails`.
+  Set `ANTIGRAVITY_PLUGIN_ROOT` to the installed plugin directory for
+  a custom location. In an isolated worktree without `.ai/`, set
+  `AI_PROJECT_ROOT` to the primary project directory. Git must confirm the linked checkout
+  belongs to that repository for relative scope rules to apply.
 
 ## What it installs
 

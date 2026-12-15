@@ -50,7 +50,10 @@ def split(text):
     for line in lines[1:end]:
         key, sep, value = line.partition(":")
         if sep and not line.startswith(" "):
-            fields[key.strip()] = value.strip()
+            val = value.strip()
+            if len(val) >= 2 and val[0] == val[-1] and val[0] in ('"', "'"):
+                val = val[1:-1]
+            fields[key.strip()] = val
     return fields, lines[end + 1:]
 
 
