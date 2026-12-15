@@ -7,7 +7,7 @@ Mode is what `state.py weight` gives. Hooks and skills changes are weighed by th
 - **Purpose**: allow/deny each tool call. Checks, in order: decision, git, paths, scope.
 - **Lives in**: `hooks/ai-guard.py`, `hooks/guard/` (`common.py` payload; `ere.py` POSIX ERE with glibc semantics; `git.py`; `paths.py` + `paths_bash/classify/fs/interp/movers/human.py`; `scope.py`; `dialog.py`; `decision.py`)
 - **Owns the data**: none; reads `.ai/policies/path-guard.json`, the consent ledger, the decision file, `state.json` (scope)
-- **Tests**: `test_ai_git_guard`, `test_ai_path_guard`, `test_ai_scope_guard` (5 tests, 136 lines), `test_guard_characterization` (golden + `TestTimed`), `test_guard_differential`, `test_ere_unit`
+- **Tests** — KNOWN FACT. `test_ai_git_guard`, `test_ai_path_guard`, `test_ai_scope_guard`, `test_guard_characterization` (golden and timed cases at `tests/test_guard_characterization.py:637` and `:702`), `test_guard_differential`, `test_ere_unit`
 - **Notes**: the golden `tests/fixtures/guard-characterization/golden.txt` is byte-compared and re-recorded only with `tools/golden-diff.py --record`. Behaviour 0 = golden byte-identical. INFERENCE: the scope guard's dedicated suite is thin (5 tests); the golden may cover more.
 
 ## Runtime, dialog and context gates
@@ -20,7 +20,7 @@ Mode is what `state.py weight` gives. Hooks and skills changes are weighed by th
 - **Purpose**: the task lifecycle, its budgets and the human gate.
 - **Lives in**: `skills/ai-task/state.py` (73-line shim) → `skills/ai-task/rr_state/` (`cli`, `start`, `steps`, `verify`, `review`, `close`, `gate`, `gate_cmd`, `dialog`, `dialog_cmd`, `ledger`, `questions*`, `journal`, `locks`, `policy`, `profile`, `report*`, `handoff`, `runtime`, `labels`, `task`, `fs`)
 - **Owns the data**: `.ai/state/*`, `.ai/reports/<task>/`, `.ai/state/logs/<task>/`
-- **Tests**: `test_ai_task_state`, `test_state_characterization`, `test_state_layout`, `test_task_id`, `test_ai_status_root`, `test_end_to_end` (`AI_E2E=1`)
+- **Tests** — KNOWN FACT. State tests start in `tests/test_ai_task_state.py:46` and split across `tests/test_state_batch.py:16`, `tests/test_state_dialog_route.py:26`, `tests/test_state_gate.py:22` and `tests/test_state_review.py:24`. Also `test_state_characterization`, `test_state_layout`, `test_task_id`, `test_ai_status_root`, `test_end_to_end` (`AI_E2E=1`)
 - **Notes**: `_v7` suffixes (`cmd_close_v7`, `load_v7`), and `task.load` and `load_v7` both exist. There are two stage fields: `stage` (build/verify/review/ship/done) and `current_stage` (implementation/done). `close` in full mode exits 0 after only *requesting* the gate (`close.py:92-118`): the task is still open at stage `ship`.
 
 ## Weight and sensors
@@ -33,7 +33,7 @@ Mode is what `state.py weight` gives. Hooks and skills changes are weighed by th
 
 - **Lives in**: `skills/ai-task/memory_*.py` (store, format, compact, export, sync, verify, cleanup, migrate, packages, risks, config, hook, io, status); command `rr_state/memory_cmd.py`; git hook `hooks/memory-pre-push.py`
 - **Owns the data**: `.ai/memory/`, `.ai/local/memory/`, `.ai/policies/memory.json` (schema 1)
-- **Tests**: 9 `test_memory_*`
+- **Tests** — KNOWN FACT. `test_memory_*` includes export at close (`tests/test_memory_sync.py:45`), pre-push validation (`tests/test_memory_pre_push.py:128`) and recall from reports (`tests/test_memory_recall.py:69`).
 
 ## Setup and update
 

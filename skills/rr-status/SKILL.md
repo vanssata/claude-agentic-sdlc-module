@@ -1,7 +1,7 @@
 ---
 name: rr-status
-description: Show where the task in this directory stands, in at most twenty lines — which .ai/ root governs it, task and goal, mode and weight, stage and next action, steps and files, verify runs against the budget, the two facts, review, the approval gate, pending questions, the project's schema against the plugin's, and the last journal event. Read-only and model-free. `--cost` adds token usage and cost from the local transcripts, for Claude Code and Codex. Use for "/rr-status", "where are we", "what is the agent working on", "why did a guard fire here", "what did this task / session / day cost".
-argument-hint: [--cost [usage-report flags]]
+description: Show where the task in this directory stands, in at most twenty lines — which .ai/ root governs it, task and goal, mode and weight, stage and next action, steps and files, verify runs against the budget, the two facts, review, the approval gate, pending questions, the project's schema against the plugin's, and the last journal event. Read-only and model-free. `--routing` adds the installed Claude Code and Codex plan tiers. `--cost` adds token usage and cost from the local transcripts. Use for "/rr-status", "where are we", "which models do the installed plans route to", "why did a guard fire here", "what did this task / session / day cost".
+argument-hint: "[--routing] [--cost [usage-report flags]]"
 ---
 
 # /rr-status $ARGUMENTS
@@ -10,7 +10,9 @@ Read-only. Resolve the install root, run the script and print its output
 **verbatim**, as a code block — no summary, no table, no commentary before it:
 
 ```bash
-for AI_HOME in "${CLAUDE_CONFIG_DIR:-$HOME/.claude}" "${CODEX_HOME:-$HOME/.codex}"; do
+for AI_HOME in "${ANTIGRAVITY_PLUGIN_ROOT:-}" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}" "${CODEX_HOME:-$HOME/.codex}" "${GEMINI_HOME:-$HOME/.gemini}/config/plugins/riskrails" "${ANTIGRAVITY_HOME:-$HOME/.gemini/antigravity-cli}/plugins/riskrails" "$PWD/.agents/plugins/riskrails"; do
+  [ -n "$AI_HOME" ] || continue
+  case "$AI_HOME" in "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"|"${CODEX_HOME:-$HOME/.codex}") [ -z "${ANTIGRAVITY_CLI:-}${ANTIGRAVITY_CONVERSATION_ID:-}${GEMINI_CLI:-}" ] || continue ;; esac
   [ -f "$AI_HOME/skills/rr-status/status.py" ] && break
 done
 python3 -I "$AI_HOME/skills/rr-status/status.py" --root "$PWD"
@@ -31,6 +33,35 @@ After the output, at most one line, and only when a line asks for it:
 
 Exit 1 with `root: none` means no `.ai/` governs this directory: `/rr-setup`
 sets one up.
+
+## --routing
+
+Use this call for `--routing`. It checks installed copies for support so
+each runtime can be upgraded independently. For unfiltered `--cost`, use
+`routing_status --cost`. For filtered costs, run `routing_status` first,
+then pass the filters to the standalone usage report below.
+
+```bash
+routing_status() {
+  local status_script
+  for AI_HOME in "${ANTIGRAVITY_PLUGIN_ROOT:-}" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}" "${CODEX_HOME:-$HOME/.codex}" "${GEMINI_HOME:-$HOME/.gemini}/config/plugins/riskrails" "${ANTIGRAVITY_HOME:-$HOME/.gemini/antigravity-cli}/plugins/riskrails"; do
+    [ -n "$AI_HOME" ] || continue
+    status_script="$AI_HOME/skills/rr-status/status.py"
+    [ -f "$status_script" ] || continue
+    if python3 -I "$status_script" --help | grep -q -- '--routing'; then
+      python3 -I "$status_script" --root "$PWD" --routing "$@"
+      return
+    fi
+  done
+  printf '%s\n' 'No installed RiskRails status script supports --routing.' >&2
+  return 1
+}
+routing_status
+```
+
+The table follows the project status and shows each installed plan's model and
+effort for FAST, BALANCED, STRONG and EXPERT. It also works without an active
+task. A missing or unreadable profile shows `unavailable`.
 
 ## --cost
 

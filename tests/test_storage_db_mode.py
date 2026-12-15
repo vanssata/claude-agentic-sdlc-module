@@ -472,12 +472,14 @@ class TestBusyDatabase(Case):
 
 
 class TestFilesModeUntouched(Case):
-    def test_default_mode_writes_the_files_and_no_database(self):
-        p = self.project()
-        p.light_task()
-        self.assertFalse(os.path.exists(os.path.join(p.root, ".ai", "local")))
-        self.assertTrue(any(f.endswith("task.md") for f in p.files_under(".ai/reports")))
-        self.assertTrue(any(f.endswith("suite-1.log") for f in p.files_under(".ai/state/logs")))
+    def test_default_and_explicit_files_local_write_files_and_no_database(self):
+        for policy in (None, {"schema": 1, "mode": "files-local"}):
+            with self.subTest(policy=policy):
+                p = self.project(policy)
+                p.light_task()
+                self.assertFalse(os.path.exists(os.path.join(p.root, ".ai", "local")))
+                self.assertTrue(any(f.endswith("task.md") for f in p.files_under(".ai/reports")))
+                self.assertTrue(any(f.endswith("suite-1.log") for f in p.files_under(".ai/state/logs")))
 
 
 class TestBoundedLog(Case):

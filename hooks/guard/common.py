@@ -318,7 +318,38 @@ def deny_json(reason):
     return (DENY_HEAD + jq_escape(text) + "}}\n").encode("utf-8")
 
 
+def deny_antigravity_json(reason):
+    """Antigravity PreToolUse deny line for a bstr reason, as UTF-8 bytes."""
+    text = b_bytes(reason).decode("utf-8", "replace")
+    return ('{"decision":"deny","reason":' + jq_escape(text) + "}\n").encode("utf-8")
+
+
 # ------------------------------------------------------------------ the payload
+
+_CLAUDE_CODEX_TOOLS = {
+    "apply_patch": "Edit",
+    "shell": "Bash",
+    "exec_command": "Bash",
+    "local_shell": "Bash",
+}
+
+_ANTIGRAVITY_TOOLS = {
+    "run_command": "Bash",
+    "read_file": "Read",
+    "view_file": "Read",
+    "write_file": "Write",
+    "write_to_file": "Write",
+    "edit_file": "Edit",
+    "replace_file_content": "Edit",
+    "multi_replace_file_content": "Edit",
+}
+
+_ANTIGRAVITY_PATH_KEYS = ("Path", "TargetFile", "AbsolutePath", "file_path")
+
+
+def _is_antigravity_payload(v):
+    return isinstance(v, dict) and "hookEventName" in v and "toolCall" in v and "tool_name" not in v
+
 
 class Payload:
     """read_payload's variables. Raises Allow where the shell exited 0."""
@@ -330,10 +361,13 @@ class Payload:
         self.values, ok = parse_stream(data.decode("utf-8", "replace"))
         if not ok:
             raise Allow()                   # `jq -rn '[inputs] …' || exit 0`
+        self.is_antigravity = False
         self.command = ""
         self.command_ok = False
         v = self.values[0] if len(self.values) == 1 else None
-        if isinstance(v, dict) and all(_plain(v.get(k)) for k in ("tool_name", "cwd", "hook_event_name")):
+        if _is_antigravity_payload(v):
+            self._init_antigravity(v)
+        elif isinstance(v, dict) and all(_plain(v.get(k)) for k in ("tool_name", "cwd", "hook_event_name")):
             self.tool_raw = chomp_all(_sh(v.get("tool_name")))
             self.cwd = chomp_all(_sh(v.get("cwd")))
             self.event = chomp_all(_sh(v.get("hook_event_name")))
@@ -357,8 +391,39 @@ class Payload:
             self.event = chomp_all(jq_field_r(self.values, "hook_event_name")[0])
         if not self.cwd:
             self.cwd = pwd
-        self.tool = {"apply_patch": "Edit", "shell": "Bash", "exec_command": "Bash",
-                     "local_shell": "Bash"}.get(self.tool_raw, self.tool_raw)
+        tool_map = _ANTIGRAVITY_TOOLS if self.is_antigravity else _CLAUDE_CODEX_TOOLS
+        self.tool = tool_map.get(self.tool_raw, self.tool_raw)
+
+    def _init_antigravity(self, v):
+        """Normalize an Antigravity camelCase toolCall + hookEventName payload."""
+        tc = v.get("toolCall")
+        if not is_jq_string(v.get("hookEventName")) or not isinstance(tc, dict):
+            raise Allow()
+        name = tc.get("name")
+        if not is_jq_string(name) or not name:
+            raise Allow()
+        self.is_antigravity = True
+        self.tool_raw = chomp_all(text_to_b(name))
+        self.event = chomp_all(text_to_b(v["hookEventName"]))
+        cwd = v.get("cwd")
+        if not (is_jq_string(cwd) and cwd):
+            wp = v.get("workspacePaths")
+            cwd = wp[0] if isinstance(wp, list) and wp and is_jq_string(wp[0]) else ""
+        self.cwd = chomp_all(text_to_b(cwd)) if cwd else ""
+        self.session_id = chomp_all(_sh(v.get("conversationId")))
+        self.transcript_path = chomp_all(_sh(v.get("transcriptPath")))
+        self.tool_use_id = chomp_all(_sh(tc.get("id")))
+        args = tc.get("args")
+        if _ANTIGRAVITY_TOOLS.get(self.tool_raw) == "Bash":
+            self.command_ok = True
+            if isinstance(args, dict):
+                cmd = args.get("CommandLine")
+                if not (is_jq_string(cmd) and cmd):
+                    cmd = args.get("command")
+                if is_jq_string(cmd):
+                    self.command = chomp_all(text_to_b(cmd))
+                elif cmd is not None and cmd is not False:
+                    self.command = chomp_all(text_to_b(jq_raw(cmd)))
 
     def field(self, *keys):
         """payload_field: `jq -r '.a.b // empty'`, as $( ) returns it."""
@@ -391,6 +456,16 @@ class Payload:
 
     def target_paths(self):
         """Every file path the call refers to, one entry per line read."""
+        if self.is_antigravity:
+            args = jq_try_path(self.values[0], "toolCall", "args")
+            if not isinstance(args, dict):
+                return []
+            lines = []
+            for key in _ANTIGRAVITY_PATH_KEYS:
+                path = args.get(key)
+                if is_jq_string(path) and path:
+                    lines.extend(text_to_b(path).split("\n"))
+            return lines
         lines = []
         for v in self.values:
             found = [jq_try_path(v, "tool_input", k) for k in ("file_path", "notebook_path", "path")]
@@ -490,7 +565,17 @@ def logical_cd(d, pwd):
     return None
 
 
-def find_ai_root(d, pwd):
+_ANTIGRAVITY_ROOT_FALLBACK = [False]
+
+
+def set_antigravity_root_fallback(enabled):
+    """Enable/disable AI_PROJECT_ROOT fallback in find_ai_root for Antigravity."""
+    prev = _ANTIGRAVITY_ROOT_FALLBACK[0]
+    _ANTIGRAVITY_ROOT_FALLBACK[0] = bool(enabled)
+    return prev
+
+
+def _walk_ai_root(d, pwd):
     """Nearest ancestor of d holding a .ai/ directory, or None."""
     if not d:
         return None
@@ -502,6 +587,16 @@ def find_ai_root(d, pwd):
             return d
         d = d.rsplit("/", 1)[0] or "/"
     return "/" if is_dir("/.ai") else None
+
+
+def find_ai_root(d, pwd):
+    """Nearest ancestor of d holding a .ai/ directory, or None."""
+    root = _walk_ai_root(d, pwd)
+    if root is None and _ANTIGRAVITY_ROOT_FALLBACK[0]:
+        env_root = env_b("AI_PROJECT_ROOT")
+        if env_root:
+            return _walk_ai_root(env_root, pwd)
+    return root
 
 
 def abs_path(p, cwd):

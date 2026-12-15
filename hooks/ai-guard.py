@@ -46,6 +46,7 @@ def main(argv):
         only = argv[1]
     elif argv:
         return 0
+    payload = None
     try:
         hook_dir = os.path.dirname(os.path.abspath(__file__))
         if hook_dir not in sys.path:
@@ -59,34 +60,41 @@ def main(argv):
         except common.Allow:
             return 0
         ctx = Context(payload, loc, pwd, common.bytes_b(os.fsencode(hook_dir)))
-        for name in (only,) if only else CHECKS:
-            if TOOLS[name] is not None and payload.tool not in TOOLS[name]:
-                continue
-            # Each shell guard was its own process with its own SECONDS: the
-            # first shell guard's clock started with the process, a later one's
-            # now. The decision check, new, does not move that.
-            ctx.clock = common.Clock(common.START if name == (only or "git") else None)
-            try:
-                module = __import__("guard." + name, fromlist=["check"])
-                module.check(ctx)
-            except common.Allow:
-                continue
-            except Exception as exc:        # pylint: disable=broad-exception-caught
-                # The decision gate fails open on its own (R36.12): a missing or
-                # broken module — a half-done install — must not end the run
-                # before git, paths and scope.
-                if name != "decision" or isinstance(exc, common.Deny):
-                    # A git pick the gate spent on this call is gone even
-                    # though a later rule refuses the command (review focus 1).
-                    if isinstance(exc, common.Deny) and name != "decision" and ctx.consent:
-                        from guard import dialog    # pylint: disable=import-outside-toplevel
-                        exc.reason += common.text_to_b(dialog.used_note(ctx.consent))  # pylint: disable=no-member  # exc is a common.Deny by the isinstance above
-                    raise
+        prev_fallback = common.set_antigravity_root_fallback(payload.is_antigravity)
+        try:
+            for name in (only,) if only else CHECKS:
+                if TOOLS[name] is not None and payload.tool not in TOOLS[name]:
+                    continue
+                # Each shell guard was its own process with its own SECONDS: the
+                # first shell guard's clock started with the process, a later one's
+                # now. The decision check, new, does not move that.
+                ctx.clock = common.Clock(common.START if name == (only or "git") else None)
+                try:
+                    module = __import__("guard." + name, fromlist=["check"])
+                    module.check(ctx)
+                except common.Allow:
+                    continue
+                except Exception as exc:    # pylint: disable=broad-exception-caught
+                    # The decision gate fails open on its own (R36.12): a missing or
+                    # broken module — a half-done install — must not end the run
+                    # before git, paths and scope.
+                    if name != "decision" or isinstance(exc, common.Deny):
+                        # A git pick the gate spent on this call is gone even
+                        # though a later rule refuses the command (review focus 1).
+                        if isinstance(exc, common.Deny) and name != "decision" and ctx.consent:
+                            from guard import dialog    # pylint: disable=import-outside-toplevel
+                            exc.reason += common.text_to_b(dialog.used_note(ctx.consent))  # pylint: disable=no-member  # exc is a common.Deny by the isinstance above
+                        raise
+        finally:
+            common.set_antigravity_root_fallback(prev_fallback)
     except Exception as exc:                # pylint: disable=broad-exception-caught
         common = sys.modules.get("guard.common")
         if common is not None and isinstance(exc, common.Deny):
             try:
-                sys.stdout.buffer.write(common.deny_json(getattr(exc, "reason", "")))
+                deny_fn = (common.deny_antigravity_json
+                           if getattr(payload, "is_antigravity", False)
+                           else common.deny_json)
+                sys.stdout.buffer.write(deny_fn(getattr(exc, "reason", "")))
                 sys.stdout.buffer.flush()
             except Exception:               # pylint: disable=broad-exception-caught
                 pass

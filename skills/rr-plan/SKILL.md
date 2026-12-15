@@ -10,11 +10,17 @@ Plan, never edit: this skill reads code and writes a plan, and the first edit
 belongs to `/rr-build`. Resolve the install root once:
 
 ```bash
-for AI_HOME in "${CLAUDE_CONFIG_DIR:-$HOME/.claude}" "${CODEX_HOME:-$HOME/.codex}"; do
+for AI_HOME in "${ANTIGRAVITY_PLUGIN_ROOT:-}" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}" "${CODEX_HOME:-$HOME/.codex}" "${GEMINI_HOME:-$HOME/.gemini}/config/plugins/riskrails" "${ANTIGRAVITY_HOME:-$HOME/.gemini/antigravity-cli}/plugins/riskrails" "$PWD/.agents/plugins/riskrails"; do
+  [ -n "$AI_HOME" ] || continue
+  case "$AI_HOME" in "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"|"${CODEX_HOME:-$HOME/.codex}") [ -z "${ANTIGRAVITY_CLI:-}${ANTIGRAVITY_CONVERSATION_ID:-}${GEMINI_CLI:-}" ] || continue ;; esac
   [ -d "$AI_HOME/skills/rr-plan" ] && break
 done
+# In the native Google plugin, use "$AI_HOME/scripts/ai-path" wherever this skill calls "$AI_HOME/riskrails/ai-path".
 STATE="python3 $AI_HOME/skills/ai-task/state.py"
 ```
+
+**Google Antigravity.** For the roles below, use native subagents with the
+bundled contracts under `$AI_HOME`. Antigravity selects models. Use `ai/agents/discovery.md` for discovery and `ai/agents/planner.md` for the architect. Keep design separate from implementation.
 
 Read `docs/sdlc/constitution.md` first and cite the principles a decision rests
 on as `C<n>`; if it is absent, say so in one line and go on. `$STATE status`

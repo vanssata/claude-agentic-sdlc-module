@@ -11,11 +11,16 @@ Output: `docs/sdlc/specs/<slug>.md`, one file that says **what** and **why**
 Nothing here edits code. Resolve the install root once:
 
 ```bash
-for AI_HOME in "${CLAUDE_CONFIG_DIR:-$HOME/.claude}" "${CODEX_HOME:-$HOME/.codex}"; do
+for AI_HOME in "${ANTIGRAVITY_PLUGIN_ROOT:-}" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}" "${CODEX_HOME:-$HOME/.codex}" "${GEMINI_HOME:-$HOME/.gemini}/config/plugins/riskrails" "${ANTIGRAVITY_HOME:-$HOME/.gemini/antigravity-cli}/plugins/riskrails" "$PWD/.agents/plugins/riskrails"; do
+  [ -n "$AI_HOME" ] || continue
+  case "$AI_HOME" in "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"|"${CODEX_HOME:-$HOME/.codex}") [ -z "${ANTIGRAVITY_CLI:-}${ANTIGRAVITY_CONVERSATION_ID:-}${GEMINI_CLI:-}" ] || continue ;; esac
   [ -d "$AI_HOME/skills/rr-spec" ] && break
 done
 STATE="python3 $AI_HOME/skills/ai-task/state.py"
 ```
+
+**Google Antigravity.** For the roles below, use native subagents with the
+bundled contracts under `$AI_HOME`. Antigravity selects models. Use `ai/agents/discovery.md` for discovery and `ai/agents/planner.md` for the architect. Keep design separate from implementation.
 
 ## 1. Prerequisites
 

@@ -4,11 +4,15 @@ Notable changes to RiskRails (npm package `riskrails`). Format: [Keep a Changelo
 
 ## [Unreleased]
 
-## [4.7.0] — 2026-12-04
+## [4.8.0] — 2026-12-14
+
+This release includes the changes since 4.6.0. The 4.7.0 release did not reach npm.
 
 Agents keep short notes about a project in a local store of their own, and the human decides which ones become rules. A project without notes sees no change: no notes file, no notes output.
 
 ### Added
+- [Google Antigravity with Gemini](docs/installation.md#google-antigravity-with-gemini) can load the eight skills and two pre-tool checks via `agy plugin install .`. The state command recognizes Google sessions. Antigravity handles model selection, scheduling and dialogs.
+- `/rr-status --routing` shows the installed Claude Code and Codex plans, models and effort for each tier. It reads local profiles and works without an active task.
 - `state.py note`, the agent notes (see `docs/notes.md`): `put`, `show`, `search`, `retract`, `status`, `verify`, `import` and `export` for the agent; `bind` and `unbind` by the human's pick in the dialog or from a terminal; `rebuild` and `erase` from a terminal only. Every change adds a revision, a stale `--rev` is refused, a note with a recognisable secret is refused, and `import --check` says VERIFIED or NOT VERIFIED.
 - Notes live in `.ai/local/` of the primary checkout (`notes.sqlite3` and a readable copy per note) and are never shared: not in git, the storage archives, the migration backup, the Postgres sync or `storage export`. Worktrees use the primary checkout's notes.
 - Session text. At a session start the context guard prints a pointer to the notes and the bound rules (up to 1,400 bytes of rules); a subagent gets the rules without the pointer. Only a feedback note the human has bound is a rule.
@@ -18,11 +22,13 @@ Agents keep short notes about a project in a local store of their own, and the h
 - A choice for the model `architect` designs on. `/rr-spec` and `/rr-plan` run `state.py choice ask --kind architect`: the plan's strongest model for this task, STRONG for this task, or the strongest as the project default (the human then gets `setup.py workers --set architect=on`, refused while a task runs). The setting is `architect` = `ask` | `on` | `off` in `.ai/policies/workers.json`. The default `ask` means a new question for plans whose strongest model is above STRONG; nothing is asked when the two are equal, and `off` stops the question and keeps STRONG. The runtime gate is unchanged, so an EXPERT launch may still need a permission confirmation, also with `on`.
 
 ### Changed
+- The test suite reuses installer fixtures and consolidates duplicate cases. See the [measurements](docs/sdlc/specs/slim-test-suite.lessons.md#measurements).
 - `hooks/runtime-gate.py` is split into an entry and `hooks/guard/runtime_*.py` modules (refactor only: the behaviour is unchanged, no speed claim).
 - `safety.md` and `security.md` in the shipped templates name the notes store.
-- **Upgrade:** run `npx riskrails@4.7.0`; `/rr-setup --update` brings the new `safety.md` and `security.md`. On Codex a changed hook is skipped until you trust it again in `/hooks`.
+- **Upgrade:** run `npx riskrails@4.8.0`; `/rr-setup --update` brings the new `safety.md` and `security.md`. On Codex a changed hook is skipped until you trust it again in `/hooks`.
 
 ### Fixed
+- Release checks now supply their own Codex installation marker, avoid changing access times while checking imported notes and disable background Git maintenance in temporary regeneration repositories.
 - `choice ask` no longer writes to a task handed to the other runtime (exit 7).
 - `answer --via self` is refused for the workers, research and architect picks on a topic: they are the human's. A script must use `--via prose` or `--via picker`.
 - `choice set` also answers the pending question and closes its dialog, so `verify` and `close` no longer stop on it. A topic pick is recorded as relayed, not as the model's own.

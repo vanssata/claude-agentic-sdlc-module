@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Release plumbing: tools/sync-version.py keeps the five version keys (in four files) in step.
+"""Release plumbing: tools/sync-version.py keeps the six version keys (in five files) in step.
 
 The repository passes `--check`; a copy with one field changed fails it and names
 the file; `--tag` must equal package.json's version; setting a version rewrites the
-five version keys (four files) and nothing else; an invalid version exits 2 and changes nothing.
+six version keys (five files) and nothing else; an invalid version exits 2 and changes nothing.
 Every case works on a copy in a temporary directory.
 """
 import json
@@ -19,7 +19,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PLUGIN = ROOT
 TOOL = os.path.join(ROOT, "tools", "sync-version.py")
 FILES = ("package.json", ".claude-plugin/plugin.json", ".claude-plugin/marketplace.json",
-         ".codex-plugin/plugin.json")
+         ".codex-plugin/plugin.json", ".antigravity-plugin/plugin.json")
 
 
 def run(*args):
@@ -28,7 +28,7 @@ def run(*args):
 
 
 def copy_tree(dest):
-    """The four files, with their directories, under dest."""
+    """The five files, with their directories, under dest."""
     for name in FILES:
         os.makedirs(os.path.dirname(os.path.join(dest, name)), exist_ok=True)
         shutil.copyfile(os.path.join(PLUGIN, name), os.path.join(dest, name))

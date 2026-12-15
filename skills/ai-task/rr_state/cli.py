@@ -200,7 +200,7 @@ def main():
     p.add_argument("--print", dest="print_it", action="store_true")
     p.add_argument("--reason", choices=["stage", "precompact", "manual", "session-start"],
                    default="manual")
-    p.add_argument("--to", choices=rr_runtime.RUNTIMES)
+    p.add_argument("--to", choices=("claude", "codex"))
     p.add_argument("--for", dest="for_", choices=["continue", "review"], default="continue")
     p.add_argument("--why", default="")
     p.set_defaults(func=report_cmd.cmd_handoff)
@@ -208,7 +208,7 @@ def main():
     p = sub.add_parser("profile"); p.add_argument("action", nargs="?", choices=["detect", "set", "ack"])
     p.add_argument("plan", nargs="?")
     p.add_argument("--field")
-    p.add_argument("--runtime", dest="detect_runtime", choices=rr_runtime.RUNTIMES)
+    p.add_argument("--runtime", dest="detect_runtime", choices=("claude", "codex"))
     p.add_argument("--open", action="store_true")
     p.add_argument("--tier", choices=["FAST", "BALANCED", "STRONG", "EXPERT"])
     p.add_argument("--other", action="store_true"); p.add_argument("--json", action="store_true")
@@ -303,6 +303,11 @@ def main():
         # Read-only and task-free: it answers where there is no .ai/ at all.
         name = args.runtime or os.environ.get("AI_RUNTIME") or \
             ("claude" if os.environ.get("CLAUDECODE") else "unknown")
+        if name == "unknown" and (rr_runtime.installed_runtime() == "antigravity" or
+                                  any(os.environ.get(k) for k in ("ANTIGRAVITY_CLI", "ANTIGRAVITY_CONVERSATION_ID", "GEMINI_CLI"))):
+            name = "antigravity"
+        if name == "antigravity" and not args.detect_runtime:
+            parser.error("Antigravity manages its own models. RiskRails profiles cover Claude Code and Codex.")
         args.func(args, None, rt=rr_runtime.Runtime(name=name))
         return
     root = fs.find_root(args.root)

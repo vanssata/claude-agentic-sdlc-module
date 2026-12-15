@@ -10,9 +10,10 @@ import re
 from rr_update import paths
 
 # Set in the environment of a shell an agent runs: Claude Code's CLAUDECODE,
-# and the names Codex gives its tool calls. Present counts, an empty value too.
+# Codex and Google runtime markers. Present counts, an empty value too.
 AGENT_MARKERS = ("CLAUDECODE", "CODEX_THREAD_ID", "CODEX_SESSION_ID", "CODEX_CI",
-                 "CODEX_SANDBOX", "CODEX_SANDBOX_NETWORK_DISABLED", "CODEX_VERSION")
+                 "CODEX_SANDBOX", "CODEX_SANDBOX_NETWORK_DISABLED", "CODEX_VERSION",
+                 "ANTIGRAVITY_CLI", "ANTIGRAVITY_CONVERSATION_ID", "GEMINI_CLI")
 
 
 def ai_unattended():

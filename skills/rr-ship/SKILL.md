@@ -1,7 +1,7 @@
 ---
 name: rr-ship
 description: Close the task — state.py close measures the two facts (a green whole-suite verify on the tree as it is now; every changed file inside the task's files), applies the mode table and either archives the task or, in full mode, requests the human's approval and prints the exact approve command for their own terminal. Writes the commit message body and suggests the commit; never merges or deploys, and commits, pushes or approves only as the command the human picked in the dialog, verbatim, once. Use on "/rr-ship", "close the task", "ship it", "ready for approval", after /rr-build or /rr-review.
-argument-hint: [--abandon]
+argument-hint: "[--abandon]"
 ---
 
 # /rr-ship $ARGUMENTS
@@ -9,11 +9,16 @@ argument-hint: [--abandon]
 Resolve the install root once:
 
 ```bash
-for AI_HOME in "${CLAUDE_CONFIG_DIR:-$HOME/.claude}" "${CODEX_HOME:-$HOME/.codex}"; do
+for AI_HOME in "${ANTIGRAVITY_PLUGIN_ROOT:-}" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}" "${CODEX_HOME:-$HOME/.codex}" "${GEMINI_HOME:-$HOME/.gemini}/config/plugins/riskrails" "${ANTIGRAVITY_HOME:-$HOME/.gemini/antigravity-cli}/plugins/riskrails" "$PWD/.agents/plugins/riskrails"; do
+  [ -n "$AI_HOME" ] || continue
+  case "$AI_HOME" in "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"|"${CODEX_HOME:-$HOME/.codex}") [ -z "${ANTIGRAVITY_CLI:-}${ANTIGRAVITY_CONVERSATION_ID:-}${GEMINI_CLI:-}" ] || continue ;; esac
   [ -d "$AI_HOME/skills/rr-ship" ] && break
 done
 STATE="python3 $AI_HOME/skills/ai-task/state.py"
 ```
+
+**Google Antigravity.** For the roles below, use native subagents with the
+bundled contracts under `$AI_HOME`. Antigravity selects models. Use `ai/agents/simplifier.md` for simplification. Human approvals, commits and pushes run in a separate terminal.
 
 `--abandon` drops the task: `$STATE close --abandon` archives it without the
 checks. Say what was left unfinished, and stop.

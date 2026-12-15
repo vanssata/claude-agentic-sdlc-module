@@ -41,6 +41,8 @@ def check(ctx):
     # Its own failure is an Allow, never an exception: ai-guard.py ends the
     # run on one, and the git, paths and scope checks after this must still run.
     try:
+        if ctx.payload.is_antigravity:  # no native RiskRails dialog recorder
+            raise Allow()
         root = find_ai_root(ctx.payload.cwd, ctx.pwd)
         if root is None:
             raise Allow()

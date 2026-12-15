@@ -1,7 +1,7 @@
 $ state.py --help
 exit 0
 --- stdout
-usage: state.py [-h] [--root ROOT] [--runtime {claude,codex}] {step-done,ask,answer,choice,questions,handoff,profile,weight,event,approve,reject,close,start,steps,batch,verify,review,status,decision,consent,recall,memory,note,storage} ...
+usage: state.py [-h] [--root ROOT] [--runtime {claude,codex,antigravity}] {step-done,ask,answer,choice,questions,handoff,profile,weight,event,approve,reject,close,start,steps,batch,verify,review,status,decision,consent,recall,memory,note,storage} ...
 
 Task state for /rr-build — the small, machine-readable record of one task.
 
@@ -19,7 +19,7 @@ positional arguments:
 options:
   -h, --help            show this help message and exit
   --root ROOT           project directory (default: search upwards for .ai/)
-  --runtime {claude,codex}
+  --runtime {claude,codex,antigravity}
                         overrides AI_RUNTIME and detection for this call
 --- stderr
 

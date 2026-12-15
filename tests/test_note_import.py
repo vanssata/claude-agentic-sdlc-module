@@ -56,7 +56,8 @@ def tree(path):
 def stats(path):
     """{relative path: (mtime_ns, atime_ns, size)}: what reading a file must not change."""
     out = {}
-    for base, dirs, files in os.walk(path):
+    # Record each directory after walking it, since traversal can advance its atime.
+    for base, dirs, files in os.walk(path, topdown=False):
         for fname in files + dirs:
             full = os.path.join(base, fname)
             st = os.lstat(full)
@@ -309,7 +310,8 @@ class TestImportDirectory(Case):
         self.assertEqual(self.imp("--check")[0], 1)
 
     def test_the_source_is_not_touched(self):
-        before_stats, before_tree = stats(self.src), tree(self.src)
+        # Hash the original fixture so the copy keeps its deliberately old atime.
+        before_stats, before_tree = stats(self.src), tree(FIXTURE)
         self.ok("import", "--from", self.src)
         self.assertEqual(self.imp("--check")[0], 0)
         self.ok("import", "--from", self.src)

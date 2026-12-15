@@ -2,10 +2,10 @@
 # pushes a tag v<version>.
 #
 # How a human releases:
-#   python3 tools/sync-version.py X.Y.Z     # the four files, five version keys
+#   python3 tools/sync-version.py X.Y.Z     # the five files, six version keys
 #   a "## [X.Y.Z] - date" section in CHANGELOG.md (the Release notes carry it)
 #   git commit -m "release X.Y.Z" -- package.json .claude-plugin/plugin.json \
-#     .claude-plugin/marketplace.json .codex-plugin/plugin.json CHANGELOG.md
+#     .claude-plugin/marketplace.json .codex-plugin/plugin.json .antigravity-plugin/plugin.json CHANGELOG.md
 #   merge that commit to main                # this workflow tags vX.Y.Z, publishes, releases
 # Pushing the tag by hand (git tag vX.Y.Z, then pushing it) still works.
 # A push to main that changes package.json without a new version releases nothing: the
@@ -102,7 +102,7 @@ jobs:
         for tool in bash jq git python3 patch diff; do
           command -v "$tool" || { echo "missing $tool"; exit 1; }
         done
-    - name: The tag matches the five version keys
+    - name: The tag matches the six version keys
       run: python3 tools/sync-version.py --check --tag "$TAG"
     - name: The CHANGELOG has a section for this version
       run: python3 tools/changelog-section.py "${TAG#v}" >/dev/null

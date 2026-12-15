@@ -15,9 +15,9 @@ budget, and how a push is checked before the record travels. Spec:
 | local data | `.ai/state/logs/<id>/` | the same, plus `.ai/local/memory/` (outbox, lock, batches, config, index) |
 | git hook | none | `pre-push`, only when the record is shared through git ("Sharing through git") and `enable` finds it safe |
 
-Files mode writes exactly what it wrote before this feature, except the task
-id (pinned by the `tests/test_memory_*.py` suites). `recall`,
-`memory search|show|risks` and `memory risk add|close` work in both modes.
+Files mode keeps the existing report format. `tests/test_memory_characterization.py`
+checks files-mode output and legacy task ids. `recall`, `memory search|show|risks`
+and `memory risk add|close` work in both modes.
 The task logs under `.ai/reports/` and the packages under `.ai/memory/` are
 local, git-ignored data by default; sharing them is an opt-in.
 

@@ -220,6 +220,18 @@ class TestChecks(Repo):
         self.assertIn("state.py memory verify --all", err)
         self.assertIn("git push --no-verify", err)
 
+    def test_both_validator_entries_check_revisions(self):
+        for script in (mh.HOOK, os.path.join(mh.AI_TASK, "memory_sync.py")):
+            for args in (("--range", "HEAD..nosuchrev"), ("--tree", "nosuchrev"), ("--range", "nodots")):
+                with self.subTest(script=script, args=args):
+                    done = subprocess.run([sys.executable, "-I", script, *args], cwd=self.p.root, input="",
+                                          capture_output=True, text=True, check=False, env=mh.clean_env())
+                    if args[1] == "nodots":  # Hook form with no refs on stdin.
+                        self.assertEqual((done.returncode, done.stdout, done.stderr), (0, "", ""))
+                    else:
+                        self.assertEqual(done.returncode, 3)
+                        self.assertIn("validator error: nosuchrev is not a commit", done.stderr)
+
     def test_the_hook_form_per_ref(self):
         remote = os.path.join(self.p.tmp, "remote.git")
         subprocess.run(["git", "init", "-q", "--bare", "--initial-branch=main", remote], check=True)
@@ -442,7 +454,10 @@ class TestInstall(unittest.TestCase):
         self.assertIn("pre-push: installed", self.p.ok("memory", "enable", human=True).stdout)
         self.assertTrue(os.access(self.hook(), os.X_OK))
         with open(self.hook(), encoding="utf-8") as fh:
-            self.assertIn(mio.HOOK_MARKER, fh.read())
+            hook = fh.read()
+        self.assertIn(mio.HOOK_MARKER, hook)
+        self.assertIn('for v in "%s"' % mh.HOOK, hook)
+        self.assertIn('"%s" "$HOME/.claude/skills/ai-task/memory_sync.py"' % mio.SELF, hook)
         self.assertIn("pre-push: current", self.p.ok("memory", "enable", human=True).stdout)
         policy = json.loads(self.p.read(".ai/policies/memory.json"))
         self.assertEqual((policy["mode"], policy["period"], policy["cleanup"]), ("packages", "quarter", False))

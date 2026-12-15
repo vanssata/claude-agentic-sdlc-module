@@ -7,7 +7,8 @@ they were when the port was made. Each payload goes through the frozen guard
 and through `hooks/ai-guard.py --only <check>`, and the two records — exit
 code and full output — must be byte-identical.
 
-The golden corpus is pinned by test_guard_characterization. The extra cases run
+The C golden is pinned by test_guard_characterization. Under C.UTF-8 we replay
+its deliberate exceptions and non-ASCII inputs. The extra cases run
 under C and C.UTF-8, where bash matched characters and glibc's
 [[:space:]] took 15 more code points. They aim at what a backtracking
 engine and a decoded string could get wrong, under both locales: the multibyte
@@ -135,6 +136,28 @@ def run_pair(tree, runs, lc, workers=8):
     return out
 
 
+def utf8_corpus_pairs():
+    """Keep the original phase transitions even when a phase has no selected inputs."""
+    tree = tc.Tree()
+    try:
+        pairs = []
+        for setup, runs in tc.Corpus(tree).phases():
+            if setup:
+                setup()
+            selected = []
+            for label, payload, checks in runs:
+                key = label.replace(tree.tmp, "__TMP__")
+                if not payload.isascii():
+                    selected.append((label, payload, checks))
+                elif tc.PATH in checks and (tc.PATH, key) in MOVED:
+                    selected.append((label, payload, (tc.PATH,)))
+            if selected:
+                pairs.extend(run_pair(tree, selected, "C.UTF-8"))
+        return pairs
+    finally:
+        tree.close()
+
+
 class TestGuardDifferential(unittest.TestCase):
     def assert_same(self, pairs, lc):
         diffs = [(label, check, a, b) for label, check, a, b in pairs
@@ -199,6 +222,9 @@ class TestGuardDifferential(unittest.TestCase):
             finally:
                 tree.close()
             with self.subTest(locale=lc):
+                if lc == "C.UTF-8":
+                    pairs.extend(utf8_corpus_pairs())
+                    self.assertEqual(MOVED - {(check, label) for label, check, _, _ in pairs}, set())
                 self.assert_same(pairs, lc)
 
 

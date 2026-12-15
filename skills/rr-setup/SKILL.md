@@ -1,17 +1,18 @@
 ---
 name: rr-setup
 description: Set up and maintain the .ai/ layer of an existing production codebase. With no flag, scaffold docs/sdlc/, the runtime directory and .ai/, ask the open options (memory, runtimes, survey depth, verify command) in one dialog, survey the code into .ai/project/ (light or full), write the Verification commands, the weight table's project entries and the constitution — read-only towards application code. --options asks them all again; --update regenerates a project's files from the installed plugin (a copy that is a shipped version is replaced, an edited one waits for the human, the project's own files are kept); run it right after installing a new riskrails; --audit scores the repository against the twelve plays and writes docs/ai-sdlc-adoption-plan.md. Use on "/rr-setup", "set up this project", "analyse this project for AI work", "update the rules", "обнови правилата", "audit our AI setup", or when /rr-status says the project is behind.
-argument-hint: [--survey light|full] | --options | --update [--apply] | --audit [context]
+argument-hint: "[--survey light|full] | --options | --update [--apply] | --audit [context]"
 ---
 
 # /rr-setup $ARGUMENTS
 
-Resolve the install root once; the skill is the same under Claude Code and Codex:
-
 ```bash
-for AI_HOME in "${CLAUDE_CONFIG_DIR:-$HOME/.claude}" "${CODEX_HOME:-$HOME/.codex}"; do
+for AI_HOME in "${ANTIGRAVITY_PLUGIN_ROOT:-}" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}" "${CODEX_HOME:-$HOME/.codex}" "${GEMINI_HOME:-$HOME/.gemini}/config/plugins/riskrails" "${ANTIGRAVITY_HOME:-$HOME/.gemini/antigravity-cli}/plugins/riskrails" "$PWD/.agents/plugins/riskrails"; do
+  [ -n "$AI_HOME" ] || continue
+  case "$AI_HOME" in "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"|"${CODEX_HOME:-$HOME/.codex}") [ -z "${ANTIGRAVITY_CLI:-}${ANTIGRAVITY_CONVERSATION_ID:-}${GEMINI_CLI:-}" ] || continue ;; esac
   [ -d "$AI_HOME/skills/rr-setup" ] && break
 done
+# In the native Google plugin, use "$AI_HOME/scripts/ai-path" wherever this skill calls "$AI_HOME/riskrails/ai-path".
 STATE="python3 $AI_HOME/skills/ai-task/state.py"
 UPDATE="python3 $AI_HOME/skills/project-update/update.py $PWD"
 SETUP="python3 $AI_HOME/skills/rr-setup/setup.py"
@@ -98,7 +99,7 @@ formatting fix. Problems you find are written down, never fixed. Never read
 1. **Scaffold.** Both scripts are idempotent, never overwrite, and print what they created; note it,
    0a's too. They take `--runtime auto|claude|codex|both` (`auto` follows `CLAUDE.md`/`.claude/` and
    `AGENTS.md`/`.codex/`); pass the `runtime` pick, else `auto` — `both` when the repository is worked
-   on from both runtimes.
+   on from both runtimes. For a fresh Google Antigravity project use `gemini` in both commands below.
 
    ```bash
    "$AI_HOME/hooks/project-scaffold.sh" "$PWD" --runtime <pick>      # docs/sdlc/, the runtime dir, .gitignore

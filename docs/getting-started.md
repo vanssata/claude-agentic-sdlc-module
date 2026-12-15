@@ -5,8 +5,12 @@ dangerous one, then the audit, the update and the bill.
 
 ## 1. Install
 
+For [Google Antigravity with Gemini](installation.md#google-antigravity-with-gemini),
+run `agy plugin install .` from the RiskRails release directory. Continue
+with project setup. The following installer is for Claude Code and Codex.
+
 ```bash
-npx riskrails@4.7.0          # detects Claude Code, Codex or both; each question a menu on a terminal; Enter confirms
+npx riskrails@4.8.0          # detects Claude Code, Codex or both; each question a menu on a terminal; Enter confirms
 ```
 
 On a terminal each question — runtime, plan, Fable, context, statusline, Codex

@@ -1,7 +1,7 @@
 # Architecture
 
 How the pieces fit: the installed home, a project's `.ai/`, the pipeline, the
-state, the hooks, the two adapters. Everything below is provider-neutral
+state, the hooks, the runtime adapters. Everything below is provider-neutral
 except the last section.
 
 ## Three layers
@@ -164,8 +164,7 @@ its record (`memory enable --share git`) runs it by path
 (`SELF` in `memory_io` points at it, and the shim text written into a project
 stays byte for byte). It defines only `_git_out`, `base_for_new_branch`,
 `pre_push` and `pre_push_cli`; the rest of packages mode lives in ten sibling
-modules, in layers 0 to 5 that import only downward (the layers are
-described here; no layout test checks them any more):
+modules in layers 0 to 5 that import only downward.
 
 | Layer | Modules | Job |
 |---|---|---|
@@ -180,8 +179,8 @@ described here; no layout test checks them any more):
 `rr_state/memory_cmd.py` reaches a name through the owner module, `close.py`
 calls `memory_export.after_close`, `rr-setup/setup.py` uses `memory_config` and
 `memory_io`; nothing imports a name through `memory_sync`.
-`tests/test_memory_sync.py` pins what the packages-mode commands print,
-return and write.
+`tests/test_memory_sync.py` checks export, seals and crash recovery.
+`tests/test_memory_pre_push.py` exercises the validator and its installation.
 `memory_compact.py`, `memory_format.py` and `memory_store.py` are unchanged.
 
 The path guard follows the same rule. `hooks/guard/paths.py` stays the module
@@ -195,8 +194,8 @@ one-liners and in-place edits), `paths_classify` (the sensitive and protected
 patterns), `paths_movers` (cp, mv, rm and kin) in layer 1; `paths_bash` (the
 Bash rule) in layer 2. A rule that was a method is now a function with `self`
 first, and a method table in the body of `PathGuard` binds it
-(`classify = paths_classify.classify`); nothing is inherited. The golden of
-`tests/test_guard_characterization.py` pins the behaviour.
+(`classify = paths_classify.classify`). `tests/test_guard_characterization.py`
+compares the decisions with the golden in `tests/fixtures/guard-characterization/`.
 Nothing under `hooks/` imports `rr_state`, and `rr_state` imports nothing under
 `hooks/`.
 
@@ -210,7 +209,8 @@ modules `hooks/guard/runtime_*.py`, by layer: `runtime_conf` (layer 0);
 `CFG` in `runtime_conf`, so every module reads `CFG.<NAME>` and the suites
 still set it in one place. Codex trust in `/hooks` hashes the `hooks.json`
 entry, not the script, so the split needs no re-trust (probed 2026-12-04,
-codex-cli 0.166.0). `tests/test_runtime_gate_layout.py` checks the layers and
+codex-cli 0.166.0). `tests/test_runtime_gate_layout.py` checks for deny paths
+in the modules and verifies that a partial install exits silently.
 `tests/test_runtime_gate_characterization.py` pins the output against a golden.
 
 | File | Written by | Holds |
@@ -284,7 +284,14 @@ local transcripts of both runtimes and shows the split per task, model and
 tier at zero model cost; the per-task figures in the installed profile are
 reported next to it, never enforced.
 
-## The two adapters
+## Google Antigravity with Gemini
+
+The root `hooks.json` registers two PreToolUse handlers. They normalize
+`hookEventName` and `toolCall.name` / `toolCall.args` for the existing checks
+and emit top-level `decision` and `reason` on denial. The client owns the
+model, context and dialog lifecycle. See [installation](installation.md#google-antigravity-with-gemini).
+
+## Claude Code and Codex
 
 Claude Code and Codex differ in four places, and each is handled once:
 

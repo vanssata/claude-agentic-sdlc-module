@@ -252,6 +252,8 @@ class GitGuard:
         verbatim; its `use` is appended here unless the decision gate spent it
         on this call already. This one rule fails closed: a ledger that cannot
         be read or locked is no consent."""
+        if self.ctx.payload.is_antigravity:
+            raise Deny("CONSENT_REQUIRED: run the commit or push in a human terminal outside Antigravity.")
         root = find_ai_root(self.cwd, self.ctx.pwd)
         if root is None or not exists(root + "/.ai/policies/dialog.json"):
             return

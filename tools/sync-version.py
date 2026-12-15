@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Check or set the one version the riskrails package carries as five version keys in four files.
+"""Check or set the one version the riskrails package carries as six version keys in five files.
 
-  tools/sync-version.py --check                  exit 0 when all five keys agree
+  tools/sync-version.py --check                  exit 0 when all six keys agree
   tools/sync-version.py --check --tag v3.0.1     also: the tag must equal package.json's version
-  tools/sync-version.py 3.0.2                    rewrite the version in all five keys (four files)
+  tools/sync-version.py 3.0.2                    rewrite the version in all six keys (five files)
   tools/sync-version.py ... --root DIR           act on the tree at DIR (default: this repository)
 
-The four files: package.json, .claude-plugin/plugin.json, .claude-plugin/marketplace.json
-(two "version" keys), .codex-plugin/plugin.json. Setting replaces only the value of
+The five files: package.json, .claude-plugin/plugin.json, .claude-plugin/marketplace.json
+(two "version" keys), .codex-plugin/plugin.json, .antigravity-plugin/plugin.json. Setting replaces only the value of
 each "version" key, so every other byte survives. A version with no prerelease part
 also rewrites each doc's own version (read from its badge, else its release-tag link,
 else the version of the doc before it, README.md first) in `npx riskrails@V`, `badge/version-V-` and `releases/tag/vV` in README.md,
@@ -22,7 +22,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FILES = ("package.json", ".claude-plugin/plugin.json", ".claude-plugin/marketplace.json",
-         ".codex-plugin/plugin.json")
+         ".codex-plugin/plugin.json", ".antigravity-plugin/plugin.json")
 DOCS = ("README.md", "docs/installation.md", "docs/getting-started.md")
 VERSION = re.compile(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?")
 KEY = re.compile(r'("version"\s*:\s*")([^"]*)(")')
@@ -35,7 +35,7 @@ def read(root, name):
 
 
 def versions(root):
-    """[(file, version)] for every "version" key in the four files (five keys)."""
+    """[(file, version)] for every "version" key in the five files (six keys)."""
     found = []
     for name in FILES:
         for match in KEY.finditer(read(root, name)):
@@ -72,7 +72,7 @@ def check(root, tag):
     found = versions(root)
     pkg = [v for n, v in found if n == "package.json"]
     expected = pkg[0] if pkg else None
-    bad = len(found) != 5 or any(v != expected for _, v in found)
+    bad = len(found) != 6 or any(v != expected for _, v in found)
     # a prerelease leaves the docs on the last release, as the setter does
     for name in doc_mismatches(root, expected) if expected and "-" not in expected else []:
         bad = True

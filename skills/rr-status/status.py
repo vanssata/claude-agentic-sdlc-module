@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """/status — where the task in this directory stands, in at most twenty lines.
 
-  status.py [--root DIR] [--cost]
+  status.py [--root DIR] [--routing] [--cost]
 
 Read-only and model-free. A schema-7 task is described by `state.py status`;
 for any other task, and whenever that call fails, it reads the files directly —
@@ -11,6 +11,7 @@ broken. The root is found the way the guards find it (find_ai_root in
 hooks/lib/ai-hook-common.sh): the nearest ancestor holding .ai/, not stopping at
 a git root, so a .ai/ inherited from a parent directory shows up here.
 
+--routing adds the installed Claude Code and Codex plan tiers.
 --cost adds the task's token report from usage-report.py.
 """
 import argparse
@@ -216,9 +217,36 @@ def with_weakened(lines, state):
         else lines + ["tests weakened: %d — %s" % (len(weakened), short(paths, 3))]
 
 
+def routing_table():
+    """The model and effort of each tier recorded by the two installers."""
+    def text(value):
+        return one_line(value, 60) if isinstance(value, str) else ""
+
+    tier_names = ("FAST", "BALANCED", "STRONG", "EXPERT")
+    rows = [("Runtime", "Plan", *tier_names)]
+    for runtime, override, home_name in (("Claude Code", "CLAUDE_CONFIG_DIR", ".claude"),
+                                         ("Codex", "CODEX_HOME", ".codex")):
+        home = os.environ.get(override) or os.path.join(os.path.expanduser("~"), home_name)
+        profile = read_json(os.path.join(home, "riskrails", "profile.json"))
+        plan = text(profile.get("plan")) or "unavailable"
+        tiers = profile.get("tiers")
+        tiers = tiers if isinstance(tiers, dict) else {}
+        cells = []
+        for name in tier_names:
+            tier = tiers.get(name)
+            tier = tier if isinstance(tier, dict) else {}
+            model = text(tier.get("model"))
+            effort = text(tier.get("effort"))
+            cells.append(f"{model} ({effort})" if model and effort else model or "—")
+        rows.append((runtime, plan, *cells))
+    widths = [max(map(len, column)) for column in zip(*rows)]
+    return [" | ".join(cell.ljust(width) for cell, width in zip(row, widths)).rstrip() for row in rows]
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Where the task in this directory stands.")
     parser.add_argument("--root", default=os.getcwd(), help="start the .ai/ walk here (default: cwd)")
+    parser.add_argument("--routing", action="store_true", help="add the installed Claude Code and Codex routing table")
     parser.add_argument("--cost", action="store_true", help="add the task's usage report")
     args = parser.parse_args(argv)
     root = find_ai_root(args.root)
@@ -240,6 +268,8 @@ def main(argv=None):
         lines, task_id = report(root)
     lines = with_weakened(lines, state)
     print("\n".join(lines))
+    if args.routing:
+        print("\n" + "\n".join(routing_table()))
     if args.cost and task_id:
         sys.stdout.flush()
         subprocess.run([sys.executable, "-I", os.path.join(SKILLS, "usage-report", "usage-report.py"),

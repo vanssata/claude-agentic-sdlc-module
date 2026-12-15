@@ -328,6 +328,16 @@ def read_state(path, body=None):
 
 # ------------------------------------------------------------------ the check
 
+def linked_root(cwd, primary):
+    """Use a linked checkout only when Git confirms the primary repository."""
+    from guard.git import git_out  # pylint: disable=import-outside-toplevel
+    paths, ok = git_out(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir", "--show-toplevel")
+    parts = paths.splitlines()
+    if ok and len(parts) == 2 and os.path.realpath(b_bytes(parts[0])) == os.path.realpath(b_bytes(primary + "/.git")):
+        return parts[1]
+    return primary
+
+
 def check(ctx):
     p = ctx.payload
     if p.tool not in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
@@ -349,6 +359,8 @@ def check(ctx):
     step_id, task_id, allowed, forbidden, reason = read_state(state, body)
     if not step_id:
         return
+    if p.is_antigravity and os.environ.get("AI_PROJECT_ROOT"):
+        root = linked_root(p.cwd, root)
     glob = Glob(ctx.loc)
 
     def match_glob(subject, patterns):
