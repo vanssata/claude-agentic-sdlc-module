@@ -117,6 +117,46 @@ class TestRuntimeGateCodex(unittest.TestCase):  # pylint: disable=too-many-publi
         return self.gate("status")
 
     # ------------------------------------------------------------------ sections
+    def test_installed_pro_profile_routes_failed_expert_to_sol(self):
+        with tempfile.TemporaryDirectory() as home:
+            os.makedirs(os.path.join(home, "riskrails"))
+            resolved = subprocess.run([sys.executable, os.path.join(PLUGIN, "scripts", "resolve-profile.py"),
+                                       "codex-pro-200", "--src", PLUGIN, "--print", "agentic"],
+                                      capture_output=True, text=True, check=True)
+            write(os.path.join(home, "riskrails", "profile.json"), resolved.stdout)
+            env = {"CODEX_HOME": home, "AI_RUNTIME_GATE_STATE": os.path.join(home, "gate.json")}
+            project = os.path.join(home, "project")
+            os.makedirs(os.path.join(project, ".ai", "state"))
+            write(os.path.join(project, ".ai", "state", "state.json"), '{"task_id":"T-test"}')
+            os.makedirs(os.path.join(home, "agents"))
+            write(os.path.join(home, "agents", "architect.toml"), 'name = "architect"\nmodel = "gpt-6.2-sol"\nmodel_reasoning_effort = "high"\n')
+            def launch(tool_input):
+                return self.gate(stdin={"hook_event_name": "PreToolUse", "tool_name": "Agent", "cwd": project,
+                                        "tool_input": tool_input}, env=env)
+            launch({"agent_type": "architect", "prompt": "design"})
+            launch({"model": "gpt-6.3-astra", "reasoning_effort": "high", "prompt": "design"})
+            with open(env["AI_RUNTIME_GATE_STATE"], encoding="utf-8") as fh:
+                self.assertEqual(json.load(fh)["expert_launches"]["T-test"], 1)
+            self.assertIn("inactive", self.gate("status", env=env))
+            for reason, message in (("rate_limit", "429 rate limit exceeded for model gpt-6.3-astra"),
+                                    ("model_unavailable", "model not found: gpt-6.3-astra")):
+                self.gate("clear", env=env)
+                payload = {"hook_event_name": "SubagentStop", "cwd": self.tmp,
+                           "last_assistant_message": message, "model": "gpt-6.3-astra"}
+                self.gate(stdin=payload, env=env)
+                status = self.gate("status", env=env)
+                self.assertIn("gpt-6.3-astra -> gpt-6.2-sol", status)
+                self.assertIn(reason, status)
+                result = launch({"model": "gpt-6.3-astra", "reasoning_effort": "high", "prompt": "design"})
+                self.assertEqual(updated(result).get("model"), "gpt-6.2-sol")
+                self.assertEqual(updated(result).get("reasoning_effort"), "high")
+                with open(env["AI_RUNTIME_GATE_STATE"], encoding="utf-8") as fh:
+                    self.assertEqual(json.load(fh)["expert_launches"]["T-test"], 1)
+            self.gate("clear", env=env)
+            self.gate(stdin={"hook_event_name": "SubagentStop", "cwd": self.tmp,
+                             "last_assistant_message": "The answer is uncertain", "model": "gpt-6.3-astra"}, env=env)
+            self.assertIn("inactive", self.gate("status", env=env))
+
     def test_01_an_inactive_gate_stays_out_of_the_way(self):
         self.reset()
         out = self.feed("30-agent-expert-launch.json")

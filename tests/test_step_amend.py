@@ -241,6 +241,122 @@ class TestStepAmend(unittest.TestCase):
         self.assertEqual(data, {"added": ["src/e.py"], "why": "w"})
         self.assertRegex(self.p.task_md(self.task_id()), r"(?m)^amended \S+: \+src/e\.py — w$")
 
+    def test_success_and_different_cause_break_the_failure_sequence(self):
+        self.p.write(".ai/policies/workers.json", '{"version":1,"adaptive":"on"}')
+        self.begin()
+        self.p.write(".ai/policies/verification.md", "step_test_command: python3 {files}\n")
+        self.p.write("tests/test_widget.py", "import unittest\nclass Widget(unittest.TestCase):\n"
+                     "    def test_widget(self): self.fail('regression')\nunittest.main()\n")
+        verify = ("verify", "--scope", "step", "--step", "s1", "--files", "tests/test_widget.py")
+        self.p.ok(*verify, "--expect", "fail")
+        self.assertNotEqual(self.p.run("steps", "--diagnose", "s1", "--run", "1", "--cause", "x").returncode, 0)
+        self.assertEqual(self.p.run(*verify).returncode, 1)
+        self.p.ok("steps", "--diagnose", "s1", "--run", "2", "--cause", "x")
+        self.p.write("tests/test_widget.py", "pass\n")
+        self.p.ok(*verify)
+        self.p.write(".ai/policies/verification.md", "step_test_command: python3 {files}\n")
+        self.p.write("tests/test_widget.py", "import unittest\nclass Widget(unittest.TestCase):\n"
+                     "    def test_widget(self): self.fail('regression')\nunittest.main()\n")
+        self.assertEqual(self.p.run(*verify).returncode, 1)
+        self.p.ok("steps", "--diagnose", "s1", "--run", "4", "--cause", "x")
+        self.assertFalse(self.p.state().get("planner_request"))
+        self.assertEqual(self.p.run(*verify).returncode, 1)
+        self.p.ok("steps", "--diagnose", "s1", "--run", "5", "--cause", "different")
+        self.assertFalse(self.p.state().get("planner_request"))
+
+    def test_premise_answer_and_amendment_resolution(self):
+        self.p.write(".ai/policies/workers.json", '{"version":1,"adaptive":"on"}')
+        self.begin()
+        ask = ("ask", "Does this premise hold?", "--option", "A: yes", "--option", "B: no",
+               "--context", "run evidence", "--premise-step", "s1")
+        self.p.ok(*ask)
+        self.assertEqual(self.p.state()["planner_request"]["question_id"], "Q1")
+        self.p.ok("answer", "Q1=B", "--via", "prose")
+        self.assertFalse(self.p.state().get("planner_request"))
+        self.p.ok(*ask)
+        self.p.ok("start", "--amend", "--step", "s2", "--files", "+src/e.py", "--why", "unrelated")
+        self.assertTrue(self.p.state().get("planner_request"))
+        self.p.ok("start", "--amend", "--step", "s1", "--files", "+src/e.py", "--why", "related")
+        self.assertFalse(self.p.state().get("planner_request"))
+
+        self.assertEqual(self.p.state()["questions"]["pending"], [])
+        self.assertIn("Superseded", self.p.task_md(self.task_id()))
+        self.p.ok(*ask)
+        self.p.ok("ask", "Other?", "--option", "A: yes", "--option", "B: no")
+        self.p.ok("start", "--amend", "--step", "s1", "--files", "+src/f.py", "--why", "related")
+        self.assertEqual(self.p.state()["questions"]["pending"], ["Q4"])
+        self.assertEqual(json.loads(self.p.ok("steps", "--json").stdout)["dispatch"]["reason"], "pending_choice")
+        self.p.ok("answer", "Q4=A", "--via", "prose")
+        self.p.ok("choice", "set", "workers=on", "--by", "tester", "--why", "test")
+        self.assertNotEqual(json.loads(self.p.ok("steps", "--json").stdout)["dispatch"]["reason"], "pending_choice")
+
+    def test_no_failing_check_is_not_regression_evidence(self):
+        self.p.write(".ai/policies/workers.json", '{"version":1,"adaptive":"on"}')
+        self.p.write(".ai/policies/verification.md", "step_test_command: python3 {files}\n")
+        self.begin()
+        for n, body in enumerate(("raise SystemExit(1)", "import missing_dependency_for_test"), 1):
+            self.p.write("tests/test_widget.py", body)
+            self.assertEqual(self.p.run("verify", "--scope", "step", "--step", "s1",
+                                        "--files", "tests/test_widget.py").returncode, 1)
+            self.assertNotEqual(self.p.run("steps", "--diagnose", "s1", "--run", str(n), "--cause", "x").returncode, 0)
+
+    def test_infrastructure_exit_and_empty_declared_checks_are_rejected(self):
+        self.p.write(".ai/policies/workers.json", '{"version":1,"adaptive":"on"}')
+        self.p.write(".ai/policies/verification.md", "step_test_command: sh -c 'exit 2' {files}\n")
+        self.begin()
+        self.assertNotEqual(self.p.run("verify", "--scope", "step", "--step", "s2", "--files", "x").returncode, 0)
+        self.assertNotEqual(self.p.run("verify", "--scope", "step", "--step", "s1", "--files", "tests/test_widget.py").returncode, 0)
+        self.assertEqual(self.p.state()["verify"]["runs"][-1]["exit"], 2)
+        self.assertNotEqual(self.p.run("steps", "--diagnose", "s1", "--run", "1", "--cause", "x").returncode, 0)
+
+    def test_premise_answer_sync_resolves_request(self):
+        self.p.write(".ai/policies/workers.json", '{"version":1,"adaptive":"on"}')
+        self.begin()
+        self.p.ok("ask", "Premise?", "--option", "A: yes", "--option", "B: no",
+                  "--context", "evidence", "--premise-step", "s1")
+        path = os.path.join(self.p.root, ".ai", "reports", self.task_id(), "task.md")
+        with open(path, encoding="utf-8") as fh:
+            contents = fh.read()
+        with open(path, "w", encoding="utf-8") as fh:
+            at = contents.rindex("[Answer]:")
+            fh.write(contents[:at] + contents[at:].replace("[Answer]:", "[Answer]: B", 1))
+        self.p.ok("questions", "--sync")
+        self.assertFalse(self.p.state().get("planner_request"))
+
+    def test_revision_tracks_only_scope_and_transitive_dependencies(self):
+        state = {"steps": [dict(step) for step in PLAN]}
+        before = rr_task.step_revision(state, "s3")
+        state["steps"][0]["status"] = "done"
+        self.assertEqual(before, rr_task.step_revision(state, "s3"))
+        state["steps"][0]["files"] = ["src/changed.py"]
+        self.assertNotEqual(before, rr_task.step_revision(state, "s3"))
+        self.assertIsNone(rr_task.step_revision(state, "missing"))
+
+    def test_diagnosis_replay_and_two_attempts_across_a_fix(self):
+        self.p.write(".ai/policies/workers.json", '{"version":1,"adaptive":"on"}')
+        self.begin()
+        self.p.write(".ai/policies/verification.md", "step_test_command: python3 {files}\n")
+        self.p.write("tests/test_widget.py", "import unittest\nclass Widget(unittest.TestCase):\n"
+                     "    def test_widget(self): self.fail('regression')\nunittest.main()\n")
+        args = ("verify", "--scope", "step", "--step", "s1", "--files", "tests/test_widget.py")
+        self.assertEqual(self.p.run(*args).returncode, 1)
+        self.p.ok("steps", "--diagnose", "s1", "--run", "1", "--cause", "test/failure")
+        self.p.ok("steps", "--diagnose", "s1", "--run", "1", "--cause", "test/failure")
+        self.assertNotEqual(self.p.run("steps", "--diagnose", "s1", "--run", "1", "--cause", "other").returncode, 0)
+        self.p.write("src/a.py", "a fix\n")
+        self.assertEqual(self.p.run(*args).returncode, 1)
+        self.p.ok("steps", "--diagnose", "s1", "--run", "2", "--cause", "test/failure")
+        request = self.p.state()["planner_request"]
+        self.assertEqual((request["reason"], request["run"]), ("repeated_failure", 2))
+        handoff = os.path.join(self.p.root, ".ai", "state", "handoff.md")
+        with open(handoff, encoding="utf-8") as fh:
+            before = fh.read()
+        self.p.ok("steps", "--diagnose", "s1", "--run", "2", "--cause", "test/failure")
+        with open(handoff, encoding="utf-8") as fh:
+            self.assertEqual(fh.read(), before)
+        self.assertEqual(before.count("Planner:"), 1)
+        self.assertNotEqual(self.p.run("step-done", "s1").returncode, 0)
+
 
 if __name__ == "__main__":
     unittest.main()

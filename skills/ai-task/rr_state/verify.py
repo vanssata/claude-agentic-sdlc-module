@@ -6,6 +6,7 @@ core: E2E_NONE
 # pylint: disable=protected-access  # run_v7 calls fs._split_files, which partition.json assigns to fs
 # pylint: disable=unused-argument  # uniform cli dispatch: cmd_verify takes rt like every command
 import os
+import re
 import shlex
 import sys
 
@@ -47,6 +48,35 @@ def moved_detail(root, before, after, limit=5):
     return lines
 
 
+def verification_tail(result, log):
+    """Use the same bounded evidence for database and file runs."""
+    if "output" in result:                # a database task has no log file: the captured output is the log
+        return result["output"][-4 * sensors.RAN_TAIL_BYTES:].decode("utf-8", "replace")
+    else:
+        try:
+            with open(log, encoding="utf-8", errors="replace") as fh:
+                fh.seek(0, 2)
+                fh.seek(max(0, fh.tell() - 4 * sensors.RAN_TAIL_BYTES))
+                return fh.read()
+        except OSError:
+            return ""
+
+
+def failed_checks(result, log):
+    """Only explicit failures count. Runner errors alone cannot trigger replanning."""
+    text = verification_tail(result, log)
+    if re.search(r"(?m)^Ran [1-9][0-9]* tests? in ", text):
+        match = re.search(r"(?m)^FAILED \(failures=([1-9][0-9]*)\b", text)
+        if match:
+            return int(match.group(1))
+    for line in reversed(text.splitlines()):
+        if " in " in line and line.rstrip("= ").endswith("s"):
+            match = re.search(r"(?:^|[ ,])([1-9][0-9]*) failed(?:,| in )", line)
+            if match:
+                return int(match.group(1))
+    return 0
+
+
 def zero_run(root, state, scope, args, result, log):
     """R1: a green suite run that executed no test, or only skipped ones, is not green.
     Measured only when verification.md sets `ran_pattern`; guarded and full record it red
@@ -56,16 +86,7 @@ def zero_run(root, state, scope, args, result, log):
     pattern = (fs.safe_sensor(sensors.read_commands, root) or {}).get("ran_pattern", "")
     if not pattern:
         return ""
-    if "output" in result:                # a database task has no log file: the captured output is the log
-        text = result["output"][-4 * sensors.RAN_TAIL_BYTES:].decode("utf-8", "replace")
-    else:
-        try:
-            with open(log, encoding="utf-8", errors="replace") as fh:
-                fh.seek(0, 2)
-                fh.seek(max(0, fh.tell() - 4 * sensors.RAN_TAIL_BYTES))
-                text = fh.read()
-        except OSError:
-            return ""
+    text = verification_tail(result, log)
     kind = (fs.safe_sensor(sensors.tests_ran, text, pattern) or ("not_measured", None))[0]
     why = {"zero": "zero tests ran", "all_skipped": "all tests skipped"}.get(kind, "")
     if why and state["mode"] == "light":
@@ -82,6 +103,8 @@ def run_v7(root, state, scope, args, tcfg, rt=rr_runtime.Runtime()):
     if not command:
         fs.die("no command for scope '%s' in .ai/policies/testing.md — write it down first" % scope)
     files = fs._split_files(args.files)
+    step_id = getattr(args, "step", None) if scope == "step" else None
+    revision = task.step_revision(state, step_id) if step_id else None
     if files:
         command = fs.safe_sensor(sensors.expand_files, command, files) or command
     runs = state["verify"]["runs"]
@@ -108,6 +131,11 @@ def run_v7(root, state, scope, args, tcfg, rt=rr_runtime.Runtime()):
            "log": os.path.relpath(log, root), "ts": fs.now(), "expected_fail": args.expect == "fail",
            "runtime": rt.name, "command": command, "duration_s": result["duration_s"],
            "after_fix": args.after_fix or None, "files": files}
+    if step_id:
+        run["step_id"] = step_id
+        run["revision"] = revision
+        if run["exit"] == 1:
+            run["failed_checks"] = failed_checks(result, log)
     if empty:
         run["reason"] = empty
     runs.append(run)
@@ -201,6 +229,22 @@ def cmd_verify(args, root, rt=rr_runtime.Runtime()):
     policy = rr_policy.weight_policy(root)
     tcfg = policy.get("tests") or {}
     scope = args.scope
+    step_id = getattr(args, "step", None)
+    if step_id is not None:
+        if not step_id:
+            fs.die("--step requires a nonempty step id")
+        if scope != "step":
+            fs.die("--step requires --scope step")
+        steps = state.get("steps") or []
+        step = next((s for s in steps if s["id"] == step_id), None) if steps else (
+            {"id": "task", "tests": state.get("tests") or []} if step_id == "task" else None)
+        if step is None or not task.step_revision(state, step_id):
+            fs.die("unknown step %s" % step_id)
+        if step.get("status") == "done":
+            fs.die("step %s is already done" % step_id)
+        declared = set(step.get("tests") or [])
+        if not declared or set(fs._split_files(args.files)) != declared:
+            fs.die("--files must name exactly the step's declared nonempty tests")
     if args.expect and (scope != "step" or not args.files):
         fs.die("--expect fail is for one test shown failing before the fix: --scope step --files <test>")
     if args.e2e and (scope not in ("all", "e2e") or args.e2e[0] != "not-applicable"

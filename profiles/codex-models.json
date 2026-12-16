@@ -1,13 +1,14 @@
 {
   "_comment": "Codex model ids a profile may name (PLW-R14). An id enters only after the human confirmed it; tests/test_profiles.py refuses any other.",
-  "source": "codex debug models (the server's catalog, ~/.codex/models_cache.json)",
-  "codex_cli": "0.166.0",
-  "date": "2026-12-03",
+  "source": "codex debug models and codex debug models --bundled; both list gpt-6.3-astra with visibility list and supported efforts high and xhigh",
+  "codex_cli": "0.177.4",
+  "date": "2026-12-15",
   "confirmed_by": "ikakarov",
   "models": [
     "gpt-6.1-terra",
     "gpt-6.2-sol",
     "gpt-6.2-astra",
+    "gpt-6.3-astra",
     "gpt-6-luna"
   ]
 }

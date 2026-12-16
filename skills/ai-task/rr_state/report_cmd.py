@@ -151,7 +151,7 @@ def cmd_profile_set(args, rt=rr_runtime.Runtime()):
     if rendered(old) != rendered(new):
         fs.die(refusal, 6)
     out = dict(new[key], runtime=runtime, written_at=fs.now(), set_by={"via": via, "at": fs.now()})
-    for kept in ("plugin_version", "dialog"):
+    for kept in ("plugin_version", "dialog", "managed"):
         if kept in prof:
             out[kept] = prof[kept]
     target = os.path.join(rr_runtime.runtime_home(runtime), "riskrails", "profile.json")

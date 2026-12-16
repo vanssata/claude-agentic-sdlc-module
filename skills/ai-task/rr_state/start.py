@@ -13,7 +13,7 @@ import re
 import shlex
 import sys
 
-from rr_state import fs, journal, task, dialog, labels, report, profile, handoff, choices
+from rr_state import fs, journal, task, locks, dialog, labels, report, profile, handoff, choices
 from rr_state import ledger as rr_ledger
 from rr_state import questions as rr_questions
 from rr_state import policy as rr_policy
@@ -323,6 +323,27 @@ def record_start_picks(root, state, args, carried, flags, rt):
         choices.record_pick(root, state, kind, value, by, "start", "start --choice", rt, why="start --choice")
 
 
+def resolve_amended_request(root, state, request):
+    """Retire only the premise for the changed revision, keeping its numbered audit trail."""
+    qid = request.get("question_id")
+    if qid:
+        path = fs.questions_path(root, state, None)
+        with locks.question_lock(path):
+            lines, questions = rr_questions.parse_questions(path)
+            for item in questions:
+                if item["id"] == qid and rr_questions.is_pending(item) and item["answer_at"] is not None:
+                    lines[item["answer_at"]] = rr_questions.answer_line(
+                        "X", "Superseded by amendment of " + request["step_id"], "planner", "self")
+                    rr_questions.write_questions(path, lines)
+                    _, questions = rr_questions.parse_questions(path)
+                    break
+            rr_questions.set_pending(root, state, questions, path)
+        for decision in rr_ledger.read_decisions(root)["open"]:
+            if decision.get("question_id") == qid:
+                dialog.settle_decision(root, decision["id"], "superseded")
+    task.resolve_planner_request(state)
+
+
 def start_amend(args, root, rt=rr_runtime.Runtime()):
     """R25: the task's files grow in place, journaled, never back to a plan."""
     if args.after and not args.step:
@@ -340,6 +361,11 @@ def start_amend(args, root, rt=rr_runtime.Runtime()):
         print("scope unchanged: %s already in the task" % ", ".join(added))
         return
     state["files"] += new
+    request = state.get("planner_request") or {}
+    if request and task.step_revision(state, request.get("step_id")) != request.get("revision"):
+        resolve_amended_request(root, state, request)
+        handoff.set_resume_point(state, rt=rt)
+        handoff.write_handoff(root, state, "amend", rt=rt)
     state["amendments"].append({"ts": fs.now(), "added": new, "why": args.why})
     arm_scope(state)
     journal.emit(root, state, "scope_change", "+%s — %s" % (", ".join(new), fs.one_line(args.why, 200)),
@@ -366,6 +392,11 @@ def amend_one_step(args, root, rt=rr_runtime.Runtime()):
         items = gained_items(dict(files=files, tests=tests, after=after), plain=True)
         print("step %s unchanged: %s already there" % (args.step, ", ".join(items)))
         return
+    request = state.get("planner_request") or {}
+    if request and task.step_revision(state, request.get("step_id")) != request.get("revision"):
+        resolve_amended_request(root, state, request)
+        handoff.set_resume_point(state, rt=rt)
+        handoff.write_handoff(root, state, "amend", rt=rt)
     added = [p for p in task.task_files(state) if p not in before]
     text = " · ".join(gained_items(gained))
     why = fs.one_line(args.why, 200)

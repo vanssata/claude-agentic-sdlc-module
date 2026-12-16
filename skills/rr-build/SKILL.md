@@ -69,6 +69,12 @@ $STATE choice ask --kind workers --stage build
 `off` — you implement, in this session. `on` — `"$AI_HOME/riskrails/ai-path" workers.md`, sections
 **Waves** and then **Fixers** for a red suite: the standard budgets stay, the session still calls
 `state.py`. `CHOICE_ASK` means a question is pending: the human answers it, then go on.
+When adaptive dispatch is enabled, use the `dispatch` decision from `steps --json`
+as described in **Waves** before each launch and after a failure. A `session`
+decision keeps implementation here; `pause` waits for the named condition.
+For `replan`, follow **Waves**: confirm measured failures or record a disproved
+premise, resolve the request, then recheck scope, approvals, budget, unfinished
+edits and readiness before continuing.
 
 The scope guard refuses an edit to a file the task does
 not name. That refusal is the plan being enforced, not an obstacle:

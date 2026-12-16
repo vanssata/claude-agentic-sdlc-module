@@ -120,10 +120,10 @@ class TestCodexAgentRender(unittest.TestCase):
                 problems.append("%s: unrendered placeholder" % name)
         self.assertEqual(problems, [], "invalid rendered agents")
 
-    def test_readers_resolve_to_terra_at_low_effort(self):
+    def test_readers_resolve_to_their_tiers_at_low_effort(self):
         for a in ("Explore", "ai-discovery", "log-reader"):
-            with self.subTest("$a runs on Terra", agent=a):
-                self.assertEqual(self.field(a, "model"), "gpt-6.1-terra", "%s should run on Terra" % a)
+            with self.subTest("reader model", agent=a):
+                self.assertEqual(self.field(a, "model"), "gpt-6.1-terra" if a == "ai-discovery" else "gpt-6-luna")
             with self.subTest("$a runs at low effort", agent=a):
                 self.assertEqual(self.field(a, "model_reasoning_effort"), "low", "%s should run at low effort" % a)
 
@@ -165,7 +165,7 @@ class TestCodexAgentRender(unittest.TestCase):
         twin, parent = self.agent("ai-reviewer-strong", out), self.agent("ai-reviewer", out)
         self.assertEqual(twin["developer_instructions"], "You are the twin.\n\n" + parent["developer_instructions"],
                          "variant_of no longer renders")
-        self.assertEqual(twin["model"], "gpt-6.2-astra", "variant_of no longer renders")
+        self.assertEqual(twin["model"], "gpt-6.3-astra", "variant_of no longer renders")
 
     def test_read_only_roles_get_a_read_only_sandbox(self):
         for a in ("ai-reviewer", "ai-discovery", "Explore", "architect", "log-reader"):

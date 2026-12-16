@@ -26,7 +26,7 @@ function steps(detected) {
   if (claude) list.push({ id: 'plan', title: 'plan', initial: initial(CLAUDE_PLANS, plan), items: items(CLAUDE_PLANS) });
   if (claude && FABLE_PLANS.includes(plan)) {
     list.push({ id: 'fable', title: 'fable', initial: 0,
-      items: items([['yes', 'Fable 5.1 pinned on architect, the runtime gate on'], ['no', 'no Fable anywhere in this install']]) });
+      items: items([['yes', 'Fable session and architect share the Fable allowance'], ['no', 'no Fable anywhere in this install']]) });
   }
   list.push({ id: 'context', title: 'context', initial: 0, items: items([['default', "each runtime's own context window and compaction"],
     ['economy', "the plan's autoCompactWindow; a prompt past 120% is held back"]]) });

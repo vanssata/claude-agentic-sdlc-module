@@ -1,0 +1,2052 @@
+{
+  "version": 1,
+  "release": "4.8.0",
+  "normalization": "Replace the disposable HOME path with <HOME> before SHA-256; block hashes include markers but exclude surrounding text.",
+  "entries": {
+    "claude/pro/no/default": {
+      "settings": {
+        "model": "opusplan",
+        "availableModels": [
+          "opusplan",
+          "opus",
+          "sonnet",
+          "haiku"
+        ],
+        "fallbackModel": [
+          "sonnet"
+        ],
+        "effortLevel": "medium",
+        "modelSettings": {
+          "claude-opus-5": {
+            "effortLevel": "medium"
+          },
+          "claude-sonnet-5": {
+            "effortLevel": "medium"
+          },
+          "claude-haiku-4-5-20251001": {
+            "effortLevel": "high"
+          }
+        }
+      },
+      "block_sha256": "1f6a07d2dd64d8db78c13b3280fb5f56095197c8813584db15bd53c081836dd7",
+      "agents": {
+        "Explore.md": {
+          "sha256": "53088c2505ccce229a7cbab5f37cb281828ce4b86c965f8ed1ac1d0dbf9a500d",
+          "defaults": {
+            "model": "haiku",
+            "effort": "low"
+          }
+        },
+        "ai-discovery.md": {
+          "sha256": "26bb4b379885c7d4df5ba816b48560ecec060937b2fa5d4b863c538a626cf6e4",
+          "defaults": {
+            "model": "sonnet",
+            "effort": "low"
+          }
+        },
+        "ai-reviewer.md": {
+          "sha256": "af1a5ac131a261f827dc866f48f6c59e06552bb5dcfe7f16bd8862162e8b8441",
+          "defaults": {
+            "model": "opus",
+            "effort": "high"
+          }
+        },
+        "architect.md": {
+          "sha256": "50b6b5ce246cbe771d494739148d8fd878cfbbdac085cdc8cd8065ea38fd5819",
+          "defaults": {
+            "model": "opus",
+            "effort": "high"
+          }
+        },
+        "log-reader.md": {
+          "sha256": "d2102c4fcf54554f3df67b506d880981b64e16a1edbf764fc1ad7919dd47a08a",
+          "defaults": {
+            "model": "haiku",
+            "effort": "low"
+          }
+        }
+      }
+    },
+    "claude/pro/no/economy": {
+      "settings": {
+        "model": "opusplan",
+        "availableModels": [
+          "opusplan",
+          "opus",
+          "sonnet",
+          "haiku"
+        ],
+        "fallbackModel": [
+          "sonnet"
+        ],
+        "effortLevel": "medium",
+        "modelSettings": {
+          "claude-opus-5": {
+            "effortLevel": "medium"
+          },
+          "claude-sonnet-5": {
+            "effortLevel": "medium"
+          },
+          "claude-haiku-4-5-20251001": {
+            "effortLevel": "high"
+          }
+        },
+        "autoCompactWindow": 300000
+      },
+      "block_sha256": "1f6a07d2dd64d8db78c13b3280fb5f56095197c8813584db15bd53c081836dd7",
+      "agents": {
+        "Explore.md": {
+          "sha256": "53088c2505ccce229a7cbab5f37cb281828ce4b86c965f8ed1ac1d0dbf9a500d",
+          "defaults": {
+            "model": "haiku",
+            "effort": "low"
+          }
+        },
+        "ai-discovery.md": {
+          "sha256": "26bb4b379885c7d4df5ba816b48560ecec060937b2fa5d4b863c538a626cf6e4",
+          "defaults": {
+            "model": "sonnet",
+            "effort": "low"
+          }
+        },
+        "ai-reviewer.md": {
+          "sha256": "af1a5ac131a261f827dc866f48f6c59e06552bb5dcfe7f16bd8862162e8b8441",
+          "defaults": {
+            "model": "opus",
+            "effort": "high"
+          }
+        },
+        "architect.md": {
+          "sha256": "50b6b5ce246cbe771d494739148d8fd878cfbbdac085cdc8cd8065ea38fd5819",
+          "defaults": {
+            "model": "opus",
+            "effort": "high"
+          }
+        },
+        "log-reader.md": {
+          "sha256": "d2102c4fcf54554f3df67b506d880981b64e16a1edbf764fc1ad7919dd47a08a",
+          "defaults": {
+            "model": "haiku",
+            "effort": "low"
+          }
+        }
+      }
+    },
+    "claude/team-pro/no/default": {
+      "settings": {
+        "model": "opusplan",
+        "availableModels": [
+          "opusplan",
+          "opus",
+          "sonnet",
+          "haiku"
+        ],
+        "fallbackModel": [
+          "sonnet"
+        ],
+        "effortLevel": "medium",
+        "modelSettings": {
+          "claude-opus-5": {
+            "effortLevel": "medium"
+          },
+          "claude-sonnet-5": {
+            "effortLevel": "medium"
+          },
+          "claude-haiku-4-5-20251001": {
+            "effortLevel": "high"
+          }
+        }
+      },
+      "block_sha256": "6fc21971e58dcc3980e01591141e7700eefd3270b32958c6cd7b47daeedc66d5",
+      "agents": {
+        "Explore.md": {
+          "sha256": "53088c2505ccce229a7cbab5f37cb281828ce4b86c965f8ed1ac1d0dbf9a500d",
+          "defaults": {
+            "model": "haiku",
+            "effort": "low"
+          }
+        },
+        "ai-discovery.md": {
+          "sha256": "26bb4b379885c7d4df5ba816b48560ecec060937b2fa5d4b863c538a626cf6e4",
+          "defaults": {
+            "model": "sonnet",
+            "effort": "low"
+          }
+        },
+        "ai-reviewer.md": {
+          "sha256": "af1a5ac131a261f827dc866f48f6c59e06552bb5dcfe7f16bd8862162e8b8441",
+          "defaults": {
+            "model": "opus",
+            "effort": "high"
+          }
+        },
+        "architect.md": {
+          "sha256": "50b6b5ce246cbe771d494739148d8fd878cfbbdac085cdc8cd8065ea38fd5819",
+          "defaults": {
+            "model": "opus",
+            "effort": "high"
+          }
+        },
+        "log-reader.md": {
+          "sha256": "d2102c4fcf54554f3df67b506d880981b64e16a1edbf764fc1ad7919dd47a08a",
+          "defaults": {
+            "model": "haiku",
+            "effort": "low"
+          }
+        }
+      }
+    },
+    "claude/team-pro/no/economy": {
+      "settings": {
+        "model": "opusplan",
+        "availableModels": [
+          "opusplan",
+          "opus",
+          "sonnet",
+          "haiku"
+        ],
+        "fallbackModel": [
+          "sonnet"
+        ],
+        "effortLevel": "medium",
+        "modelSettings": {
+          "claude-opus-5": {
+            "effortLevel": "medium"
+          },
+          "claude-sonnet-5": {
+            "effortLevel": "medium"
+          },
+          "claude-haiku-4-5-20251001": {
+            "effortLevel": "high"
+          }
+        },
+        "autoCompactWindow": 300000
+      },
+      "block_sha256": "6fc21971e58dcc3980e01591141e7700eefd3270b32958c6cd7b47daeedc66d5",
+      "agents": {
+        "Explore.md": {
+          "sha256": "53088c2505ccce229a7cbab5f37cb281828ce4b86c965f8ed1ac1d0dbf9a500d",
+          "defaults": {
+            "model": "haiku",
+            "effort": "low"
+          }
+        },
+        "ai-discovery.md": {
+          "sha256": "26bb4b379885c7d4df5ba816b48560ecec060937b2fa5d4b863c538a626cf6e4",
+          "defaults": {
+            "model": "sonnet",
+            "effort": "low"
+          }
+        },
+        "ai-reviewer.md": {
+          "sha256": "af1a5ac131a261f827dc866f48f6c59e06552bb5dcfe7f16bd8862162e8b8441",
+          "defaults": {
+            "model": "opus",
+            "effort": "high"
+          }
+        },
+        "architect.md": {
+          "sha256": "50b6b5ce246cbe771d494739148d8fd878cfbbdac085cdc8cd8065ea38fd5819",
+          "defaults": {
+            "model": "opus",
+            "effort": "high"
+          }
+        },
+        "log-reader.md": {
+          "sha256": "d2102c4fcf54554f3df67b506d880981b64e16a1edbf764fc1ad7919dd47a08a",
+          "defaults": {
+            "model": "haiku",
+            "effort": "low"
+          }
+        }
+      }
+    },
+    "claude/team-max/yes/default": {
+      "settings": {
+        "model": "claude-opus-5-5[1m]",
+        "availableModels": [
+          "claude-opus-5-5[1m]",
+          "claude-opus-5-5",
+          "opus[1m]",
+          "opus",
+          "fable[1m]",
+          "sonnet",
+          "haiku"
+        ],
+        "fallbackModel": [
+          "sonnet"
+        ],
+        "effortLevel": "medium",
+        "modelSettings": {
+          "claude-fable-5-1": {
+            "effortLevel": "high"
+          },
+          "claude-opus-5-5": {
+            "effortLevel": "medium"
+          },
+          "claude-opus-5": {
+            "effortLevel": "medium"
+          },
+          "claude-sonnet-5": {
+            "effortLevel": "medium"
+          },
+          "claude-haiku-4-5-20251001": {
+            "effortLevel": "low"
+          }
+        }
+      },
+      "block_sha256": "460c43562474a6e5470ce1573cd768b3ec3316bfe09adb43e456223f6cf2fa7f",
+      "agents": {
+        "Explore.md": {
+          "sha256": "53088c2505ccce229a7cbab5f37cb281828ce4b86c965f8ed1ac1d0dbf9a500d",
+          "defaults": {
+            "model": "haiku",
+            "effort": "low"
+          }
+        },
+        "ai-discovery.md": {
+          "sha256": "26bb4b379885c7d4df5ba816b48560ecec060937b2fa5d4b863c538a626cf6e4",
+          "defaults": {
+            "model": "sonnet",
+            "effort": "low"
+          }
+        },
+        "ai-reviewer.md": {
+          "sha256": "af1a5ac131a261f827dc866f48f6c59e06552bb5dcfe7f16bd8862162e8b8441",
+          "defaults": {
+            "model": "opus",
+            "effort": "high"
+          }
+        },
+        "architect.md": {
+          "sha256": "0d35faac5a3f2162259e48d1181a207e814cf65f744d233d1cad554b6f0070bc",
+          "defaults": {
+            "model": "fable[1m]",
+            "effort": "xhigh"
+          }
+        },
+        "log-reader.md": {
+          "sha256": "d2102c4fcf54554f3df67b506d880981b64e16a1edbf764fc1ad7919dd47a08a",
+          "defaults": {
+            "model": "haiku",
+            "effort": "low"
+          }
+        }
+      }
+    },
+    "claude/team-max/yes/economy": {
+      "settings": {
+        "model": "claude-opus-5-5[1m]",
+        "availableModels": [
+          "claude-opus-5-5[1m]",
+          "claude-opus-5-5",
+          "opus[1m]",
+          "opus",
+          "fable[1m]",
+          "sonnet",
+          "haiku"
+        ],
+        "fallbackModel": [
+          "sonnet"
+        ],
+        "effortLevel": "medium",
+        "modelSettings": {
+          "claude-fable-5-1": {
+            "effortLevel": "high"
+          },
+          "claude-opus-5-5": {
+            "effortLevel": "medium"
+          },
+          "claude-opus-5": {
+            "effortLevel": "medium"
+          },
+          "claude-sonnet-5": {
+            "effortLevel": "medium"
+          },
+          "claude-haiku-4-5-20251001": {
+            "effortLevel": "low"
+          }
+        },
+        "autoCompactWindow": 800000
+      },
+      "block_sha256": "460c43562474a6e5470ce1573cd768b3ec3316bfe09adb43e456223f6cf2fa7f",
+      "agents": {
+        "Explore.md": {
+          "sha256": "53088c2505ccce229a7cbab5f37cb281828ce4b86c965f8ed1ac1d0dbf9a500d",
+          "defaults": {
+            "model": "haiku",
+            "effort": "low"
+          }
+        },
+        "ai-discovery.md": {
+          "sha256": "26bb4b379885c7d4df5ba816b48560ecec060937b2fa5d4b863c538a626cf6e4",
+          "defaults": {
+            "model": "sonnet",
+            "effort": "low"
+          }
+        },
+        "ai-reviewer.md": {
+          "sha256": "af1a5ac131a261f827dc866f48f6c59e06552bb5dcfe7f16bd8862162e8b8441",
+          "defaults": {
+            "model": "opus",
+            "effort": "high"
+          }
+        },
+        "architect.md": {
+          "sha256": "0d35faac5a3f2162259e48d1181a207e814cf65f744d233d1cad554b6f0070bc",
+          "defaults": {
+            "model": "fable[1m]",
+            "effort": "xhigh"
+          }
+        },
+        "log-reader.md": {
+          "sha256": "d2102c4fcf54554f3df67b506d880981b64e16a1edbf764fc1ad7919dd47a08a",
+          "defaults": {
+            "model": "haiku",
+            "effort": "low"
+          }
+        }
+      }
+    },
+    "claude/team-max/no/default": {
+      "settings": {
+        "model": "claude-opus-5-5[1m]",
+        "availableModels": [
+          "claude-opus-5-5[1m]",
+          "claude-opus-5-5",
+          "opus[1m]",
+          "opus",
+          "sonnet",
+          "haiku"
+        ],
+        "fallbackModel": [
+          "sonnet"
+        ],
+        "effortLevel": "medium",
+        "modelSettings": {
+          "claude-opus-5-5": {
+            "effortLevel": "medium"
+          },
+          "claude-opus-5": {
+            "effortLevel": "medium"
+          },
+          "claude-sonnet-5": {
+            "effortLevel": "medium"
+          },
+          "claude-haiku-4-5-20251001": {
+            "effortLevel": "low"
+          }
+        }
+      },
+      "block_sha256": "460c43562474a6e5470ce1573cd768b3ec3316bfe09adb43e456223f6cf2fa7f",
+      "agents": {
+        "Explore.md": {
+          "sha256": "53088c2505ccce229a7cbab5f37cb281828ce4b86c965f8ed1ac1d0dbf9a500d",
+          "defaults": {
+            "model": "haiku",
+            "effort": "low"
+          }
+        },
+        "ai-discovery.md": {
+          "sha256": "26bb4b379885c7d4df5ba816b48560ecec060937b2fa5d4b863c538a626cf6e4",
+          "defaults": {
+            "model": "sonnet",
+            "effort": "low"
+          }
+        },
+        "ai-reviewer.md": {
+          "sha256": "af1a5ac131a261f827dc866f48f6c59e06552bb5dcfe7f16bd8862162e8b8441",
+          "defaults": {
+            "model": "opus",
+            "effort": "high"
+          }
+        },
+        "architect.md": {
+          "sha256": "5ddd27e52b4ef63f256e067b691217c074bf43ebb6b1e3f7a6e60b7463b1970b",
+          "defaults": {
+            "effort": "high"
+          }
+        },
+        "log-reader.md": {
+          "sha256": "d2102c4fcf54554f3df67b506d880981b64e16a1edbf764fc1ad7919dd47a08a",
+          "defaults": {
+            "model": "haiku",
+            "effort": "low"
+          }
+        }
+      }
+    },
+    "claude/team-max/no/economy": {
+      "settings": {
+        "model": "claude-opus-5-5[1m]",
+        "availableModels": [
+          "claude-opus-5-5[1m]",
+          "claude-opus-5-5",
+          "opus[1m]",
+          "opus",
+          "sonnet",
+          "haiku"
+        ],
+        "fallbackModel": [
+          "sonnet"
+        ],
+        "effortLevel": "medium",
+        "modelSettings": {
+          "claude-opus-5-5": {
+            "effortLevel": "medium"
+          },
+          "claude-opus-5": {
+            "effortLevel": "medium"
+          },
+          "claude-sonnet-5": {
+            "effortLevel": "medium"
+          },
+          "claude-haiku-4-5-20251001": {
+            "effortLevel": "low"
+          }
+        },
+        "autoCompactWindow": 800000
+      },
+      "block_sha256": "460c43562474a6e5470ce1573cd768b3ec3316bfe09adb43e456223f6cf2fa7f",
+      "agents": {
+        "Explore.md": {
+          "sha256": "53088c2505ccce229a7cbab5f37cb281828ce4b86c965f8ed1ac1d0dbf9a500d",
+          "defaults": {
+            "model": "haiku",
+            "effort": "low"
+          }
+        },
+        "ai-discovery.md": {
+          "sha256": "26bb4b379885c7d4df5ba816b48560ecec060937b2fa5d4b863c538a626cf6e4",
+          "defaults": {
+            "model": "sonnet",
+            "effort": "low"
+          }
+        },
+        "ai-reviewer.md": {
+          "sha256": "af1a5ac131a261f827dc866f48f6c59e06552bb5dcfe7f16bd8862162e8b8441",
+          "defaults": {
+            "model": "opus",
+            "effort": "high"
+          }
+        },
+        "architect.md": {
+          "sha256": "5ddd27e52b4ef63f256e067b691217c074bf43ebb6b1e3f7a6e60b7463b1970b",
+          "defaults": {
+            "effort": "high"
+          }
+        },
+        "log-reader.md": {
+          "sha256": "d2102c4fcf54554f3df67b506d880981b64e16a1edbf764fc1ad7919dd47a08a",
+          "defaults": {
+            "model": "haiku",
+            "effort": "low"
+          }
+        }
+      }
+    },
+    "claude/max/yes/default": {
+      "settings": {
+        "model": "claude-opus-5-5[1m]",
+        "availableModels": [
+          "claude-opus-5-5[1m]",
+          "claude-opus-5-5",
+          "opus[1m]",
+          "opus",
+          "fable[1m]",
+          "sonnet",
+          "haiku"
+        ],
+        "fallbackModel": [
+          "sonnet"
+        ],
+        "effortLevel": "medium",
+        "modelSettings": {
+          "claude-fable-5-1": {
+            "effortLevel": "high"
+          },
+          "claude-opus-5-5": {
+            "effortLevel": "medium"
+          },
+          "claude-opus-5": {
+            "effortLevel": "medium"
+          },
+          "claude-sonnet-5": {
+            "effortLevel": "medium"
+          },
+          "claude-haiku-4-5-20251001": {
+            "effortLevel": "low"
+          }
+        }
+      },
+      "block_sha256": "9a06036006f7da31c11e9c343d6968d5b0f5cf09bcc8b6a89c8677dfd94cc689",
+      "agents": {
+        "Explore.md": {
+          "sha256": "53088c2505ccce229a7cbab5f37cb281828ce4b86c965f8ed1ac1d0dbf9a500d",
+          "defaults": {
+            "model": "haiku",
+            "effort": "low"
+          }
+        },
+        "ai-discovery.md": {
+          "sha256": "26bb4b379885c7d4df5ba816b48560ecec060937b2fa5d4b863c538a626cf6e4",
+          "defaults": {
+            "model": "sonnet",
+            "effort": "low"
+          }
+        },
+        "ai-reviewer.md": {
+          "sha256": "af1a5ac131a261f827dc866f48f6c59e06552bb5dcfe7f16bd8862162e8b8441",
+          "defaults": {
+            "model": "opus",
+            "effort": "high"
+          }
+        },
+        "architect.md": {
+          "sha256": "0d35faac5a3f2162259e48d1181a207e814cf65f744d233d1cad554b6f0070bc",
+          "defaults": {
+            "model": "fable[1m]",
+            "effort": "xhigh"
+          }
+        },
+        "log-reader.md": {
+          "sha256": "d2102c4fcf54554f3df67b506d880981b64e16a1edbf764fc1ad7919dd47a08a",
+          "defaults": {
+            "model": "haiku",
+            "effort": "low"
+          }
+        }
+      }
+    },
+    "claude/max/yes/economy": {
+      "settings": {
+        "model": "claude-opus-5-5[1m]",
+        "availableModels": [
+          "claude-opus-5-5[1m]",
+          "claude-opus-5-5",
+          "opus[1m]",
+          "opus",
+          "fable[1m]",
+          "sonnet",
+          "haiku"
+        ],
+        "fallbackModel": [
+          "sonnet"
+        ],
+        "effortLevel": "medium",
+        "modelSettings": {
+          "claude-fable-5-1": {
+            "effortLevel": "high"
+          },
+          "claude-opus-5-5": {
+            "effortLevel": "medium"
+          },
+          "claude-opus-5": {
+            "effortLevel": "medium"
+          },
+          "claude-sonnet-5": {
+            "effortLevel": "medium"
+          },
+          "claude-haiku-4-5-20251001": {
+            "effortLevel": "low"
+          }
+        },
+        "autoCompactWindow": 800000
+      },
+      "block_sha256": "9a06036006f7da31c11e9c343d6968d5b0f5cf09bcc8b6a89c8677dfd94cc689",
+      "agents": {
+        "Explore.md": {
+          "sha256": "53088c2505ccce229a7cbab5f37cb281828ce4b86c965f8ed1ac1d0dbf9a500d",
+          "defaults": {
+            "model": "haiku",
+            "effort": "low"
+          }
+        },
+        "ai-discovery.md": {
+          "sha256": "26bb4b379885c7d4df5ba816b48560ecec060937b2fa5d4b863c538a626cf6e4",
+          "defaults": {
+            "model": "sonnet",
+            "effort": "low"
+          }
+        },
+        "ai-reviewer.md": {
+          "sha256": "af1a5ac131a261f827dc866f48f6c59e06552bb5dcfe7f16bd8862162e8b8441",
+          "defaults": {
+            "model": "opus",
+            "effort": "high"
+          }
+        },
+        "architect.md": {
+          "sha256": "0d35faac5a3f2162259e48d1181a207e814cf65f744d233d1cad554b6f0070bc",
+          "defaults": {
+            "model": "fable[1m]",
+            "effort": "xhigh"
+          }
+        },
+        "log-reader.md": {
+          "sha256": "d2102c4fcf54554f3df67b506d880981b64e16a1edbf764fc1ad7919dd47a08a",
+          "defaults": {
+            "model": "haiku",
+            "effort": "low"
+          }
+        }
+      }
+    },
+    "claude/max/no/default": {
+      "settings": {
+        "model": "claude-opus-5-5[1m]",
+        "availableModels": [
+          "claude-opus-5-5[1m]",
+          "claude-opus-5-5",
+          "opus[1m]",
+          "opus",
+          "sonnet",
+          "haiku"
+        ],
+        "fallbackModel": [
+          "sonnet"
+        ],
+        "effortLevel": "medium",
+        "modelSettings": {
+          "claude-opus-5-5": {
+            "effortLevel": "medium"
+          },
+          "claude-opus-5": {
+            "effortLevel": "medium"
+          },
+          "claude-sonnet-5": {
+            "effortLevel": "medium"
+          },
+          "claude-haiku-4-5-20251001": {
+            "effortLevel": "low"
+          }
+        }
+      },
+      "block_sha256": "9a06036006f7da31c11e9c343d6968d5b0f5cf09bcc8b6a89c8677dfd94cc689",
+      "agents": {
+        "Explore.md": {
+          "sha256": "53088c2505ccce229a7cbab5f37cb281828ce4b86c965f8ed1ac1d0dbf9a500d",
+          "defaults": {
+            "model": "haiku",
+            "effort": "low"
+          }
+        },
+        "ai-discovery.md": {
+          "sha256": "26bb4b379885c7d4df5ba816b48560ecec060937b2fa5d4b863c538a626cf6e4",
+          "defaults": {
+            "model": "sonnet",
+            "effort": "low"
+          }
+        },
+        "ai-reviewer.md": {
+          "sha256": "af1a5ac131a261f827dc866f48f6c59e06552bb5dcfe7f16bd8862162e8b8441",
+          "defaults": {
+            "model": "opus",
+            "effort": "high"
+          }
+        },
+        "architect.md": {
+          "sha256": "5ddd27e52b4ef63f256e067b691217c074bf43ebb6b1e3f7a6e60b7463b1970b",
+          "defaults": {
+            "effort": "high"
+          }
+        },
+        "log-reader.md": {
+          "sha256": "d2102c4fcf54554f3df67b506d880981b64e16a1edbf764fc1ad7919dd47a08a",
+          "defaults": {
+            "model": "haiku",
+            "effort": "low"
+          }
+        }
+      }
+    },
+    "claude/max/no/economy": {
+      "settings": {
+        "model": "claude-opus-5-5[1m]",
+        "availableModels": [
+          "claude-opus-5-5[1m]",
+          "claude-opus-5-5",
+          "opus[1m]",
+          "opus",
+          "sonnet",
+          "haiku"
+        ],
+        "fallbackModel": [
+          "sonnet"
+        ],
+        "effortLevel": "medium",
+        "modelSettings": {
+          "claude-opus-5-5": {
+            "effortLevel": "medium"
+          },
+          "claude-opus-5": {
+            "effortLevel": "medium"
+          },
+          "claude-sonnet-5": {
+            "effortLevel": "medium"
+          },
+          "claude-haiku-4-5-20251001": {
+            "effortLevel": "low"
+          }
+        },
+        "autoCompactWindow": 800000
+      },
+      "block_sha256": "9a06036006f7da31c11e9c343d6968d5b0f5cf09bcc8b6a89c8677dfd94cc689",
+      "agents": {
+        "Explore.md": {
+          "sha256": "53088c2505ccce229a7cbab5f37cb281828ce4b86c965f8ed1ac1d0dbf9a500d",
+          "defaults": {
+            "model": "haiku",
+            "effort": "low"
+          }
+        },
+        "ai-discovery.md": {
+          "sha256": "26bb4b379885c7d4df5ba816b48560ecec060937b2fa5d4b863c538a626cf6e4",
+          "defaults": {
+            "model": "sonnet",
+            "effort": "low"
+          }
+        },
+        "ai-reviewer.md": {
+          "sha256": "af1a5ac131a261f827dc866f48f6c59e06552bb5dcfe7f16bd8862162e8b8441",
+          "defaults": {
+            "model": "opus",
+            "effort": "high"
+          }
+        },
+        "architect.md": {
+          "sha256": "5ddd27e52b4ef63f256e067b691217c074bf43ebb6b1e3f7a6e60b7463b1970b",
+          "defaults": {
+            "effort": "high"
+          }
+        },
+        "log-reader.md": {
+          "sha256": "d2102c4fcf54554f3df67b506d880981b64e16a1edbf764fc1ad7919dd47a08a",
+          "defaults": {
+            "model": "haiku",
+            "effort": "low"
+          }
+        }
+      }
+    },
+    "claude/ultra/yes/default": {
+      "settings": {
+        "model": "claude-opus-5-5[1m]",
+        "availableModels": [
+          "claude-opus-5-5[1m]",
+          "claude-opus-5-5",
+          "opus[1m]",
+          "opus",
+          "fable[1m]",
+          "sonnet",
+          "haiku"
+        ],
+        "fallbackModel": [
+          "sonnet"
+        ],
+        "effortLevel": "medium",
+        "modelSettings": {
+          "claude-fable-5-1": {
+            "effortLevel": "high"
+          },
+          "claude-opus-5-5": {
+            "effortLevel": "medium"
+          },
+          "claude-opus-5": {
+            "effortLevel": "medium"
+          },
+          "claude-sonnet-5": {
+            "effortLevel": "medium"
+          },
+          "claude-haiku-4-5-20251001": {
+            "effortLevel": "low"
+          }
+        }
+      },
+      "block_sha256": "5389dc550c39a08ad634caa49254dd7906f95e1fa8121e2f8d4a5910e561d045",
+      "agents": {
+        "Explore.md": {
+          "sha256": "53088c2505ccce229a7cbab5f37cb281828ce4b86c965f8ed1ac1d0dbf9a500d",
+          "defaults": {
+            "model": "haiku",
+            "effort": "low"
+          }
+        },
+        "ai-discovery.md": {
+          "sha256": "26bb4b379885c7d4df5ba816b48560ecec060937b2fa5d4b863c538a626cf6e4",
+          "defaults": {
+            "model": "sonnet",
+            "effort": "low"
+          }
+        },
+        "ai-reviewer.md": {
+          "sha256": "af1a5ac131a261f827dc866f48f6c59e06552bb5dcfe7f16bd8862162e8b8441",
+          "defaults": {
+            "model": "opus",
+            "effort": "high"
+          }
+        },
+        "architect.md": {
+          "sha256": "0d35faac5a3f2162259e48d1181a207e814cf65f744d233d1cad554b6f0070bc",
+          "defaults": {
+            "model": "fable[1m]",
+            "effort": "xhigh"
+          }
+        },
+        "log-reader.md": {
+          "sha256": "d2102c4fcf54554f3df67b506d880981b64e16a1edbf764fc1ad7919dd47a08a",
+          "defaults": {
+            "model": "haiku",
+            "effort": "low"
+          }
+        }
+      }
+    },
+    "claude/ultra/yes/economy": {
+      "settings": {
+        "model": "claude-opus-5-5[1m]",
+        "availableModels": [
+          "claude-opus-5-5[1m]",
+          "claude-opus-5-5",
+          "opus[1m]",
+          "opus",
+          "fable[1m]",
+          "sonnet",
+          "haiku"
+        ],
+        "fallbackModel": [
+          "sonnet"
+        ],
+        "effortLevel": "medium",
+        "modelSettings": {
+          "claude-fable-5-1": {
+            "effortLevel": "high"
+          },
+          "claude-opus-5-5": {
+            "effortLevel": "medium"
+          },
+          "claude-opus-5": {
+            "effortLevel": "medium"
+          },
+          "claude-sonnet-5": {
+            "effortLevel": "medium"
+          },
+          "claude-haiku-4-5-20251001": {
+            "effortLevel": "low"
+          }
+        },
+        "autoCompactWindow": 800000
+      },
+      "block_sha256": "5389dc550c39a08ad634caa49254dd7906f95e1fa8121e2f8d4a5910e561d045",
+      "agents": {
+        "Explore.md": {
+          "sha256": "53088c2505ccce229a7cbab5f37cb281828ce4b86c965f8ed1ac1d0dbf9a500d",
+          "defaults": {
+            "model": "haiku",
+            "effort": "low"
+          }
+        },
+        "ai-discovery.md": {
+          "sha256": "26bb4b379885c7d4df5ba816b48560ecec060937b2fa5d4b863c538a626cf6e4",
+          "defaults": {
+            "model": "sonnet",
+            "effort": "low"
+          }
+        },
+        "ai-reviewer.md": {
+          "sha256": "af1a5ac131a261f827dc866f48f6c59e06552bb5dcfe7f16bd8862162e8b8441",
+          "defaults": {
+            "model": "opus",
+            "effort": "high"
+          }
+        },
+        "architect.md": {
+          "sha256": "0d35faac5a3f2162259e48d1181a207e814cf65f744d233d1cad554b6f0070bc",
+          "defaults": {
+            "model": "fable[1m]",
+            "effort": "xhigh"
+          }
+        },
+        "log-reader.md": {
+          "sha256": "d2102c4fcf54554f3df67b506d880981b64e16a1edbf764fc1ad7919dd47a08a",
+          "defaults": {
+            "model": "haiku",
+            "effort": "low"
+          }
+        }
+      }
+    },
+    "claude/ultra/no/default": {
+      "settings": {
+        "model": "claude-opus-5-5[1m]",
+        "availableModels": [
+          "claude-opus-5-5[1m]",
+          "claude-opus-5-5",
+          "opus[1m]",
+          "opus",
+          "sonnet",
+          "haiku"
+        ],
+        "fallbackModel": [
+          "sonnet"
+        ],
+        "effortLevel": "medium",
+        "modelSettings": {
+          "claude-opus-5-5": {
+            "effortLevel": "medium"
+          },
+          "claude-opus-5": {
+            "effortLevel": "medium"
+          },
+          "claude-sonnet-5": {
+            "effortLevel": "medium"
+          },
+          "claude-haiku-4-5-20251001": {
+            "effortLevel": "low"
+          }
+        }
+      },
+      "block_sha256": "5389dc550c39a08ad634caa49254dd7906f95e1fa8121e2f8d4a5910e561d045",
+      "agents": {
+        "Explore.md": {
+          "sha256": "53088c2505ccce229a7cbab5f37cb281828ce4b86c965f8ed1ac1d0dbf9a500d",
+          "defaults": {
+            "model": "haiku",
+            "effort": "low"
+          }
+        },
+        "ai-discovery.md": {
+          "sha256": "26bb4b379885c7d4df5ba816b48560ecec060937b2fa5d4b863c538a626cf6e4",
+          "defaults": {
+            "model": "sonnet",
+            "effort": "low"
+          }
+        },
+        "ai-reviewer.md": {
+          "sha256": "af1a5ac131a261f827dc866f48f6c59e06552bb5dcfe7f16bd8862162e8b8441",
+          "defaults": {
+            "model": "opus",
+            "effort": "high"
+          }
+        },
+        "architect.md": {
+          "sha256": "5ddd27e52b4ef63f256e067b691217c074bf43ebb6b1e3f7a6e60b7463b1970b",
+          "defaults": {
+            "effort": "high"
+          }
+        },
+        "log-reader.md": {
+          "sha256": "d2102c4fcf54554f3df67b506d880981b64e16a1edbf764fc1ad7919dd47a08a",
+          "defaults": {
+            "model": "haiku",
+            "effort": "low"
+          }
+        }
+      }
+    },
+    "claude/ultra/no/economy": {
+      "settings": {
+        "model": "claude-opus-5-5[1m]",
+        "availableModels": [
+          "claude-opus-5-5[1m]",
+          "claude-opus-5-5",
+          "opus[1m]",
+          "opus",
+          "sonnet",
+          "haiku"
+        ],
+        "fallbackModel": [
+          "sonnet"
+        ],
+        "effortLevel": "medium",
+        "modelSettings": {
+          "claude-opus-5-5": {
+            "effortLevel": "medium"
+          },
+          "claude-opus-5": {
+            "effortLevel": "medium"
+          },
+          "claude-sonnet-5": {
+            "effortLevel": "medium"
+          },
+          "claude-haiku-4-5-20251001": {
+            "effortLevel": "low"
+          }
+        },
+        "autoCompactWindow": 800000
+      },
+      "block_sha256": "5389dc550c39a08ad634caa49254dd7906f95e1fa8121e2f8d4a5910e561d045",
+      "agents": {
+        "Explore.md": {
+          "sha256": "53088c2505ccce229a7cbab5f37cb281828ce4b86c965f8ed1ac1d0dbf9a500d",
+          "defaults": {
+            "model": "haiku",
+            "effort": "low"
+          }
+        },
+        "ai-discovery.md": {
+          "sha256": "26bb4b379885c7d4df5ba816b48560ecec060937b2fa5d4b863c538a626cf6e4",
+          "defaults": {
+            "model": "sonnet",
+            "effort": "low"
+          }
+        },
+        "ai-reviewer.md": {
+          "sha256": "af1a5ac131a261f827dc866f48f6c59e06552bb5dcfe7f16bd8862162e8b8441",
+          "defaults": {
+            "model": "opus",
+            "effort": "high"
+          }
+        },
+        "architect.md": {
+          "sha256": "5ddd27e52b4ef63f256e067b691217c074bf43ebb6b1e3f7a6e60b7463b1970b",
+          "defaults": {
+            "effort": "high"
+          }
+        },
+        "log-reader.md": {
+          "sha256": "d2102c4fcf54554f3df67b506d880981b64e16a1edbf764fc1ad7919dd47a08a",
+          "defaults": {
+            "model": "haiku",
+            "effort": "low"
+          }
+        }
+      }
+    },
+    "claude/balanced-max/no/default": {
+      "settings": {
+        "model": "claude-opus-5-5",
+        "availableModels": [
+          "claude-opus-5-5",
+          "opus",
+          "opus[1m]",
+          "sonnet",
+          "haiku"
+        ],
+        "fallbackModel": [
+          "sonnet"
+        ],
+        "effortLevel": "medium",
+        "modelSettings": {
+          "claude-opus-5-5": {
+            "effortLevel": "medium"
+          },
+          "claude-opus-5": {
+            "effortLevel": "medium"
+          },
+          "claude-sonnet-5": {
+            "effortLevel": "medium"
+          },
+          "claude-haiku-4-5-20251001": {
+            "effortLevel": "low"
+          }
+        }
+      },
+      "block_sha256": "06622d971c22a5e63f43623a6b40a0bbd4c2c8470ebfcbf5f431e61cac854889",
+      "agents": {
+        "Explore.md": {
+          "sha256": "53088c2505ccce229a7cbab5f37cb281828ce4b86c965f8ed1ac1d0dbf9a500d",
+          "defaults": {
+            "model": "haiku",
+            "effort": "low"
+          }
+        },
+        "ai-discovery.md": {
+          "sha256": "26bb4b379885c7d4df5ba816b48560ecec060937b2fa5d4b863c538a626cf6e4",
+          "defaults": {
+            "model": "sonnet",
+            "effort": "low"
+          }
+        },
+        "ai-reviewer.md": {
+          "sha256": "af1a5ac131a261f827dc866f48f6c59e06552bb5dcfe7f16bd8862162e8b8441",
+          "defaults": {
+            "model": "opus",
+            "effort": "high"
+          }
+        },
+        "architect.md": {
+          "sha256": "c39aaa52012fd1869d6de66942da86121766e76bc0393a0fbed6d117470a0596",
+          "defaults": {
+            "effort": "high"
+          }
+        },
+        "log-reader.md": {
+          "sha256": "d2102c4fcf54554f3df67b506d880981b64e16a1edbf764fc1ad7919dd47a08a",
+          "defaults": {
+            "model": "haiku",
+            "effort": "low"
+          }
+        }
+      }
+    },
+    "claude/balanced-max/no/economy": {
+      "settings": {
+        "model": "claude-opus-5-5",
+        "availableModels": [
+          "claude-opus-5-5",
+          "opus",
+          "opus[1m]",
+          "sonnet",
+          "haiku"
+        ],
+        "fallbackModel": [
+          "sonnet"
+        ],
+        "effortLevel": "medium",
+        "modelSettings": {
+          "claude-opus-5-5": {
+            "effortLevel": "medium"
+          },
+          "claude-opus-5": {
+            "effortLevel": "medium"
+          },
+          "claude-sonnet-5": {
+            "effortLevel": "medium"
+          },
+          "claude-haiku-4-5-20251001": {
+            "effortLevel": "low"
+          }
+        },
+        "autoCompactWindow": 800000
+      },
+      "block_sha256": "06622d971c22a5e63f43623a6b40a0bbd4c2c8470ebfcbf5f431e61cac854889",
+      "agents": {
+        "Explore.md": {
+          "sha256": "53088c2505ccce229a7cbab5f37cb281828ce4b86c965f8ed1ac1d0dbf9a500d",
+          "defaults": {
+            "model": "haiku",
+            "effort": "low"
+          }
+        },
+        "ai-discovery.md": {
+          "sha256": "26bb4b379885c7d4df5ba816b48560ecec060937b2fa5d4b863c538a626cf6e4",
+          "defaults": {
+            "model": "sonnet",
+            "effort": "low"
+          }
+        },
+        "ai-reviewer.md": {
+          "sha256": "af1a5ac131a261f827dc866f48f6c59e06552bb5dcfe7f16bd8862162e8b8441",
+          "defaults": {
+            "model": "opus",
+            "effort": "high"
+          }
+        },
+        "architect.md": {
+          "sha256": "c39aaa52012fd1869d6de66942da86121766e76bc0393a0fbed6d117470a0596",
+          "defaults": {
+            "effort": "high"
+          }
+        },
+        "log-reader.md": {
+          "sha256": "d2102c4fcf54554f3df67b506d880981b64e16a1edbf764fc1ad7919dd47a08a",
+          "defaults": {
+            "model": "haiku",
+            "effort": "low"
+          }
+        }
+      }
+    },
+    "codex/free/no/default": {
+      "settings": {
+        "model": "gpt-6.2-sol",
+        "model_reasoning_effort": "medium",
+        "agents": {
+          "enabled": true,
+          "default_subagent_model": "gpt-6.1-terra",
+          "default_subagent_reasoning_effort": "medium",
+          "max_concurrent_threads_per_session": 1
+        }
+      },
+      "block_sha256": "ec8b86fc100667cacba4fb1b492b8cde1336fb378c8080c05e52d3f784964161",
+      "agents": {
+        "Explore.toml": {
+          "sha256": "0d7df5a894c55c390bfa5fc4bb14974e10e824edb8dfd59a6f31f1153c165bd6",
+          "defaults": {
+            "model": "gpt-6.1-terra",
+            "model_reasoning_effort": "low"
+          }
+        },
+        "ai-discovery.toml": {
+          "sha256": "032d9039ab6a5d7ec4660c3f5ec2f19f4252c9cacb841c17d0de4a7da0c0907c",
+          "defaults": {
+            "model": "gpt-6.1-terra",
+            "model_reasoning_effort": "low"
+          }
+        },
+        "ai-reviewer.toml": {
+          "sha256": "8c1528ae579db66d0f3ef1e2517d93f7c84800b8525cf18aaf4d396a57ba59aa",
+          "defaults": {
+            "model": "gpt-6.2-sol",
+            "model_reasoning_effort": "high"
+          }
+        },
+        "architect.toml": {
+          "sha256": "d54f76c3f40df40477445945e43f5505d17a4e9f4904d4a54ea0aa5912d12324",
+          "defaults": {
+            "model": "gpt-6.2-sol",
+            "model_reasoning_effort": "high"
+          }
+        },
+        "log-reader.toml": {
+          "sha256": "27ab5d7eb8079804c18c0a2da9721b387e6b06064ac7263cfaf2944ccc119dc7",
+          "defaults": {
+            "model": "gpt-6.1-terra",
+            "model_reasoning_effort": "low"
+          }
+        }
+      }
+    },
+    "codex/free/no/economy": {
+      "settings": {
+        "model": "gpt-6.2-sol",
+        "model_reasoning_effort": "medium",
+        "agents": {
+          "enabled": true,
+          "default_subagent_model": "gpt-6.1-terra",
+          "default_subagent_reasoning_effort": "medium",
+          "max_concurrent_threads_per_session": 1
+        }
+      },
+      "block_sha256": "ec8b86fc100667cacba4fb1b492b8cde1336fb378c8080c05e52d3f784964161",
+      "agents": {
+        "Explore.toml": {
+          "sha256": "0d7df5a894c55c390bfa5fc4bb14974e10e824edb8dfd59a6f31f1153c165bd6",
+          "defaults": {
+            "model": "gpt-6.1-terra",
+            "model_reasoning_effort": "low"
+          }
+        },
+        "ai-discovery.toml": {
+          "sha256": "032d9039ab6a5d7ec4660c3f5ec2f19f4252c9cacb841c17d0de4a7da0c0907c",
+          "defaults": {
+            "model": "gpt-6.1-terra",
+            "model_reasoning_effort": "low"
+          }
+        },
+        "ai-reviewer.toml": {
+          "sha256": "8c1528ae579db66d0f3ef1e2517d93f7c84800b8525cf18aaf4d396a57ba59aa",
+          "defaults": {
+            "model": "gpt-6.2-sol",
+            "model_reasoning_effort": "high"
+          }
+        },
+        "architect.toml": {
+          "sha256": "d54f76c3f40df40477445945e43f5505d17a4e9f4904d4a54ea0aa5912d12324",
+          "defaults": {
+            "model": "gpt-6.2-sol",
+            "model_reasoning_effort": "high"
+          }
+        },
+        "log-reader.toml": {
+          "sha256": "27ab5d7eb8079804c18c0a2da9721b387e6b06064ac7263cfaf2944ccc119dc7",
+          "defaults": {
+            "model": "gpt-6.1-terra",
+            "model_reasoning_effort": "low"
+          }
+        }
+      }
+    },
+    "codex/go/no/default": {
+      "settings": {
+        "model": "gpt-6.2-sol",
+        "model_reasoning_effort": "medium",
+        "agents": {
+          "enabled": true,
+          "default_subagent_model": "gpt-6.1-terra",
+          "default_subagent_reasoning_effort": "medium",
+          "max_concurrent_threads_per_session": 3
+        }
+      },
+      "block_sha256": "3cade9f332b770dd469a543b7bc994d5691b5d4f46ec2c908cb99475c83bd76b",
+      "agents": {
+        "Explore.toml": {
+          "sha256": "0d7df5a894c55c390bfa5fc4bb14974e10e824edb8dfd59a6f31f1153c165bd6",
+          "defaults": {
+            "model": "gpt-6.1-terra",
+            "model_reasoning_effort": "low"
+          }
+        },
+        "ai-discovery.toml": {
+          "sha256": "032d9039ab6a5d7ec4660c3f5ec2f19f4252c9cacb841c17d0de4a7da0c0907c",
+          "defaults": {
+            "model": "gpt-6.1-terra",
+            "model_reasoning_effort": "low"
+          }
+        },
+        "ai-reviewer.toml": {
+          "sha256": "8c1528ae579db66d0f3ef1e2517d93f7c84800b8525cf18aaf4d396a57ba59aa",
+          "defaults": {
+            "model": "gpt-6.2-sol",
+            "model_reasoning_effort": "high"
+          }
+        },
+        "architect.toml": {
+          "sha256": "d54f76c3f40df40477445945e43f5505d17a4e9f4904d4a54ea0aa5912d12324",
+          "defaults": {
+            "model": "gpt-6.2-sol",
+            "model_reasoning_effort": "high"
+          }
+        },
+        "log-reader.toml": {
+          "sha256": "27ab5d7eb8079804c18c0a2da9721b387e6b06064ac7263cfaf2944ccc119dc7",
+          "defaults": {
+            "model": "gpt-6.1-terra",
+            "model_reasoning_effort": "low"
+          }
+        }
+      }
+    },
+    "codex/go/no/economy": {
+      "settings": {
+        "model": "gpt-6.2-sol",
+        "model_reasoning_effort": "medium",
+        "agents": {
+          "enabled": true,
+          "default_subagent_model": "gpt-6.1-terra",
+          "default_subagent_reasoning_effort": "medium",
+          "max_concurrent_threads_per_session": 3
+        }
+      },
+      "block_sha256": "3cade9f332b770dd469a543b7bc994d5691b5d4f46ec2c908cb99475c83bd76b",
+      "agents": {
+        "Explore.toml": {
+          "sha256": "0d7df5a894c55c390bfa5fc4bb14974e10e824edb8dfd59a6f31f1153c165bd6",
+          "defaults": {
+            "model": "gpt-6.1-terra",
+            "model_reasoning_effort": "low"
+          }
+        },
+        "ai-discovery.toml": {
+          "sha256": "032d9039ab6a5d7ec4660c3f5ec2f19f4252c9cacb841c17d0de4a7da0c0907c",
+          "defaults": {
+            "model": "gpt-6.1-terra",
+            "model_reasoning_effort": "low"
+          }
+        },
+        "ai-reviewer.toml": {
+          "sha256": "8c1528ae579db66d0f3ef1e2517d93f7c84800b8525cf18aaf4d396a57ba59aa",
+          "defaults": {
+            "model": "gpt-6.2-sol",
+            "model_reasoning_effort": "high"
+          }
+        },
+        "architect.toml": {
+          "sha256": "d54f76c3f40df40477445945e43f5505d17a4e9f4904d4a54ea0aa5912d12324",
+          "defaults": {
+            "model": "gpt-6.2-sol",
+            "model_reasoning_effort": "high"
+          }
+        },
+        "log-reader.toml": {
+          "sha256": "27ab5d7eb8079804c18c0a2da9721b387e6b06064ac7263cfaf2944ccc119dc7",
+          "defaults": {
+            "model": "gpt-6.1-terra",
+            "model_reasoning_effort": "low"
+          }
+        }
+      }
+    },
+    "codex/plus/no/default": {
+      "settings": {
+        "model": "gpt-6.2-sol",
+        "model_reasoning_effort": "medium",
+        "agents": {
+          "enabled": true,
+          "default_subagent_model": "gpt-6.1-terra",
+          "default_subagent_reasoning_effort": "medium",
+          "max_concurrent_threads_per_session": 3
+        }
+      },
+      "block_sha256": "baeed8ad524faa3fd7513954c8a2882e92ce2a1426641d3605a009a338b7f0fd",
+      "agents": {
+        "Explore.toml": {
+          "sha256": "0d7df5a894c55c390bfa5fc4bb14974e10e824edb8dfd59a6f31f1153c165bd6",
+          "defaults": {
+            "model": "gpt-6.1-terra",
+            "model_reasoning_effort": "low"
+          }
+        },
+        "ai-discovery.toml": {
+          "sha256": "032d9039ab6a5d7ec4660c3f5ec2f19f4252c9cacb841c17d0de4a7da0c0907c",
+          "defaults": {
+            "model": "gpt-6.1-terra",
+            "model_reasoning_effort": "low"
+          }
+        },
+        "ai-reviewer.toml": {
+          "sha256": "8c1528ae579db66d0f3ef1e2517d93f7c84800b8525cf18aaf4d396a57ba59aa",
+          "defaults": {
+            "model": "gpt-6.2-sol",
+            "model_reasoning_effort": "high"
+          }
+        },
+        "architect.toml": {
+          "sha256": "d54f76c3f40df40477445945e43f5505d17a4e9f4904d4a54ea0aa5912d12324",
+          "defaults": {
+            "model": "gpt-6.2-sol",
+            "model_reasoning_effort": "high"
+          }
+        },
+        "log-reader.toml": {
+          "sha256": "27ab5d7eb8079804c18c0a2da9721b387e6b06064ac7263cfaf2944ccc119dc7",
+          "defaults": {
+            "model": "gpt-6.1-terra",
+            "model_reasoning_effort": "low"
+          }
+        }
+      }
+    },
+    "codex/plus/no/economy": {
+      "settings": {
+        "model": "gpt-6.2-sol",
+        "model_reasoning_effort": "medium",
+        "agents": {
+          "enabled": true,
+          "default_subagent_model": "gpt-6.1-terra",
+          "default_subagent_reasoning_effort": "medium",
+          "max_concurrent_threads_per_session": 3
+        }
+      },
+      "block_sha256": "baeed8ad524faa3fd7513954c8a2882e92ce2a1426641d3605a009a338b7f0fd",
+      "agents": {
+        "Explore.toml": {
+          "sha256": "0d7df5a894c55c390bfa5fc4bb14974e10e824edb8dfd59a6f31f1153c165bd6",
+          "defaults": {
+            "model": "gpt-6.1-terra",
+            "model_reasoning_effort": "low"
+          }
+        },
+        "ai-discovery.toml": {
+          "sha256": "032d9039ab6a5d7ec4660c3f5ec2f19f4252c9cacb841c17d0de4a7da0c0907c",
+          "defaults": {
+            "model": "gpt-6.1-terra",
+            "model_reasoning_effort": "low"
+          }
+        },
+        "ai-reviewer.toml": {
+          "sha256": "8c1528ae579db66d0f3ef1e2517d93f7c84800b8525cf18aaf4d396a57ba59aa",
+          "defaults": {
+            "model": "gpt-6.2-sol",
+            "model_reasoning_effort": "high"
+          }
+        },
+        "architect.toml": {
+          "sha256": "d54f76c3f40df40477445945e43f5505d17a4e9f4904d4a54ea0aa5912d12324",
+          "defaults": {
+            "model": "gpt-6.2-sol",
+            "model_reasoning_effort": "high"
+          }
+        },
+        "log-reader.toml": {
+          "sha256": "27ab5d7eb8079804c18c0a2da9721b387e6b06064ac7263cfaf2944ccc119dc7",
+          "defaults": {
+            "model": "gpt-6.1-terra",
+            "model_reasoning_effort": "low"
+          }
+        }
+      }
+    },
+    "codex/pro-100/no/default": {
+      "settings": {
+        "model": "gpt-6.2-sol",
+        "model_reasoning_effort": "high",
+        "agents": {
+          "enabled": true,
+          "default_subagent_model": "gpt-6.1-terra",
+          "default_subagent_reasoning_effort": "medium",
+          "max_concurrent_threads_per_session": 6
+        }
+      },
+      "block_sha256": "ba0aa99950ef7727e2cb6289f20e6ac1be50354b095ff5d646e9473e3a486b9d",
+      "agents": {
+        "Explore.toml": {
+          "sha256": "0d7df5a894c55c390bfa5fc4bb14974e10e824edb8dfd59a6f31f1153c165bd6",
+          "defaults": {
+            "model": "gpt-6.1-terra",
+            "model_reasoning_effort": "low"
+          }
+        },
+        "ai-discovery.toml": {
+          "sha256": "032d9039ab6a5d7ec4660c3f5ec2f19f4252c9cacb841c17d0de4a7da0c0907c",
+          "defaults": {
+            "model": "gpt-6.1-terra",
+            "model_reasoning_effort": "low"
+          }
+        },
+        "ai-reviewer.toml": {
+          "sha256": "8c1528ae579db66d0f3ef1e2517d93f7c84800b8525cf18aaf4d396a57ba59aa",
+          "defaults": {
+            "model": "gpt-6.2-sol",
+            "model_reasoning_effort": "high"
+          }
+        },
+        "architect.toml": {
+          "sha256": "d54f76c3f40df40477445945e43f5505d17a4e9f4904d4a54ea0aa5912d12324",
+          "defaults": {
+            "model": "gpt-6.2-sol",
+            "model_reasoning_effort": "high"
+          }
+        },
+        "log-reader.toml": {
+          "sha256": "27ab5d7eb8079804c18c0a2da9721b387e6b06064ac7263cfaf2944ccc119dc7",
+          "defaults": {
+            "model": "gpt-6.1-terra",
+            "model_reasoning_effort": "low"
+          }
+        }
+      }
+    },
+    "codex/pro-100/no/economy": {
+      "settings": {
+        "model": "gpt-6.2-sol",
+        "model_reasoning_effort": "high",
+        "agents": {
+          "enabled": true,
+          "default_subagent_model": "gpt-6.1-terra",
+          "default_subagent_reasoning_effort": "medium",
+          "max_concurrent_threads_per_session": 6
+        }
+      },
+      "block_sha256": "ba0aa99950ef7727e2cb6289f20e6ac1be50354b095ff5d646e9473e3a486b9d",
+      "agents": {
+        "Explore.toml": {
+          "sha256": "0d7df5a894c55c390bfa5fc4bb14974e10e824edb8dfd59a6f31f1153c165bd6",
+          "defaults": {
+            "model": "gpt-6.1-terra",
+            "model_reasoning_effort": "low"
+          }
+        },
+        "ai-discovery.toml": {
+          "sha256": "032d9039ab6a5d7ec4660c3f5ec2f19f4252c9cacb841c17d0de4a7da0c0907c",
+          "defaults": {
+            "model": "gpt-6.1-terra",
+            "model_reasoning_effort": "low"
+          }
+        },
+        "ai-reviewer.toml": {
+          "sha256": "8c1528ae579db66d0f3ef1e2517d93f7c84800b8525cf18aaf4d396a57ba59aa",
+          "defaults": {
+            "model": "gpt-6.2-sol",
+            "model_reasoning_effort": "high"
+          }
+        },
+        "architect.toml": {
+          "sha256": "d54f76c3f40df40477445945e43f5505d17a4e9f4904d4a54ea0aa5912d12324",
+          "defaults": {
+            "model": "gpt-6.2-sol",
+            "model_reasoning_effort": "high"
+          }
+        },
+        "log-reader.toml": {
+          "sha256": "27ab5d7eb8079804c18c0a2da9721b387e6b06064ac7263cfaf2944ccc119dc7",
+          "defaults": {
+            "model": "gpt-6.1-terra",
+            "model_reasoning_effort": "low"
+          }
+        }
+      }
+    },
+    "codex/pro-200/no/default": {
+      "settings": {
+        "model": "gpt-6.2-sol",
+        "model_reasoning_effort": "high",
+        "agents": {
+          "enabled": true,
+          "default_subagent_model": "gpt-6.1-terra",
+          "default_subagent_reasoning_effort": "medium",
+          "max_concurrent_threads_per_session": 6
+        }
+      },
+      "block_sha256": "a6dad0a47a7275bdde1499c3914ccd5371c550e620132ce90abdbc545688c991",
+      "agents": {
+        "Explore.toml": {
+          "sha256": "0d7df5a894c55c390bfa5fc4bb14974e10e824edb8dfd59a6f31f1153c165bd6",
+          "defaults": {
+            "model": "gpt-6.1-terra",
+            "model_reasoning_effort": "low"
+          }
+        },
+        "ai-discovery.toml": {
+          "sha256": "032d9039ab6a5d7ec4660c3f5ec2f19f4252c9cacb841c17d0de4a7da0c0907c",
+          "defaults": {
+            "model": "gpt-6.1-terra",
+            "model_reasoning_effort": "low"
+          }
+        },
+        "ai-reviewer.toml": {
+          "sha256": "8c1528ae579db66d0f3ef1e2517d93f7c84800b8525cf18aaf4d396a57ba59aa",
+          "defaults": {
+            "model": "gpt-6.2-sol",
+            "model_reasoning_effort": "high"
+          }
+        },
+        "architect.toml": {
+          "sha256": "d54f76c3f40df40477445945e43f5505d17a4e9f4904d4a54ea0aa5912d12324",
+          "defaults": {
+            "model": "gpt-6.2-sol",
+            "model_reasoning_effort": "high"
+          }
+        },
+        "log-reader.toml": {
+          "sha256": "27ab5d7eb8079804c18c0a2da9721b387e6b06064ac7263cfaf2944ccc119dc7",
+          "defaults": {
+            "model": "gpt-6.1-terra",
+            "model_reasoning_effort": "low"
+          }
+        }
+      }
+    },
+    "codex/pro-200/no/economy": {
+      "settings": {
+        "model": "gpt-6.2-sol",
+        "model_reasoning_effort": "high",
+        "agents": {
+          "enabled": true,
+          "default_subagent_model": "gpt-6.1-terra",
+          "default_subagent_reasoning_effort": "medium",
+          "max_concurrent_threads_per_session": 6
+        }
+      },
+      "block_sha256": "a6dad0a47a7275bdde1499c3914ccd5371c550e620132ce90abdbc545688c991",
+      "agents": {
+        "Explore.toml": {
+          "sha256": "0d7df5a894c55c390bfa5fc4bb14974e10e824edb8dfd59a6f31f1153c165bd6",
+          "defaults": {
+            "model": "gpt-6.1-terra",
+            "model_reasoning_effort": "low"
+          }
+        },
+        "ai-discovery.toml": {
+          "sha256": "032d9039ab6a5d7ec4660c3f5ec2f19f4252c9cacb841c17d0de4a7da0c0907c",
+          "defaults": {
+            "model": "gpt-6.1-terra",
+            "model_reasoning_effort": "low"
+          }
+        },
+        "ai-reviewer.toml": {
+          "sha256": "8c1528ae579db66d0f3ef1e2517d93f7c84800b8525cf18aaf4d396a57ba59aa",
+          "defaults": {
+            "model": "gpt-6.2-sol",
+            "model_reasoning_effort": "high"
+          }
+        },
+        "architect.toml": {
+          "sha256": "d54f76c3f40df40477445945e43f5505d17a4e9f4904d4a54ea0aa5912d12324",
+          "defaults": {
+            "model": "gpt-6.2-sol",
+            "model_reasoning_effort": "high"
+          }
+        },
+        "log-reader.toml": {
+          "sha256": "27ab5d7eb8079804c18c0a2da9721b387e6b06064ac7263cfaf2944ccc119dc7",
+          "defaults": {
+            "model": "gpt-6.1-terra",
+            "model_reasoning_effort": "low"
+          }
+        }
+      }
+    },
+    "codex/pro-500/no/default": {
+      "settings": {
+        "model": "gpt-6.2-sol",
+        "model_reasoning_effort": "high",
+        "agents": {
+          "enabled": true,
+          "default_subagent_model": "gpt-6.1-terra",
+          "default_subagent_reasoning_effort": "medium",
+          "max_concurrent_threads_per_session": 6
+        }
+      },
+      "block_sha256": "fb3391f3950264274ab740f62bdd937bce82f0b92549004efc7b5e1b8b1b94fe",
+      "agents": {
+        "Explore.toml": {
+          "sha256": "0d7df5a894c55c390bfa5fc4bb14974e10e824edb8dfd59a6f31f1153c165bd6",
+          "defaults": {
+            "model": "gpt-6.1-terra",
+            "model_reasoning_effort": "low"
+          }
+        },
+        "ai-discovery.toml": {
+          "sha256": "032d9039ab6a5d7ec4660c3f5ec2f19f4252c9cacb841c17d0de4a7da0c0907c",
+          "defaults": {
+            "model": "gpt-6.1-terra",
+            "model_reasoning_effort": "low"
+          }
+        },
+        "ai-reviewer.toml": {
+          "sha256": "8c1528ae579db66d0f3ef1e2517d93f7c84800b8525cf18aaf4d396a57ba59aa",
+          "defaults": {
+            "model": "gpt-6.2-sol",
+            "model_reasoning_effort": "high"
+          }
+        },
+        "architect.toml": {
+          "sha256": "d54f76c3f40df40477445945e43f5505d17a4e9f4904d4a54ea0aa5912d12324",
+          "defaults": {
+            "model": "gpt-6.2-sol",
+            "model_reasoning_effort": "high"
+          }
+        },
+        "log-reader.toml": {
+          "sha256": "27ab5d7eb8079804c18c0a2da9721b387e6b06064ac7263cfaf2944ccc119dc7",
+          "defaults": {
+            "model": "gpt-6.1-terra",
+            "model_reasoning_effort": "low"
+          }
+        }
+      }
+    },
+    "codex/pro-500/no/economy": {
+      "settings": {
+        "model": "gpt-6.2-sol",
+        "model_reasoning_effort": "high",
+        "agents": {
+          "enabled": true,
+          "default_subagent_model": "gpt-6.1-terra",
+          "default_subagent_reasoning_effort": "medium",
+          "max_concurrent_threads_per_session": 6
+        }
+      },
+      "block_sha256": "fb3391f3950264274ab740f62bdd937bce82f0b92549004efc7b5e1b8b1b94fe",
+      "agents": {
+        "Explore.toml": {
+          "sha256": "0d7df5a894c55c390bfa5fc4bb14974e10e824edb8dfd59a6f31f1153c165bd6",
+          "defaults": {
+            "model": "gpt-6.1-terra",
+            "model_reasoning_effort": "low"
+          }
+        },
+        "ai-discovery.toml": {
+          "sha256": "032d9039ab6a5d7ec4660c3f5ec2f19f4252c9cacb841c17d0de4a7da0c0907c",
+          "defaults": {
+            "model": "gpt-6.1-terra",
+            "model_reasoning_effort": "low"
+          }
+        },
+        "ai-reviewer.toml": {
+          "sha256": "8c1528ae579db66d0f3ef1e2517d93f7c84800b8525cf18aaf4d396a57ba59aa",
+          "defaults": {
+            "model": "gpt-6.2-sol",
+            "model_reasoning_effort": "high"
+          }
+        },
+        "architect.toml": {
+          "sha256": "d54f76c3f40df40477445945e43f5505d17a4e9f4904d4a54ea0aa5912d12324",
+          "defaults": {
+            "model": "gpt-6.2-sol",
+            "model_reasoning_effort": "high"
+          }
+        },
+        "log-reader.toml": {
+          "sha256": "27ab5d7eb8079804c18c0a2da9721b387e6b06064ac7263cfaf2944ccc119dc7",
+          "defaults": {
+            "model": "gpt-6.1-terra",
+            "model_reasoning_effort": "low"
+          }
+        }
+      }
+    },
+    "codex/business/no/default": {
+      "settings": {
+        "model": "gpt-6.2-sol",
+        "model_reasoning_effort": "high",
+        "agents": {
+          "enabled": true,
+          "default_subagent_model": "gpt-6.1-terra",
+          "default_subagent_reasoning_effort": "medium",
+          "max_concurrent_threads_per_session": 6
+        }
+      },
+      "block_sha256": "53412d0c5ebf83f300e5b951ccae20640715548979daadd2fafa005188fe5593",
+      "agents": {
+        "Explore.toml": {
+          "sha256": "0d7df5a894c55c390bfa5fc4bb14974e10e824edb8dfd59a6f31f1153c165bd6",
+          "defaults": {
+            "model": "gpt-6.1-terra",
+            "model_reasoning_effort": "low"
+          }
+        },
+        "ai-discovery.toml": {
+          "sha256": "032d9039ab6a5d7ec4660c3f5ec2f19f4252c9cacb841c17d0de4a7da0c0907c",
+          "defaults": {
+            "model": "gpt-6.1-terra",
+            "model_reasoning_effort": "low"
+          }
+        },
+        "ai-reviewer.toml": {
+          "sha256": "8c1528ae579db66d0f3ef1e2517d93f7c84800b8525cf18aaf4d396a57ba59aa",
+          "defaults": {
+            "model": "gpt-6.2-sol",
+            "model_reasoning_effort": "high"
+          }
+        },
+        "architect.toml": {
+          "sha256": "d54f76c3f40df40477445945e43f5505d17a4e9f4904d4a54ea0aa5912d12324",
+          "defaults": {
+            "model": "gpt-6.2-sol",
+            "model_reasoning_effort": "high"
+          }
+        },
+        "log-reader.toml": {
+          "sha256": "27ab5d7eb8079804c18c0a2da9721b387e6b06064ac7263cfaf2944ccc119dc7",
+          "defaults": {
+            "model": "gpt-6.1-terra",
+            "model_reasoning_effort": "low"
+          }
+        }
+      }
+    },
+    "codex/business/no/economy": {
+      "settings": {
+        "model": "gpt-6.2-sol",
+        "model_reasoning_effort": "high",
+        "agents": {
+          "enabled": true,
+          "default_subagent_model": "gpt-6.1-terra",
+          "default_subagent_reasoning_effort": "medium",
+          "max_concurrent_threads_per_session": 6
+        }
+      },
+      "block_sha256": "53412d0c5ebf83f300e5b951ccae20640715548979daadd2fafa005188fe5593",
+      "agents": {
+        "Explore.toml": {
+          "sha256": "0d7df5a894c55c390bfa5fc4bb14974e10e824edb8dfd59a6f31f1153c165bd6",
+          "defaults": {
+            "model": "gpt-6.1-terra",
+            "model_reasoning_effort": "low"
+          }
+        },
+        "ai-discovery.toml": {
+          "sha256": "032d9039ab6a5d7ec4660c3f5ec2f19f4252c9cacb841c17d0de4a7da0c0907c",
+          "defaults": {
+            "model": "gpt-6.1-terra",
+            "model_reasoning_effort": "low"
+          }
+        },
+        "ai-reviewer.toml": {
+          "sha256": "8c1528ae579db66d0f3ef1e2517d93f7c84800b8525cf18aaf4d396a57ba59aa",
+          "defaults": {
+            "model": "gpt-6.2-sol",
+            "model_reasoning_effort": "high"
+          }
+        },
+        "architect.toml": {
+          "sha256": "d54f76c3f40df40477445945e43f5505d17a4e9f4904d4a54ea0aa5912d12324",
+          "defaults": {
+            "model": "gpt-6.2-sol",
+            "model_reasoning_effort": "high"
+          }
+        },
+        "log-reader.toml": {
+          "sha256": "27ab5d7eb8079804c18c0a2da9721b387e6b06064ac7263cfaf2944ccc119dc7",
+          "defaults": {
+            "model": "gpt-6.1-terra",
+            "model_reasoning_effort": "low"
+          }
+        }
+      }
+    },
+    "codex/balanced-max/no/default": {
+      "settings": {
+        "model": "gpt-6.2-sol",
+        "model_reasoning_effort": "high",
+        "agents": {
+          "enabled": true,
+          "default_subagent_model": "gpt-6.1-terra",
+          "default_subagent_reasoning_effort": "medium",
+          "max_concurrent_threads_per_session": 6
+        }
+      },
+      "block_sha256": "3d16b7a814f002579df618b844054288554776c2f58cf0bc5069817a279399a6",
+      "agents": {
+        "Explore.toml": {
+          "sha256": "a216f25773a4f89aa9f06f5f49406528832970b47957adc4f619c2c20ca70286",
+          "defaults": {
+            "model": "gpt-6-luna",
+            "model_reasoning_effort": "low"
+          }
+        },
+        "ai-discovery.toml": {
+          "sha256": "032d9039ab6a5d7ec4660c3f5ec2f19f4252c9cacb841c17d0de4a7da0c0907c",
+          "defaults": {
+            "model": "gpt-6.1-terra",
+            "model_reasoning_effort": "low"
+          }
+        },
+        "ai-reviewer.toml": {
+          "sha256": "8c1528ae579db66d0f3ef1e2517d93f7c84800b8525cf18aaf4d396a57ba59aa",
+          "defaults": {
+            "model": "gpt-6.2-sol",
+            "model_reasoning_effort": "high"
+          }
+        },
+        "architect.toml": {
+          "sha256": "d54f76c3f40df40477445945e43f5505d17a4e9f4904d4a54ea0aa5912d12324",
+          "defaults": {
+            "model": "gpt-6.2-sol",
+            "model_reasoning_effort": "high"
+          }
+        },
+        "log-reader.toml": {
+          "sha256": "f87e7c32a3f6b1b1588f95f824955bd42be293e9abbd42cb829c5dfc01f2e2cc",
+          "defaults": {
+            "model": "gpt-6-luna",
+            "model_reasoning_effort": "low"
+          }
+        }
+      }
+    },
+    "codex/balanced-max/no/economy": {
+      "settings": {
+        "model": "gpt-6.2-sol",
+        "model_reasoning_effort": "high",
+        "agents": {
+          "enabled": true,
+          "default_subagent_model": "gpt-6.1-terra",
+          "default_subagent_reasoning_effort": "medium",
+          "max_concurrent_threads_per_session": 6
+        }
+      },
+      "block_sha256": "3d16b7a814f002579df618b844054288554776c2f58cf0bc5069817a279399a6",
+      "agents": {
+        "Explore.toml": {
+          "sha256": "a216f25773a4f89aa9f06f5f49406528832970b47957adc4f619c2c20ca70286",
+          "defaults": {
+            "model": "gpt-6-luna",
+            "model_reasoning_effort": "low"
+          }
+        },
+        "ai-discovery.toml": {
+          "sha256": "032d9039ab6a5d7ec4660c3f5ec2f19f4252c9cacb841c17d0de4a7da0c0907c",
+          "defaults": {
+            "model": "gpt-6.1-terra",
+            "model_reasoning_effort": "low"
+          }
+        },
+        "ai-reviewer.toml": {
+          "sha256": "8c1528ae579db66d0f3ef1e2517d93f7c84800b8525cf18aaf4d396a57ba59aa",
+          "defaults": {
+            "model": "gpt-6.2-sol",
+            "model_reasoning_effort": "high"
+          }
+        },
+        "architect.toml": {
+          "sha256": "d54f76c3f40df40477445945e43f5505d17a4e9f4904d4a54ea0aa5912d12324",
+          "defaults": {
+            "model": "gpt-6.2-sol",
+            "model_reasoning_effort": "high"
+          }
+        },
+        "log-reader.toml": {
+          "sha256": "f87e7c32a3f6b1b1588f95f824955bd42be293e9abbd42cb829c5dfc01f2e2cc",
+          "defaults": {
+            "model": "gpt-6-luna",
+            "model_reasoning_effort": "low"
+          }
+        }
+      }
+    }
+  }
+}

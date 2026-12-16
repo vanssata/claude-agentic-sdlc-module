@@ -22,6 +22,26 @@ from rr_state import questions as rr_questions, questions_cmd as rr_questions_cm
 class TestModes(Base):
     """R3: the mode table, enforced by close."""
 
+    def _close_with_planner_request(self, in_progress):
+        self.p.start()
+        state = self.p.state()
+        state["planner_request"] = {"step_id": "s1", "reason": "premise_disproved"}
+        if in_progress:
+            state["steps"] = [{"id": "s1", "status": "in_progress"}]
+        with open(self.p.state_file(), "w", encoding="utf-8") as fh:
+            json.dump(state, fh)
+        done = self.p.run("close")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("planner", done.stderr.lower())
+        self.assertEqual(self.p.state()["steps"], state["steps"])
+        self.p.ok("close", "--abandon")
+
+    def test_close_refuses_planner_request_single_scope(self):
+        self._close_with_planner_request(False)
+
+    def test_close_refuses_planner_request_in_progress(self):
+        self._close_with_planner_request(True)
+
     def test_light_closes_without_a_review(self):
         self.p.start()
         self.p.write("src/widget.py", "x = 2\n")

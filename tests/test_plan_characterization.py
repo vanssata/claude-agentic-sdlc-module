@@ -6,11 +6,15 @@ green on the unchanged tree (s1); s3 moved the pinned values on purpose, and eac
 marked "WP2:" below, so the diff of this file shows exactly what changed.
 """
 import concurrent.futures
+import hashlib
 import json
 import os
+import pathlib
 import shutil
 import subprocess
 import sys
+import tempfile
+import tomllib
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -18,6 +22,276 @@ from test_profile_detect import Home, write  # noqa: E402  pylint: disable=wrong
 
 MAX20_ACCOUNT = {"oauthAccount": {"organizationType": "claude_max", "organizationRateLimitTier": "default_claude_max_20x"}}
 MAX5_ACCOUNT = {"oauthAccount": {"organizationType": "claude_max", "organizationRateLimitTier": "default_claude_max_5x"}}
+
+
+def capture_release_render(runtime, plan, fable, context):
+    """Capture only managed model settings and hashes from an isolated clean install."""
+    root = pathlib.Path(__file__).resolve().parent.parent
+    with tempfile.TemporaryDirectory() as tmp:
+        home = pathlib.Path(tmp)
+        target = home / runtime
+        env = {"PATH": os.environ.get("PATH", os.defpath), "HOME": tmp,
+               "CLAUDE_DIR": str(home / "claude"), "CODEX_DIR": str(home / "codex")}
+        args = ["node", str(root / "bin/riskrails.js"), "--target", runtime, "--context", context, "--yes"]
+        args += ["--plan", plan, "--fable", fable] if runtime == "claude" else ["--codex-plan", plan]
+        subprocess.run(args, cwd=tmp, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, check=True)
+        if runtime == "claude":
+            settings = json.loads((target / "settings.json").read_text(encoding="utf-8"))
+            keys = ("model", "availableModels", "fallbackModel", "effortLevel", "modelSettings", "autoCompactWindow")
+            block = target / "CLAUDE.md"
+        else:
+            settings = tomllib.loads((target / "config.toml").read_text(encoding="utf-8"))
+            keys = ("model", "model_reasoning_effort", "agents")
+            block = target / "AGENTS.md"
+
+        def digest(data):
+            return hashlib.sha256(data.replace(tmp.encode(), b"<HOME>")).hexdigest()
+
+        content = block.read_bytes()
+        start, end = b"<!-- riskrails:start -->", b"<!-- riskrails:end -->"
+        content = content[content.index(start):content.index(end) + len(end)]
+        agents = {}
+        for p in sorted((target / "agents").iterdir()):
+            if not p.is_file():
+                continue
+            data = p.read_bytes()
+            if runtime == "codex":
+                fields = tomllib.loads(data.decode())
+                defaults = {k: fields[k] for k in ("model", "model_reasoning_effort") if k in fields}
+            else:
+                frontmatter = data.decode().split("---", 2)[1]
+                defaults = dict(line.split(":", 1) for line in frontmatter.splitlines()
+                                if line.startswith(("model:", "effort:")))
+                defaults = {k: v.strip() for k, v in defaults.items()}
+            agents[p.name] = {"sha256": digest(data), "defaults": defaults}
+        return {"settings": {k: settings[k] for k in keys if k in settings},
+                "block_sha256": digest(content), "agents": agents}
+
+
+def capture_release_baseline():
+    entries = {}
+    plans = (("claude", ("pro", "team-pro", "team-max", "max", "ultra", "balanced-max")),
+             ("codex", ("free", "go", "plus", "pro-100", "pro-200", "pro-500", "business", "balanced-max")))
+    for runtime, names in plans:
+        for plan in names:
+            fables = ("yes", "no") if runtime == "claude" and plan in ("team-max", "max", "ultra") else ("no",)
+            for fable in fables:
+                for context in ("default", "economy"):
+                    entries["/".join((runtime, plan, fable, context))] = capture_release_render(runtime, plan, fable, context)
+    return {"version": 1, "release": "4.8.0",
+            "normalization": "Replace the disposable HOME path with <HOME> before SHA-256; block hashes include markers but exclude surrounding text.",
+            "entries": entries}
+
+
+class ReleaseBaseline(unittest.TestCase):
+    def test_old_pro_homes_upgrade_from_verified_legacy_fingerprints(self):
+        root = pathlib.Path(__file__).resolve().parent.parent
+        baseline = json.loads((root / "bin/model-defaults.json").read_text())
+        with tempfile.TemporaryDirectory() as tmp:
+            base = pathlib.Path(tmp)
+            source = base / "old-source"
+            source.mkdir()
+            for name in ("bin", "profiles", "scripts", "skills", "agents", "hooks", "instructions", "ai", "codex", ".claude-plugin", ".codex-plugin"):
+                shutil.copytree(root / name, source / name, ignore=shutil.ignore_patterns("__pycache__"))
+            for name in ("package.json", "settings.common.json", "settings.gate.json", "hooks.json"):
+                shutil.copy2(root / name, source / name)
+            for plan in ("pro-100", "pro-200", "pro-500"):
+                profile_path = source / "profiles" / ("codex-" + plan + ".json")
+                profile = json.loads(profile_path.read_text())
+                profile["session"]["model"] = "gpt-6.2-sol"
+                profile["tiers"]["FAST"]["model"] = "gpt-6.1-terra"
+                profile["tiers"]["EXPERT"]["model"] = "gpt-6.2-astra"
+                profile["labels"] = {"gpt-6.1-terra": "Terra", "gpt-6.2-sol": "Sol", "gpt-6.2-astra": "Astra"}
+                profile_path.write_text(json.dumps(profile))
+                home = base / plan
+                home.mkdir()
+                target = home / "codex"
+                env = {"PATH": os.environ.get("PATH", os.defpath), "HOME": str(home), "CODEX_DIR": str(target)}
+                args = ["--target", "codex", "--codex-plan", plan, "--yes"]
+                subprocess.run(["node", str(source / "bin/riskrails.js"), *args], cwd=home, env=env, capture_output=True, check=True)
+                old = baseline["entries"]["codex/" + plan + "/no/default"]
+                def digest(data):
+                    return hashlib.sha256(data.replace(str(home).encode(), b"<HOME>")).hexdigest()
+                block = (target / "AGENTS.md").read_bytes()
+                start, end = b"<!-- riskrails:start -->", b"<!-- riskrails:end -->"
+                block = block[block.index(start):block.index(end) + len(end)]
+                self.assertEqual(digest(block), old["block_sha256"], plan)
+                for name, record in old["agents"].items():
+                    self.assertEqual(digest((target / "agents" / name).read_bytes()), record["sha256"], (plan, name))
+                installed_profile = target / "riskrails/profile.json"
+                installed = json.loads(installed_profile.read_text())
+                installed.pop("managed", None)
+                installed_profile.write_text(json.dumps(installed))
+                upgraded = subprocess.run(["node", str(root / "bin/riskrails.js"), *args], cwd=home, env=env, capture_output=True, text=True)
+                self.assertEqual(upgraded.returncode, 0, upgraded.stderr)
+                self.assertEqual(tomllib.loads((target / "config.toml").read_text())["model"], "gpt-6.3-astra")
+                self.assertEqual(tomllib.loads((target / "agents/Explore.toml").read_text())["model"], "gpt-6-luna")
+
+    def test_baseline_matches_clean_installs(self):
+        path = pathlib.Path(__file__).resolve().parent.parent / "bin/model-defaults.json"
+        legacy = json.loads(path.read_text(encoding="utf-8"))
+        current = capture_release_baseline()
+        self.assertEqual({k: v for k, v in legacy.items() if k != "entries"},
+                         {k: v for k, v in current.items() if k != "entries"})
+        for key, old in legacy["entries"].items():
+            new = current["entries"][key]
+            runtime, plan, fable, _context = key.split("/")
+            if runtime == "claude" and plan in ("max", "ultra", "team-max"):
+                self.assertEqual(old["settings"]["model"], "claude-opus-5-5[1m]", key)
+                self.assertEqual(new["settings"]["model"], "fable[1m]" if fable == "yes" else "claude-opus-5-5[1m]", key)
+                self.assertEqual(new["agents"]["architect.md"]["defaults"],
+                                 {"model": "fable[1m]" if fable == "yes" else "opus", "effort": "high"}, key)
+                continue
+            if key.split("/")[0:2] not in [["codex", p] for p in ("pro-100", "pro-200", "pro-500")]:
+                self.assertEqual(old, new, key)
+                continue
+            self.assertEqual(old["settings"]["model"], "gpt-6.2-sol", key)
+            self.assertEqual(new["settings"]["model"], "gpt-6.3-astra", key)
+            self.assertEqual(old["agents"]["Explore.toml"]["defaults"]["model"], "gpt-6.1-terra", key)
+            self.assertEqual(new["agents"]["Explore.toml"]["defaults"]["model"], "gpt-6-luna", key)
+
+    def test_old_claude_homes_upgrade_from_verified_legacy_fingerprints(self):
+        root = pathlib.Path(__file__).resolve().parent.parent
+        baseline = json.loads((root / "bin/model-defaults.json").read_text())
+        with tempfile.TemporaryDirectory() as tmp:
+            base = pathlib.Path(tmp)
+            for plan in ("max", "ultra", "team-max"):
+                for fable in ("yes", "no"):
+                    home = base / (plan + "-" + fable)
+                    home.mkdir()
+                    target = home / ".claude"
+                    env = {"PATH": os.environ.get("PATH", os.defpath), "HOME": str(home), "CLAUDE_DIR": str(target)}
+                    args = ["--target", "claude", "--plan", plan, "--fable", fable, "--yes"]
+                    subprocess.run(["node", str(root / "bin/riskrails.js"), *args], cwd=home, env=env, capture_output=True, check=True)
+                    old = baseline["entries"]["claude/" + plan + "/" + fable + "/default"]
+                    settings = json.loads((target / "settings.json").read_text())
+                    settings.update(old["settings"])
+                    (target / "settings.json").write_text(json.dumps(settings))
+                    installed_profile = target / "riskrails/profile.json"
+                    installed = json.loads(installed_profile.read_text())
+                    installed.pop("managed", None)
+                    installed_profile.write_text(json.dumps(installed))
+                    upgraded = subprocess.run(["node", str(root / "bin/riskrails.js"), *args], cwd=home, env=env, capture_output=True, text=True)
+                    self.assertEqual(upgraded.returncode, 0, upgraded.stderr)
+                    settings = json.loads((target / "settings.json").read_text())
+                    self.assertEqual(settings["model"], "fable[1m]" if fable == "yes" else "claude-opus-5-5[1m]")
+                    self.assertNotIn("claude-fable-5-1", settings["modelSettings"])
+                    self.assertNotIn("claude-sonnet-5", settings["modelSettings"])
+                    self.assertNotIn("claude-haiku-4-5-20251001", settings["modelSettings"])
+
+
+class InstallerLegacyCharacterization(unittest.TestCase):
+    def test_codex_known_drift_preserves_existing_record_until_choice(self):
+        root = pathlib.Path(__file__).resolve().parent.parent
+        home = Home("codex", {"auth": {"auth_mode": "chatgpt", "tokens": {"id_token": "<jwt:plus>"}},
+                              "installed": {"plan": "pro-100", "plugin_version": "4.3.0"}})
+        self.addCleanup(home.close)
+        path = pathlib.Path(home.codex) / "riskrails/profile.json"
+        before = path.read_bytes()
+        env = dict(home.env, CODEX_DIR=home.codex)
+        cmd = ["node", str(root / "bin/riskrails.js"), "--target", "codex", "--yes"]
+        done = subprocess.run(cmd, env=env, cwd=home.home, capture_output=True, text=True, check=False)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("drift", done.stderr)
+        self.assertIn("--codex-plan", done.stderr)
+        self.assertEqual(path.read_bytes(), before)
+        detected = json.loads(home.run("profile", "detect", "--runtime", "codex", "--json").stdout)
+        self.assertEqual(detected["status"], "drift")
+        write(str(path.parent / "drift-ack.json"), {"codex": {"fingerprint": detected["live"]["fingerprint"], "kept": "pro-100"}})
+        accepted = subprocess.run(cmd + ["--dry-run"], env=env, cwd=home.home, capture_output=True, text=True, check=False)
+        self.assertEqual(accepted.returncode, 0, accepted.stderr)
+        self.assertIn("plan=pro-100", accepted.stdout)
+
+    def test_claude_equivalent_and_non_equivalent_drift_follow_detection(self):
+        root = pathlib.Path(__file__).resolve().parent.parent
+        for installed, expected in (("max", 0), ("pro", 1)):
+            with self.subTest(installed=installed):
+                home = Home("claude", {"account": MAX20_ACCOUNT, "installed": {"plan": installed}})
+                self.addCleanup(home.close)
+                env = dict(home.env, CLAUDE_DIR=home.claude)
+                done = subprocess.run(["node", str(root / "bin/riskrails.js"), "--target", "claude", "--yes", "--dry-run"],
+                                      env=env, cwd=home.home, capture_output=True, text=True, check=False)
+                self.assertEqual(done.returncode, expected, done.stderr)
+                self.assertIn("plan=ultra" if expected == 0 else "drift", done.stdout if expected == 0 else done.stderr)
+
+    def test_target_versions_are_checked_only_for_prospective_models(self):
+        root = pathlib.Path(__file__).resolve().parent.parent
+        with tempfile.TemporaryDirectory() as tmp:
+            base = pathlib.Path(tmp)
+            source = base / "source"
+            source.mkdir()
+            for name in ("bin", "profiles", "scripts", "skills", "agents", "hooks", "instructions", "ai", "codex",
+                         ".claude-plugin", ".codex-plugin"):
+                shutil.copytree(root / name, source / name, ignore=shutil.ignore_patterns("__pycache__"))
+            for name in ("package.json", "settings.common.json", "settings.gate.json", "hooks.json"):
+                shutil.copy2(root / name, source / name)
+            profile_path = source / "profiles/codex-pro-200.json"
+            profile = json.loads(profile_path.read_text())
+            profile["session"]["model"] = "gpt-6.3-astra"
+            profile_path.write_text(json.dumps(profile))
+            stub = base / "bin"
+            stub.mkdir()
+            executable = stub / "codex"
+            executable.write_text("#!/bin/sh\necho 'codex-cli 0.177.0'\n")
+            executable.chmod(0o755)
+            env = {"PATH": str(stub) + os.pathsep + os.environ.get("PATH", os.defpath), "HOME": tmp,
+                   "CODEX_DIR": str(base / "codex")}
+            cmd = ["node", str(source / "bin/riskrails.js"), "--target", "codex", "--codex-plan", "pro-200", "--yes"]
+            old = subprocess.run(cmd, env=env, cwd=tmp, capture_output=True, text=True, check=False)
+            self.assertNotEqual(old.returncode, 0)
+            self.assertIn("0.177.1", old.stderr)
+            self.assertFalse((base / "codex/config.toml").exists())
+            executable.write_text("#!/bin/sh\necho 'codex-cli 0.177.1'\n")
+            current = subprocess.run(cmd + ["--dry-run"], env=env, cwd=tmp, capture_output=True, text=True, check=False)
+            self.assertEqual(current.returncode, 0, current.stderr)
+            self.assertIn("entitlement unverified", current.stderr)
+            executable.write_text("#!/bin/sh\nexit 1\n")
+            unknown = subprocess.run(cmd + ["--dry-run"], env=env, cwd=tmp, capture_output=True, text=True, check=False)
+            self.assertEqual(unknown.returncode, 0, unknown.stderr)
+            self.assertIn("version and entitlement unverified", unknown.stderr)
+            max_path = source / "profiles/max.json"
+            maximum = json.loads(max_path.read_text())
+            maximum["modelSettings"]["claude-fable-5-2"] = {"effortLevel": "high"}
+            max_path.write_text(json.dumps(maximum))
+            executable = stub / "claude"
+            executable.write_text("#!/bin/sh\necho '2.1.320 (Claude Code)'\n")
+            executable.chmod(0o755)
+            env["CLAUDE_DIR"] = str(base / "claude")
+            cmd = ["node", str(source / "bin/riskrails.js"), "--target", "claude", "--plan", "max", "--fable", "yes", "--yes"]
+            old = subprocess.run(cmd, env=env, cwd=tmp, capture_output=True, text=True, check=False)
+            self.assertNotEqual(old.returncode, 0)
+            self.assertIn("2.1.321", old.stderr)
+            self.assertFalse((base / "claude/settings.json").exists())
+            executable.write_text("#!/bin/sh\necho '2.1.321 (Claude Code)'\n")
+            current = subprocess.run(cmd + ["--dry-run"], env=env, cwd=tmp, capture_output=True, text=True, check=False)
+            self.assertEqual(current.returncode, 0, current.stderr)
+            self.assertIn("entitlement unverified", current.stderr)
+
+    def test_fable_omitted_preserves_opt_out_and_explicit_auto_recomputes(self):
+        root = pathlib.Path(__file__).resolve().parent.parent
+        for extra in ([], ["--fable", "auto"]):
+            with self.subTest(extra=extra), tempfile.TemporaryDirectory() as tmp:
+                env = {"PATH": os.environ.get("PATH", os.defpath), "HOME": tmp,
+                       "CLAUDE_DIR": str(pathlib.Path(tmp) / "claude")}
+                cmd = ["node", str(root / "bin/riskrails.js"), "--target", "claude", "--plan", "max", "--yes"]
+                subprocess.run(cmd + ["--fable", "no"], env=env, cwd=tmp, stdout=subprocess.DEVNULL, check=True)
+                subprocess.run(cmd + extra, env=env, cwd=tmp, stdout=subprocess.DEVNULL, check=True)
+                profile = json.loads((pathlib.Path(tmp) / "claude/riskrails/profile.json").read_text())
+                self.assertIs(profile["fable"], bool(extra))
+
+    def test_separate_runtime_install_orders_keep_both_profiles(self):
+        root = pathlib.Path(__file__).resolve().parent.parent
+        for order in (("claude", "codex"), ("codex", "claude")):
+            with self.subTest(order=order), tempfile.TemporaryDirectory() as tmp:
+                env = {"PATH": os.environ.get("PATH", os.defpath), "HOME": tmp,
+                       "CLAUDE_DIR": str(pathlib.Path(tmp) / "claude"), "CODEX_DIR": str(pathlib.Path(tmp) / "codex")}
+                for runtime in order:
+                    args = ["--plan", "pro"] if runtime == "claude" else ["--codex-plan", "pro-200"]
+                    subprocess.run(["node", str(root / "bin/riskrails.js"), "--target", runtime, "--yes"] + args,
+                                   env=env, cwd=tmp, stdout=subprocess.DEVNULL, check=True)
+                for runtime, plan in (("claude", "pro"), ("codex", "pro-200")):
+                    profile = json.loads((pathlib.Path(tmp) / runtime / "riskrails/profile.json").read_text())
+                    self.assertEqual(profile["plan"], plan)
 
 
 def detect(case, runtime="claude"):
@@ -151,13 +425,11 @@ class OlderInstall(unittest.TestCase):
                 done = subprocess.run(["node", os.path.join(self.ROOT, "bin", "riskrails.js"), "--target", "codex", "--yes"],
                                       env=env, cwd=home.home, capture_output=True, text=True, check=False,
                                       stdin=subprocess.DEVNULL)
-                self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertNotEqual(done.returncode, 0, done.stderr)
+                self.assertIn("--codex-plan", done.stderr)
                 with open(os.path.join(home.codex, "riskrails", "profile.json"), encoding="utf-8") as fh:
                     prof = json.load(fh)
-                want = json.loads(subprocess.run(
-                    [sys.executable, "-I", os.path.join(self.ROOT, "scripts", "resolve-profile.py"), "codex-pro-200",
-                     "--print", "agentic"], capture_output=True, text=True, check=True).stdout)
-                self.assertEqual((prof["plan"], prof["tiers"], prof["budgets"]), ("pro", want["tiers"], want["budgets"]))
+                self.assertEqual(prof["plan"], "pro")
                 out = json.loads(home.run("profile", "detect", "--runtime", "codex", "--json").stdout)
                 self.assertEqual(out["status"], status)
 
@@ -219,6 +491,10 @@ class InstallerAgrees(unittest.TestCase):
             done_all = list(pool.map(dry_run, wanted))
         for case, done in zip(wanted, done_all):
             with self.subTest(case["name"]):
+                if runtime == "codex" and (case["expect"].get("raw", "").lower() == "pro" or case["name"] == "plus installed, pro account"):
+                    self.assertNotEqual(done.returncode, 0)
+                    self.assertIn("--codex-plan", done.stderr)
+                    continue
                 self.assertIn("%s: %s (" % (label, case["expect"]["plan"]), done.stderr, done.stderr + done.stdout)
 
     def test_claude_cases(self):

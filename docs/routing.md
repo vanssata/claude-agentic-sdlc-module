@@ -1,5 +1,17 @@
 # Runtimes and model routing
 
+The client session model and the installed agent tiers are separate choices.
+Catalog confirmation and an eligible explicit plan selection govern premium
+defaults; a catalog listing alone does not guarantee account access. Google
+Antigravity continues to manage its own routing, and the update notice remains
+independent of the catalog.
+
+Availability fallback applies to eligible child launches, not the parent
+session. If the parent reaches a limit, switch to an available model or wait
+for reset, then resume the same task with its scope, evidence and approvals.
+Quota, a missing model or overload does not establish a code regression; a
+poor answer follows the normal escalation rules, not a cheaper retry.
+
 The tiers are the contract; the models are the implementation. A task names
 tiers — FAST, BALANCED, STRONG, EXPERT — and the installed profile says which
 model each tier is on this plan and this runtime. `state.py profile --tier
@@ -35,8 +47,8 @@ each tier resolves to.
 | FAST | `haiku` | Terra (`gpt-6.1-terra`); Luna on BalancedMax |
 | BALANCED | `sonnet` | Terra |
 | STRONG | `opus` | Sol (`gpt-6.2-sol`) |
-| EXPERT | Fable 5.1 [1m] on `architect`; Opus without Fable | Astra (`gpt-6.2-astra`) |
-| session | Opus 5.5 [1m] at `medium` on Max; `opusplan` on Pro | Sol at `high` on Pro, `medium` on Plus |
+| EXPERT | Fable 5.2 on eligible plans; Opus without Fable | Astra 6.3 on Pro |
+| session | Fable at `high` on eligible plans when enabled; `opusplan` on Pro | Astra 6.3 at `high` on Pro, Sol at `medium` on Plus |
 
 A repository can carry both instruction files over one `.ai/` tree. The task
 state is `.ai/state/state.json` either way, so a task started in one runtime
@@ -66,7 +78,7 @@ your machine unless the project shares its record (`state.py memory enable
 | FAST | `haiku`, `low` | Terra, `low` | reading and running: file search, inventories, logs, test output (`Explore`, `log-reader`) |
 | BALANCED | `sonnet`, `low`–`medium` | Terra, `medium` | discovery with judgement (`ai-discovery`), the review in guarded mode, the implementers and fixers of a batch build |
 | STRONG | `opus`, `high` | Sol, `high` | the review in full mode, security review, `architect` in `/rr-spec`, root cause after a BALANCED diagnosis failed |
-| EXPERT | `opus` at `xhigh` on Max; Fable 5.1 [1m] on `architect`; `opus` at `high` on Pro | Astra, `xhigh` on Pro, `high` on Plus | what STRONG could not settle: an irreversible design with several viable options |
+| EXPERT | Fable at `xhigh` on eligible plans, Opus `high` without Fable | Astra, `xhigh` on Pro, `high` on Plus | what STRONG could not settle: an irreversible design with several viable options |
 
 The main session does the implementation itself, and the planning, the weight,
 the test run and the release are its work too. Every agent definition pins its
@@ -88,7 +100,7 @@ inherits it with the session pinned to Opus 5.5 (200k), no Fable and EXPERT at
 | Plan | Session | FAST | BALANCED | STRONG | EXPERT / `architect` | Compaction |
 |---|---|---|---|---|---|---|
 | `pro`, `team-pro` | `opusplan` at `medium`: Opus in plan mode, Sonnet when executing | haiku | sonnet | opus `high` | opus `high`, pinned, so a Sonnet session cannot weaken it | the model window; 300 000 with `--context economy` |
-| `max`, `team-max` | Opus 5.5 [1m] at `medium` | haiku | sonnet | opus `high` | opus `xhigh`; `architect` on `fable[1m]` at `xhigh` | the model window, near 967k; 800 000 with economy |
+| `max`, `team-max` | Fable [1m] at `high` when enabled, Opus [1m] at `high` otherwise | haiku | sonnet | opus `high` | fable `xhigh` when enabled, opus `high` otherwise | the model window, near 967k; 800 000 with economy |
 | `ultra` (alias `max20`) | as `max` | | | | EXPERT twice per task without asking | as `max` |
 | `balanced-max` | Opus 5.5 (200k) | haiku | sonnet | opus `high` | opus `high`; `architect` inherits the session, no Fable | near 167k |
 
@@ -108,13 +120,15 @@ machine, across both runtimes.
 | Plan | Session | Threads | FAST | BALANCED | STRONG | EXPERT |
 |---|---|---|---|---|---|---|
 | `free`, `go`, `plus` | Sol `medium` | 3 (`free`: 1) | Terra `low` | Terra `medium` | Sol `high` | Astra `high`; `xhigh` never |
-| `pro-100`, `pro-200`, `pro-500`, `business` | Sol `high` | 6 | Terra `low` | Terra `medium` | Sol `high` | Astra `xhigh`, twice per task without asking |
+| `pro-100`, `pro-200`, `pro-500` | Astra 6.3 `high` | 6 | Luna `low` | Terra `medium` | Sol `high` | Astra 6.3 `xhigh`, twice per task without asking |
+| `business` | Sol `high` | 6 | Terra `low` | Terra `medium` | Sol `high` | Astra `xhigh`, twice per task without asking |
 | `balanced-max` | Sol `high` | 6 | Luna `low` | Terra `medium` | Sol `high` | Astra `high` |
 
-The plan is read from `chatgpt_plan_type` in `~/.codex/auth.json`;
-`--codex-plan` overrides it, and an install that cannot tell assumes `pro-200`
-(the former `pro` tables) and says so. A `pro` login does not say which Pro it is, so
-an install recorded as plain `pro` reports drift and you pick `pro-100`, `pro-200` or `pro-500`. Every rendered Codex agent writes an explicit `model`,
+An explicit `--codex-plan` takes precedence. A generic `pro` login keeps a
+previously recorded Pro tier. If the installer cannot resolve a plan from the
+record or `chatgpt_plan_type` in `~/.codex/auth.json`, it asks you to choose.
+With `--yes` it stops before writing. For an old `pro` record, select
+`pro-100`, `pro-200` or `pro-500`. Every rendered Codex agent writes an explicit `model`,
 `model_reasoning_effort` and `sandbox_mode = "read-only"`, because an omitted
 `model` falls back to the Terra `[agents]` default.
 
@@ -131,8 +145,8 @@ trigger, different mechanism.
 `runtime-gate.py` keeps the ladder honest at run time ([hooks.md](hooks.md)):
 while the top model is rate-limited or unreachable, a launch that asks for it
 goes one tier down (Fable → Opus; on Codex an EXPERT launch is rewritten to
-STRONG); from 90% of the weekly limit every Fable launch goes to Opus until the
-reset; an EXPERT launch beyond `expert.max_per_task` asks on Claude and
+STRONG). The overall weekly reading cannot establish the remaining Fable
+allowance. An EXPERT launch beyond `expert.max_per_task` asks on Claude and
 explains on Codex. `runtime-gate.py status` shows the gate, `clear` re-enables
 the top model early. A reroute inside a task is journaled as `model_fallback`,
 and every artefact that names a tier names the model that ran — a gate may

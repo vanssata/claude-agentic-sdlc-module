@@ -27,7 +27,13 @@ function dropOurHooks(hooks, names) {
 function dropSnippet(doc, snippet, path, differs, removed) {
   for (const k of Object.keys(snippet)) {
     if (!(k in doc)) continue;
-    if (isObj(doc[k]) && isObj(snippet[k])) {
+    if (path === '' && k === 'availableModels' && Array.isArray(doc[k]) && Array.isArray(snippet[k])) {
+      const keep = doc[k].filter((item) => !snippet[k].includes(item));
+      if (keep.length !== doc[k].length) {
+        if (keep.length) doc[k] = keep; else delete doc[k];
+        removed.push(k);
+      }
+    } else if (isObj(doc[k]) && isObj(snippet[k])) {
       dropSnippet(doc[k], snippet[k], `${path}${k}.`, differs, removed);
       if (Object.keys(doc[k]).length === 0) delete doc[k];
     } else if (same(doc[k], snippet[k])) { delete doc[k]; removed.push(path + k); }
@@ -82,8 +88,10 @@ function planUninstall(inv) {
     if (!same(doc, inv.settings)) edited.push({ file: 'settings.json', kind: 'json', content: doc, notes, removedKeys: removed, earlier });
     for (const k of differs) kept.push(`settings.json: ${k} differs from what the recorded plan writes; left as it is`);
   }
-  const text = typeof inv.claudeMd === 'string' ? blockRemoved(inv.claudeMd) : null;
+  const text = inv.ownedBlock !== false && typeof inv.claudeMd === 'string' ? blockRemoved(inv.claudeMd) : null;
   if (text !== null) edited.push({ file: 'CLAUDE.md', kind: 'text', content: text, notes: ['the managed block removed'] });
+  if (inv.ownedBlock === false && typeof inv.claudeMd === 'string' && inv.claudeMd.includes(START))
+    kept.push('managed block: ownership cannot be established or it was edited; left as it is');
   if (moved.length === 0 && edited.length === 0) return { moved, edited, kept: [] };
   kept.push('Codex config.toml: values stay', 'the riskrails plugin: stays installed', "every project's .ai/: stays");
   return { moved, edited, kept };

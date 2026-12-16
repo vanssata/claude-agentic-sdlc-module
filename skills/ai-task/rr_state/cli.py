@@ -167,6 +167,7 @@ def main():
     p.add_argument("--option", action="append", default=[]); p.add_argument("--recommend")
     p.add_argument("--context", default=""); p.add_argument("--gate")
     p.add_argument("--batch"); p.add_argument("--topic"); p.add_argument("--by", default="")
+    p.add_argument("--premise-step")
     p.set_defaults(func=questions_cmd.cmd_ask)
 
     p = sub.add_parser("answer"); p.add_argument("assignment", nargs="*")
@@ -257,6 +258,7 @@ def main():
     p.set_defaults(func=start.cmd_start)
 
     p = sub.add_parser("steps"); p.add_argument("--ready", action="store_true")
+    p.add_argument("--diagnose"); p.add_argument("--run", type=int); p.add_argument("--cause")
     p.add_argument("--json", action="store_true"); p.set_defaults(func=steps.cmd_steps)
 
     p = sub.add_parser("batch"); p.add_argument("action", choices=["on", "off"])
@@ -265,6 +267,7 @@ def main():
 
     p = sub.add_parser("verify")
     p.add_argument("--scope", required=True, choices=["step", "suite", "e2e", "all"])
+    p.add_argument("--step")
     p.add_argument("--files", default=""); p.add_argument("--expect", choices=["fail"])
     p.add_argument("--e2e", nargs=2, metavar=("not-applicable", "WHY"))
     p.add_argument("--after-fix", dest="after_fix", default="")
@@ -311,12 +314,13 @@ def main():
         args.func(args, None, rt=rr_runtime.Runtime(name=name))
         return
     root = fs.find_root(args.root)
+    diagnosing = args.command == "steps" and args.diagnose is not None
     rt = rr_runtime.Runtime(name=rr_runtime.detect_runtime(args.runtime, root),
-                            mutating=args.command in MUTATING_COMMANDS)
+                            mutating=args.command in MUTATING_COMMANDS or diagnosing)
     task.route_surface(root, args, rt=rt)
-    if args.command in BLOCKING_COMMANDS and not getattr(args, "abandon", False):
+    if (args.command in BLOCKING_COMMANDS or diagnosing) and not getattr(args, "abandon", False):
         gate.guard_pending(root, args.command, rt=rt)
     # After the guard: an exit-4 refusal leaves every file as it was.
-    if args.command in DIALOG_SYNC_COMMANDS:
+    if args.command in DIALOG_SYNC_COMMANDS or diagnosing:
         dialog.sync_dialog(root, rt=rt)
     args.func(args, root, rt=rt)

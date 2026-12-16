@@ -28,6 +28,8 @@ TYPE_PLAN = "Could not detect plan (organizationType=''). Enter plan [pro/team-p
 CODEX_PROPOSE = "codex plan: %s (%s) — Enter to confirm, or type free/go/plus/pro-100/pro-200/pro-500/business/balanced-max: "
 CODEX_TYPE_PLAN = "Could not detect the ChatGPT plan (chatgpt_plan_type=''). Enter plan [free/go/plus/pro-100/pro-200/pro-500/business/balanced-max]: "
 ENTER = "\r"   # what a terminal sends; the line discipline turns it into the newline ask() reads up to
+FABLE_NOTICE = "Fable 5.2: provider entitlement unverified\n"
+ASTRA_NOTICE = "Astra 6.3 with ChatGPT sign-in: provider entitlement unverified\n"
 
 
 def on_terminal(args, env, replies=(), timeout=30, cmd=None):
@@ -101,7 +103,14 @@ class TestTypedPrompt(ScratchCase):
 
     def env(self, home):
         """The runtime homes inside the scratch HOME, and none of the variables that change what detection sees."""
+        fake = os.path.join(home, "fake-versions")
+        os.makedirs(fake, exist_ok=True)
+        for runtime, version in (("claude", "2.1.321"), ("codex", "0.177.4")):
+            path = os.path.join(fake, runtime)
+            write(path, "#!/bin/sh\necho '%s %s'\n" % (runtime, version))
+            os.chmod(path, 0o755)
         return env_with(HOME=home, CLAUDE_DIR=os.path.join(home, ".claude"), CODEX_DIR=os.path.join(home, ".codex"),
+                        PATH=fake + os.pathsep + os.environ.get("PATH", os.defpath),
                         RISKRAILS_MENU="off", **dict.fromkeys(SCRUB))
 
     def ask(self, home, runtime, prompt, keys):
@@ -111,7 +120,7 @@ class TestTypedPrompt(ScratchCase):
     def test_claude_enter_confirms_detected(self):
         prompt = PROPOSE % ("max", "detected from organizationType claude_max")
         code, out, term = self.ask(self.home("claude-enter", account=CLAUDE_MAX), "claude", prompt, ENTER)
-        self.assertEqual((code, term), (0, prompt + "\n"))
+        self.assertEqual((code, term), (0, prompt + "\n" + FABLE_NOTICE))
         self.assertIn("== claude: plan=max (Max, max profile)", out)
 
     def test_claude_typed_plan_wins(self):
@@ -126,17 +135,17 @@ class TestTypedPrompt(ScratchCase):
         for recorded in ("ultra", "max20"):      # WP2: an install recorded before the rename says max20
             home = self.home("claude-recorded-" + recorded, account=CLAUDE_MAX, claude_plan=recorded)
             code, out, term = self.ask(home, "claude", prompt, ENTER)
-            self.assertEqual((code, term), (0, prompt + "\n"))
+            self.assertEqual((code, term), (0, prompt + "\n" + FABLE_NOTICE))
             self.assertIn("== claude: plan=ultra (Ultra, max profile)", out)
 
     def test_claude_team_seat_typed(self):
         code, out, term = self.ask(self.home("claude-team", account=CLAUDE_TEAM), "claude", SEAT, "team-max" + ENTER)
-        self.assertEqual((code, term), (0, SEAT + "team-max\n"))
+        self.assertEqual((code, term), (0, SEAT + "team-max\n" + FABLE_NOTICE))
         self.assertIn("== claude: plan=team-max (Team Max, max profile)", out)
 
     def test_claude_undetected_typed(self):
         code, out, term = self.ask(self.home("claude-unknown", account="{}"), "claude", TYPE_PLAN, "max" + ENTER)
-        self.assertEqual((code, term), (0, TYPE_PLAN + "max\n"))
+        self.assertEqual((code, term), (0, TYPE_PLAN + "max\n" + FABLE_NOTICE))
         self.assertIn("== claude: plan=max (Max, max profile)", out)
 
     def test_claude_undetected_enter_exits_2(self):
@@ -156,7 +165,7 @@ class TestTypedPrompt(ScratchCase):
     def test_codex_typed_plan_wins(self):
         prompt = CODEX_PROPOSE % ("plus", "detected from chatgpt_plan_type")
         code, out, term = self.ask(self.home("codex-typed", login="plus"), "codex", prompt, "pro-200" + ENTER)
-        self.assertEqual((code, term), (0, prompt + "pro-200\n"))
+        self.assertEqual((code, term), (0, prompt + "pro-200\n" + ASTRA_NOTICE))
         self.assertIn("== codex: plan=pro-200 (Pro 200)", out)
 
     def test_codex_typed_bare_pro_is_refused(self):
@@ -171,7 +180,7 @@ class TestTypedPrompt(ScratchCase):
         """The plan the last install recorded is the proposal, ahead of the detected one."""
         prompt = CODEX_PROPOSE % ("pro-100", "recorded by the previous install")
         code, out, term = self.ask(self.home("codex-recorded", login="plus", codex_plan="pro-100"), "codex", prompt, ENTER)
-        self.assertEqual((code, term), (0, prompt + "\n"))
+        self.assertEqual((code, term), (0, prompt + "\n" + ASTRA_NOTICE))
         self.assertIn("== codex: plan=pro-100 (Pro 100)", out)
 
     def test_codex_recorded_plan_wins_over_a_pro_login(self):
@@ -185,10 +194,9 @@ class TestTypedPrompt(ScratchCase):
 
     def test_codex_recorded_bare_pro_is_not_proposed(self):
         """WP2 (D15): an install recorded as `pro` has no alias; the account's reading is proposed, with the reason."""
-        why = "the recorded plan 'pro' was split into pro-100, pro-200 and pro-500: pick yours"
-        prompt = CODEX_PROPOSE % ("pro-200", why)
-        code, out, term = self.ask(self.home("codex-legacy", login="pro", codex_plan="pro"), "codex", prompt, ENTER)
-        self.assertEqual((code, term), (0, prompt + "\n"))
+        prompt = CODEX_TYPE_PLAN.replace("chatgpt_plan_type=''", "chatgpt_plan_type='pro'")
+        code, out, term = self.ask(self.home("codex-legacy", login="pro", codex_plan="pro"), "codex", prompt, "pro-200" + ENTER)
+        self.assertEqual((code, term), (0, prompt + "pro-200\n" + ASTRA_NOTICE))
         self.assertIn("== codex: plan=pro-200 (Pro 200)", out)
 
     def test_codex_undetected_typed(self):
@@ -216,7 +224,8 @@ class TestTypedPrompt(ScratchCase):
                  ["== claude: plan=balanced-max (BalancedMax, max profile)", "== codex: plan=balanced-max (BalancedMax)"])):
             with self.subTest(" ".join(args)):
                 code, out, term = on_terminal([*args, "--dry-run"], self.env(home))
-                self.assertEqual((code, term), (0, shown))
+                notice = FABLE_NOTICE if args[1] == "claude" and "balanced-max" not in args else ASTRA_NOTICE if "pro-200" in args else ""
+                self.assertEqual((code, term), (0, shown + notice))
                 for line in plans:
                     self.assertIn(line, out)
 
@@ -232,12 +241,13 @@ class TestTypedPrompt(ScratchCase):
                 ("claude-none", "claude", {"account": "{}"}, 1, "Could not detect plan; pass --plan pro|team-pro|team-max|max|ultra"),
                 ("codex-detected", "codex", {"login": "plus"}, 0, "detected codex plan: plus (chatgpt_plan_type)"),
                 ("codex-recorded", "codex", {"codex_plan": "plus"}, 0, "codex plan: plus (recorded by the previous install)"),
-                ("codex-none", "codex", {}, 0,
-                 "could not detect the ChatGPT plan; using the pro-200 profile (the tables of the former pro) — pass --codex-plan to pick another: free, go, plus, pro-100, pro-200, pro-500, business, balanced-max")):
+                ("codex-none", "codex", {}, 1,
+                 "Could not resolve the Codex plan; pass --codex-plan free|go|plus|pro-100|pro-200|pro-500|business|balanced-max")):
             with self.subTest(name):
                 home = self.home("piped-" + name, **scene)
                 code, _out, err = install("--target", runtime, "--dry-run", env=self.env(home), merge=False)
-                self.assertEqual((code, err), (want_code, line + "\n"))
+                notice = FABLE_NOTICE if name in ("claude-detected", "claude-recorded") else ""
+                self.assertEqual((code, err), (want_code, line + "\n" + notice))
 
 
 MENU = os.path.join(os.path.dirname(INSTALLER[1]), "menu.js")
@@ -325,7 +335,8 @@ class TestMenu(ScratchCase):
         fake = os.path.join(home, "fakebin")
         os.makedirs(fake, exist_ok=True)
         for rt in runtimes:
-            write(os.path.join(fake, rt), "#!/bin/sh\necho '%s 1.0.0'\n" % rt)
+            version = "2.1.321" if rt == "claude" else "0.177.4"
+            write(os.path.join(fake, rt), "#!/bin/sh\necho '%s %s'\n" % (rt, version))
             os.chmod(os.path.join(fake, rt), 0o755)
         bare = [d for d in os.environ.get("PATH", "").split(os.pathsep)
                 if d and not any(os.access(os.path.join(d, rt), os.X_OK) for rt in ("claude", "codex"))]
@@ -474,7 +485,7 @@ class TestMenu(ScratchCase):
             with self.subTest(name):
                 code, out, term = on_terminal(["--target", "claude", "--dry-run"], self.env(home, **extra),
                                               [(PROPOSE % ("max", why), ENTER)])
-                self.assertEqual((code, term), (0, PROPOSE % ("max", why) + "\n"))
+                self.assertEqual((code, term), (0, PROPOSE % ("max", why) + "\n" + FABLE_NOTICE))
                 self.assertIn("== claude: plan=max (Max, max profile)", out)
 
 

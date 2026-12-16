@@ -1,5 +1,20 @@
 # Installation
 
+For a pinned checkout, preview each target in a disposable home before applying:
+
+```sh
+node bin/riskrails.js --target codex --codex-plan pro-100 --dry-run
+node bin/riskrails.js --target claude --plan team-max --fable no --dry-run
+```
+
+Apply the same flags without `--dry-run`, repeat to check idempotence, then
+restart the client. Inspect its session model, `state.py profile --tier` for
+each tier and `/rr-status --routing`. `profile detect` establishes plan
+compatibility only; it does not prove the installed routes or client model.
+Updating installed profiles is separate from `/rr-setup --update`, which updates
+the project templates. If an install is interrupted, retry the same pinned
+release and flags, or restore its backups with the previous installer version.
+
 For [Google Antigravity with Gemini](#google-antigravity-with-gemini), use the native plugin below.
 
 One command installs RiskRails into Claude Code, Codex, or both. Pin the
@@ -19,8 +34,8 @@ npx riskrails@4.8.0 --home ~/alt-claude   # another Claude home (--codex-home fo
 # to confirm with Enter; --yes takes the detection, or the plan recorded last time, without asking:
 npx riskrails@4.8.0 --plan pro            # Pro: opusplan session, opus pinned for STRONG and EXPERT
 npx riskrails@4.8.0 --plan team-pro       # Team, Standard seat: the pro profile with the Team label
-npx riskrails@4.8.0 --plan team-max       # Team, Premium seat: the max profile, Fable on architect
-npx riskrails@4.8.0 --plan max            # Max 5x: Opus 5.5 [1m] session, Fable only on architect
+npx riskrails@4.8.0 --plan team-max       # Team, Premium seat: the max profile, Fable session when enabled
+npx riskrails@4.8.0 --plan max            # Max 5x: Fable [1m] session when enabled
 npx riskrails@4.8.0 --plan ultra          # Ultra (was Max 20x; max20 still works): max's settings, EXPERT twice per task without asking
 npx riskrails@4.8.0 --plan max --fable no # no Fable anywhere; architect inherits the Opus session
 npx riskrails@4.8.0 --plan balanced-max   # BalancedMax: only the session is strong (Opus 5.5, 200k); readers on Haiku,
@@ -29,7 +44,7 @@ npx riskrails@4.8.0 --plan balanced-max   # BalancedMax: only the session is str
 
 # Codex-side options (the ChatGPT plan is read from ~/.codex/auth.json; unknown means pro-200, and says so):
 npx riskrails@4.8.0 --codex-plan plus     # Plus: Sol at medium, three agent threads, Astra at high, no xhigh
-npx riskrails@4.8.0 --codex-plan pro-200  # Pro 200: Sol at high, six agent threads, Astra at xhigh; pro-100 and pro-500 share its budgets;
+npx riskrails@4.8.0 --codex-plan pro-200  # Pro 200: Astra 6.3 at high, six agent threads, Astra at xhigh; pro-100 and pro-500 share its budgets;
                                           # free, go and business have profiles too; plain `pro` is refused (pick the tier)
 npx riskrails@4.8.0 --codex-plan balanced-max  # Pro's budgets, Sol session, FAST readers on Luna, Astra at high
 
@@ -300,9 +315,9 @@ not be the most expensive model by default.
 | `claude-1m [opus\|fable]` (Claude, Max and Team Max) | pins one session to `opus[1m]` or `fable[1m]` at launch. `CLAUDE_1M_COMPACT_WINDOW` exports `CLAUDE_CODE_AUTO_COMPACT_WINDOW` for that process alone, to compact earlier | `/model` only |
 | `context-guard.py` (both) | warns from 80% of the compaction point — 133k on a 200k session, 773k on a `[1m]` one — and never holds a prompt back. With `--context economy`, or a window you set yourself, it also holds a prompt back once from 120% | no guard |
 | statusline (both) | Claude Code, `--statusline riskrails` (the default): the plugin's two lines, rewritten on every install and update — the model, effort and context use in cyan (`Opus 5.5 [1m] high · 123k/1000k (12%)`), then `user@host:cwd \| branch \| 5h:12% (↻14:00) 7d:41% (↻Fri 03:04) \| $1.23`, each part after the prompt skipped when the payload lacks it. A statusline command of your own is replaced; the install prints it and `riskrails/statusline.json` keeps it. `--statusline own` keeps your command and prints only the context line before it, and brings a replaced command back. The choice is recorded in `riskrails/statusline.json`, so an update without `--statusline` (the notice's `npx -y riskrails@latest --yes`) keeps it. `--statusline-context no` leaves out the first line and is not recorded. In Codex `model-with-reasoning` and `context-used` appended to a `[tui] status_line` you set; there `--statusline-context no` adds nothing | the runtime's own |
-| `model` (Claude) | `opusplan` on Pro and Team Pro; `claude-opus-5-5[1m]` on Max, Ultra and Team Max; `claude-opus-5-5` (200k) on BalancedMax | Sonnet on Pro |
-| `effortLevel` (Claude) | `medium`; agents raise it per task | — |
-| `model` (Codex) | `gpt-6.2-sol` at `high` on Pro, `medium` on Plus; FAST agents `gpt-6.1-terra` (Luna on BalancedMax) | — |
+| `model` (Claude) | `opusplan` on Pro and Team Pro; `fable[1m]` on Max, Ultra and Team Max when enabled, Opus [1m] otherwise; Opus 5.5 (200k) on BalancedMax | Sonnet on Pro |
+| `effortLevel` (Claude) | `high` on eligible Max, Ultra and Team Max; `medium` on Pro | — |
+| `model` (Codex) | `gpt-6.3-astra` at `high` on Pro, Sol at `medium` on Plus; FAST agents Luna on Pro and Terra on Plus | — |
 | `max_concurrent_threads_per_session` (Codex) | 6 on Pro and BalancedMax, 3 on Plus | runtime default |
 | `expert.max_per_task` | 1 on Pro, Max and BalancedMax, asked every time; 2 on Ultra and on Codex Pro 100, 200, 500 and Business, without asking | — |
 

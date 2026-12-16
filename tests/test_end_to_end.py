@@ -282,7 +282,9 @@ class TestInstalledPipeline(unittest.TestCase):
         # the same task, from Codex: a second runtime installed over the same project
         # must land on the same state file and enforce the same step — the pipeline
         # is shared, only the adapter differs.
-        self.sh("node", os.path.join(PLUGIN, "bin", "riskrails.js"), env={"CODEX_DIR": self.cdir})
+        installed = self.sh("node", os.path.join(PLUGIN, "bin", "riskrails.js"),
+                            "--target", "codex", "--codex-plan", "pro-200", env={"CODEX_DIR": self.cdir})
+        self.assertEqual(installed.returncode, 0, installed.stderr)
         self.check("installed into a scratch CODEX_DIR", os.path.isfile(os.path.join(chooks, "ai-guard.py")))
         self.check("the Codex agent roster is rendered",
                    os.path.isfile(os.path.join(self.cdir, "agents", "ai-reviewer.toml")))

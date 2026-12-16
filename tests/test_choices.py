@@ -449,11 +449,16 @@ class TestReviewFixes(Base):
 
 MAX = {"plan": "max", "tiers": {"STRONG": {"model": "opus"}, "EXPERT": {"model": "opus[1m]", "architect_model_with_fable": "fable[1m]"}}}
 SAME = {"plan": "pro", "tiers": {"STRONG": {"model": "opus"}, "EXPERT": {"model": "opus"}}}
-CODEX = {"plan": "pro", "tiers": {"STRONG": {"model": "gpt-6.2-sol"}, "EXPERT": {"model": "gpt-6.2-astra"}}}
+CODEX = {"plan": "pro", "tiers": {"STRONG": {"model": "gpt-6.2-sol"}, "EXPERT": {"model": "gpt-6.3-astra"}}}
 
 
 class TestArchitect(Base):
     SLUG = "demo"
+
+    def test_codex_pro_choice_reports_both_resolved_models(self):
+        self.p.profile(CODEX)
+        self.p.start()
+        self.assertIn("ARCHITECT_MODEL on=gpt-6.3-astra off=gpt-6.2-sol", self.arch().stdout)
 
     def arch(self, *extra, **kwargs):
         return self.p.ok("choice", "ask", "--kind", "architect", "--stage", "plan", *extra, **kwargs)
@@ -525,7 +530,15 @@ class TestArchitect(Base):
         self.assertIn("ARCHITECT_MODEL on=fable off=opus", self.arch().stdout.split("\n"))
         self.p.profile(CODEX)
         done = self.arch(runtime="codex", env={"CODEX_HOME": self.p.home})
-        self.assertIn("ARCHITECT_MODEL on=gpt-6.2-astra off=gpt-6.2-sol", done.stdout.split("\n"))
+        self.assertIn("ARCHITECT_MODEL on=gpt-6.3-astra off=gpt-6.2-sol", done.stdout.split("\n"))
+
+    def test_new_claude_profile_keeps_the_context_suffix_in_the_choice(self):
+        from rr_state import choices
+        profile = {"routing_version": 2, "tiers": {
+            "STRONG": {"model": "opus"},
+            "EXPERT": {"model": "fable", "architect_model_with_fable": "fable[1m]"},
+        }}
+        self.assertEqual(choices.architect_models(profile), {"on": "fable[1m]", "off": "opus"})
 
     def test_an_upgraded_task_is_off_and_not_asked(self):
         self.p.profile(MAX)

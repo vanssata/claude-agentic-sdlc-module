@@ -124,6 +124,99 @@ class TestBatch(Base):  # pylint: disable=too-many-public-methods  # one test pe
         self._start()
         return json.loads(self.p.ok("steps", "--json").stdout)
 
+    def test_adaptive_dispatch_respects_mode_capacity_and_choice(self):
+        self._project(table=False)
+        self._start("--mode", "full", "--batch", "--by", "ivan")
+        self.assertNotIn("dispatch", json.loads(self.p.ok("steps", "--json").stdout))
+        self.p.write(".ai/policies/workers.json", json.dumps({"adaptive": "on", "workers": "off"}))
+        def shown(slots):
+            return json.loads(self.p.ok("steps", "--json", env={"RR_FREE_WORKER_SLOTS": slots}).stdout)["dispatch"]
+        self.assertEqual(shown("0")["reason"], "capacity")
+        self.assertEqual(shown("invalid")["reason"], "capacity")
+        self.assertEqual(shown("3")["action"], "workers")
+        self.assertEqual(shown("3")["steps"], ["s1", "s2"])
+        path = self.p.state_file()
+        with open(path, encoding="utf-8") as fh:
+            state = json.load(fh)
+        state["mode"] = "guarded"
+        state["weight"]["w"] = 4
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(state, fh)
+        self.assertEqual(shown("3")["steps"], ["s1"])
+        state["weight"]["w"] = 5
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(state, fh)
+        self.assertEqual(shown("3")["steps"], ["s1", "s2"])
+        state["batch"]["on"] = False
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(state, fh)
+        self.assertEqual(shown("3")["reason"], "workers_off")
+
+    def test_adaptive_does_not_redispatch_unfinished_parallel_edits(self):
+        self._project(table=False)
+        self.p.write(".ai/policies/workers.json", json.dumps({"adaptive": "on"}))
+        self._start("--mode", "full", "--batch", "--by", "ivan")
+        self.p.write("src/b.py", "unfinished\n")
+        self.p.ok("step-done", "s1")
+        dispatch = json.loads(self.p.ok("steps", "--json", env={"RR_FREE_WORKER_SLOTS": "3"}).stdout)["dispatch"]
+        self.assertNotIn("s2", dispatch["steps"])
+
+    def test_adaptive_active_worker_is_not_redispatched(self):
+        self._project(table=False)
+        self.p.write(".ai/policies/workers.json", json.dumps({"adaptive": "on"}))
+        self._start("--mode", "full", "--batch", "--by", "ivan")
+        dispatch = json.loads(self.p.ok("steps", "--json", env={"RR_FREE_WORKER_SLOTS": "3", "RR_ACTIVE_WORKER_STEPS": "s1"}).stdout)["dispatch"]
+        self.assertEqual(dispatch["steps"], ["s2"])
+        path = self.p.state_file()
+        with open(path, encoding="utf-8") as fh:
+            state = json.load(fh)
+        state["steps"][0]["files"] = ["src/*.py"]
+        state["steps"][1]["files"] = ["lib/*.py"]
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(state, fh)
+        env = {"RR_FREE_WORKER_SLOTS": "3"}
+        self.assertEqual(json.loads(self.p.ok("steps", "--json", env=env).stdout)["dispatch"]["steps"], ["s1", "s2"])
+        state["mode"] = "light"
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(state, fh)
+        env["RR_ACTIVE_WORKER_STEPS"] = "s1"
+        self.assertEqual(json.loads(self.p.ok("steps", "--json", env=env).stdout)["dispatch"]["reason"], "capacity")
+        state["mode"] = "full"
+        for first, second in (("src", "src/b.py"), ("src/*.py", "src/b.py"), ("src/*.py", "src/b*")):
+            state["steps"][0]["files"] = [first]
+            state["steps"][1]["files"] = [second]
+            with open(path, "w", encoding="utf-8") as fh:
+                json.dump(state, fh)
+            env = {"RR_FREE_WORKER_SLOTS": "3", "RR_ACTIVE_WORKER_STEPS": "s1"}
+            dispatch = json.loads(self.p.ok("steps", "--json", env=env).stdout)["dispatch"]
+            self.assertNotIn("s2", dispatch["steps"])
+            env["RR_ACTIVE_WORKER_STEPS"] = ""
+            dispatch = json.loads(self.p.ok("steps", "--json", env=env).stdout)["dispatch"]
+            self.assertEqual(dispatch["steps"], ["s1"])
+
+    def test_adaptive_single_scope_and_pending_question(self):
+        self._project(table=False)
+        self.p.write(".ai/policies/workers.json", json.dumps({"adaptive": "on", "workers": "on"}))
+        self.p.start(files="src/a.py")
+        def shown():
+            return json.loads(self.p.ok("steps", "--json", env={"RR_FREE_WORKER_SLOTS": "1"}).stdout)["dispatch"]
+        self.assertEqual((shown()["action"], shown()["steps"]), ("workers", []))
+        active = json.loads(self.p.ok("steps", "--json", env={"RR_FREE_WORKER_SLOTS": "1", "RR_ACTIVE_WORKER_STEPS": "task"}).stdout)["dispatch"]
+        self.assertNotEqual(active["action"], "workers")
+        self.p.write("src/a.py", "unfinished\n")
+        self.assertNotEqual(shown()["action"], "workers")
+        self.p.ok("ask", "Who decides?", "--option", "A: yes", "--option", "B: no")
+        self.assertEqual(shown()["reason"], "pending_choice")
+
+    def test_adaptive_invalid_value_keeps_legacy_json(self):
+        self._project(table=False)
+        self._start()
+        env = {"RR_FREE_WORKER_SLOTS": "3"}
+        legacy = json.loads(self.p.ok("steps", "--json", env=env).stdout)
+        for value in ("off", "bad", None):
+            self.p.write(".ai/policies/workers.json", json.dumps({"adaptive": value}))
+            self.assertEqual(json.loads(self.p.ok("steps", "--json", env=env).stdout), legacy)
+
     def test_steps_json_lowers_a_strong_batch_tier_when_the_cap_is_three_or_more(self):
         for tier in ("STRONG", "EXPERT"):
             with self.subTest(tier=tier):

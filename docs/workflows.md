@@ -117,3 +117,13 @@ Two more choices work the same way: research readers before a stage, and the
 simplify pass `/rr-ship` offers before close. After a simplify pass the whole
 suite runs once more. The defaults live in `.ai/policies/workers.json`; a
 missing file means `ask`.
+
+Between tasks, `setup.py workers --set adaptive=on` enables adaptive dispatch;
+`adaptive=off` disables it. With workers permitted, light uses one executor;
+guarded uses one at W ≤ 4 and up to three above W 4; full delegates ready
+steps within the approved plan. The effective mode includes manual raises and
+hard-axis escalation. For example, a W 2 task raised to guarded uses the
+guarded limit; a high-W full plan with one ready step uses one executor.
+Actual concurrency is bounded by the mode, configured cap, free runtime
+slots and independent ready steps. A pending question pauses dispatch. The
+coordinator owns decisions and records completed steps before the next wave.

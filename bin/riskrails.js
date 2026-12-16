@@ -70,6 +70,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 const uninstall = require('./uninstall');
 const wizard = require('./wizard');
+const modelUpdate = require('./model-update');
 
 const SRC = path.resolve(__dirname, '..');
 const out = (s) => fs.writeSync(1, s + '\n');
@@ -122,7 +123,7 @@ function usage() {
     switch (a) {
       case '--target': TARGET = take(); TARGET_GIVEN = true; break;
       case '--plan': PLAN = take(); PLAN_GIVEN = true; break;
-      case '--fable': FABLE = take(); PLAN_GIVEN = true; FABLE_GIVEN = true; break;
+      case '--fable': FABLE = take(); FABLE_GIVEN = true; break;
       case '--codex-plan': CODEX_PLAN = take(); CODEX_PLAN_GIVEN = true; break;
       case '--context': CONTEXT = take(); CONTEXT_GIVEN = true; break;
       case '--statusline-context': STATUSLINE_CONTEXT = take(); break;
@@ -271,6 +272,7 @@ function python(args, opts = {}) {
   if (r.error) throw r.error;
   if (r.status !== 0 && !opts.allowFail) {
     if (r.stdout) fs.writeSync(1, r.stdout);
+    if (ACTIVE_TARGET) throw new Error(`python3 ${path.basename(args[0])} failed (exit ${r.status})`);
     die(`riskrails: python3 ${path.basename(args[0])} failed (exit ${r.status})`, r.status || 1);
   }
   return r.stdout || '';
@@ -290,9 +292,84 @@ function backupStamp(at, taken) {
   for (let n = 2; taken(name); n++) name = `${time}-${n}`;
   return name;
 }
-const STAMPS = {};   // one stamp per home per run, chosen at its first backup
-const stampOf = (root) => STAMPS[root] || (STAMPS[root] = backupStamp(now, (n) => fs.existsSync(path.join(root, 'backups', n))));
+const STAMPS = new Map();
+function stampOf(root, preview = DRY) {
+  if (STAMPS.has(root)) return STAMPS.get(root);
+  const base = path.join(root, 'backups');
+  if (preview) return backupStamp(now, (n) => fs.existsSync(path.join(base, n)));
+  mkdirp(base);
+  const stamp = backupStamp(now, (n) => {
+    try { fs.mkdirSync(path.join(base, n)); return false; }
+    catch (e) { if (e.code === 'EEXIST') return true; throw e; }
+  });
+  STAMPS.set(root, stamp);
+  return stamp;
+}
+
+// flock belongs to the open file description shared with the Python child.
+// Node keeps its descriptor until exit, including on an interrupted install.
+function lockHome(root) {
+  const fd = fs.openSync(root, 'r');
+  const lock = spawnSync('python3', ['-I', '-c', 'import fcntl; fcntl.flock(3, fcntl.LOCK_EX | fcntl.LOCK_NB)'],
+    { stdio: ['ignore', 'ignore', 'pipe', fd], env });
+  if (lock.status !== 0) die(`riskrails: cannot lock ${root} for update; check for another installer and retry`, 1);
+}
 const utcStamp = () => new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+
+const JOURNALS = {};
+let ACTIVE_TARGET = '', ACTIVE_PATH = '', LAST_WRITE = '';
+function journal(root, file, content, completed = false) {
+  const rel = path.relative(root, file);
+  if (rel.startsWith('..' + path.sep) || path.isAbsolute(rel)) throw new Error(`managed path outside home: ${file}`);
+  const dir = path.join(root, 'backups', stampOf(root));
+  const manifest = path.join(dir, 'manifest.json');
+  if (!JOURNALS[root]) {
+    const data = { writes: {} };
+    if (!isFile(path.join(root, 'riskrails/profile.json'))) {
+      // Only a live, unpublished install can claim its journal. Uninstall moves
+      // this marker with riskrails/, so an old backup cannot claim a later home.
+      const pending = path.join(root, 'riskrails', '.pending-' + stampOf(root));
+      mkdirp(path.dirname(pending));
+      fs.writeFileSync(pending, ACTIVE_TARGET, { flag: 'wx' });
+      data.runtime = ACTIVE_TARGET;
+      data.managed = ownershipPlans[ACTIVE_TARGET].managed;
+    }
+    JOURNALS[root] = data;
+  }
+  const data = JOURNALS[root];
+  if (!completed) data.writes[rel] = { existed: data.writes[rel]?.existed ?? exists(file), sha256: modelUpdate.digest(content), completed: false };
+  else data.writes[rel].completed = true;
+  mkdirp(dir);
+  fs.writeFileSync(manifest + '.tmp', pretty(data) + '\n');
+  fs.renameSync(manifest + '.tmp', manifest);
+}
+
+function writeManaged(root, file, content) {
+  ACTIVE_PATH = path.relative(root, file);
+  const bytes = Buffer.isBuffer(content) ? content : Buffer.from(content);
+  const inputs = ownershipPlans[ACTIVE_TARGET]?.inputs;
+  if (inputs?.has(file)) {
+    const actual = isFile(file) ? modelUpdate.digest(read(file)) : null;
+    if (actual !== inputs.get(file)) throw new Error(`${file} changed after preflight; run again`);
+  }
+  if (isFile(file) && fs.readFileSync(file).equals(bytes)) return;
+  journal(root, file, bytes);
+  if (exists(file)) backupFile(file, root);
+  mkdirp(path.dirname(file));
+  const destination = isLink(file) ? fs.realpathSync(file) : file;
+  const tmp = destination + `.riskrails-${process.pid}.tmp`;
+  const mode = isFile(file) ? fs.statSync(file).mode & 0o777 : 0o644;
+  fs.writeFileSync(tmp, bytes, { mode });
+  if (inputs?.has(file) && inputs.get(file) !== (isFile(file) ? modelUpdate.digest(read(file)) : null)) {
+    fs.unlinkSync(tmp);
+    throw new Error(`${file} changed after preflight; run again`);
+  }
+  fs.renameSync(tmp, destination);
+  if (!fs.readFileSync(file).equals(bytes)) throw new Error(`readback failed: ${file}`);
+  journal(root, file, bytes, true);
+  if (inputs?.has(file)) inputs.set(file, modelUpdate.digest(bytes));
+  LAST_WRITE = ACTIVE_PATH;
+}
 
 // A line from the terminal, as `read -r -p`: the prompt on stderr.
 function ask(prompt) {
@@ -364,7 +441,7 @@ else if (CLAUDE_DIR_GIVEN && !CODEX_DIR_GIVEN) DO_CLAUDE = true;
 else if (CODEX_DIR_GIVEN && !CLAUDE_DIR_GIVEN) DO_CODEX = true;
 else {
   // The executable is the runtime; a directory alone is not. A plan flag still names it.
-  if (onPath('claude') || PLAN_GIVEN) DO_CLAUDE = true;
+  if (onPath('claude') || PLAN_GIVEN || FABLE_GIVEN) DO_CLAUDE = true;
   else if (isDir(CLAUDE_DIR)) skippedRuntime('claude', CLAUDE_DIR);
   if (onPath('codex') || CODEX_PLAN_GIVEN) DO_CODEX = true;
   else if (isDir(CODEX_DIR)) skippedRuntime('codex', CODEX_DIR);
@@ -418,6 +495,12 @@ function runWizard() {
   const seen = {};
   const live = (rt) => { seen[rt] = seen[rt] || detectPlan(rt); return seen[rt]; };
   const picks = { claude: DO_CLAUDE, codex: DO_CODEX, context: CONTEXT_GIVEN ? CONTEXT : '' };
+  try {
+    const recorded = readJSON(path.join(CLAUDE_DIR, 'riskrails', 'profile.json')).fable;
+    if (typeof recorded === 'boolean') picks.fable = recorded ? 'yes' : 'no';
+  } catch (e) { /* none yet */ }
+  if (FABLE_GIVEN && FABLE !== 'auto') picks.fable = FABLE;
+  if (FABLE_GIVEN && FABLE === 'auto') picks.fable = 'yes';
   try {
     const rec = readJSON(path.join(CLAUDE_DIR, 'riskrails', 'statusline.json'));
     if (isObj(rec) && ['riskrails', 'own'].includes(rec.mode)) picks.statusline = rec.mode;
@@ -550,9 +633,8 @@ function writeProfile(home, profile) {
   const dst = path.join(home, 'riskrails/profile.json');
   const strip = (v) => { const c = clone(v); delete c.written_at; if (isObj(c.set_by)) delete c.set_by.at; return sortedJSON(c); };
   try { if (isFile(dst) && strip(readJSON(dst)) === strip(profile)) return; } catch (e) { /* rewrite */ }
-  mkdirp(path.join(home, 'riskrails'));
-  fs.writeFileSync(dst, pretty(profile) + '\n');
-  fs.chmodSync(dst, 0o644);
+  writeManaged(home, dst, pretty(profile) + '\n');
+  if (JOURNALS[home]?.runtime) fs.unlinkSync(path.join(home, 'riskrails', '.pending-' + stampOf(home)));
 }
 
 function prevPlan(home) {
@@ -564,10 +646,12 @@ function prevPlan(home) {
 }
 
 // The Codex plan proposed when none was given: an earlier install's plan, else the detected one.
-// A recorded `pro` is the name before the split into pro-100, pro-200 and pro-500: it is never
-// proposed again, the account's reading is (an account that says only `pro` proposes pro-200).
+// Generic Pro and the legacy `pro` record do not identify a specific tier.
 function codexProposal(prev, live) {
-  return prev && prev !== 'pro' ? prev : (live && live.plan) || 'pro-200';
+  const known = wizard.steps({ codex: true }).find((s) => s.id === 'codex plan').items.map((it) => it.value);
+  if (prev === 'pro') return '';
+  if (prev && known.includes(prev)) return prev;
+  return live && !live.choices?.length && known.includes(live.plan) ? live.plan : '';
 }
 
 // --codex-plan as given, its spellings of BalancedMax resolved; anything that is no plan exits 2.
@@ -582,16 +666,20 @@ function codexPlanOf(plan) {
 // ================================================================= Claude Code
 const C = {};   // the Claude branch's rendered values
 
-function prettyModel(m) {
-  if (m === 'fable[1m]') return 'Fable 5.1 [1m]';
-  if (m.startsWith('fable')) return 'Fable 5.1';
+function prettyModel(m, modern = false) {
   if (m === 'opusplan') return 'Opus 5 in plan mode, Sonnet 5 when executing (opusplan)';
+  if (!modern) {
+    if (m === 'fable[1m]') return 'Fable 5.1 [1m]';
+    if (m.startsWith('fable')) return 'Fable 5.1';
+    if (m === 'opus[1m]') return 'Opus 5 [1m]';
+    if (m.startsWith('opus')) return 'Opus 5';
+    if (m.startsWith('sonnet')) return 'Sonnet 5';
+    if (m.startsWith('haiku')) return 'Haiku 4.5';
+  }
+  if (m === 'fable[1m]' || m === 'fable') return m;
   if (m === 'claude-opus-5-5[1m]') return 'Opus 5.5 [1m]';
-  if (m === 'opus[1m]') return 'Opus 5 [1m]';
+  if (m === 'opus[1m]') return m;
   if (m.startsWith('claude-opus-5-5')) return 'Opus 5.5';
-  if (m.startsWith('opus')) return 'Opus 5';
-  if (m.startsWith('sonnet')) return 'Sonnet 5';
-  if (m.startsWith('haiku')) return 'Haiku 4.5';
   return m;
 }
 
@@ -600,8 +688,22 @@ function prettyModel(m) {
 function detectPlan(runtime) {
   const out = python([path.join(SRC, 'skills/ai-task/state.py'), 'profile', 'detect', '--runtime', runtime, '--json'],
     { env: { ...env, HOME, CODEX_HOME: CODEX_DIR }, allowFail: true });
-  try { const live = JSON.parse(out).live; if (isObj(live)) return live; } catch (e) { /* none */ }
+  try {
+    const detected = JSON.parse(out);
+    if (isObj(detected.live)) return { ...detected.live, status: detected.status, render: detected.render,
+      command: detected.command, ack: detected.ack };
+  } catch (e) { /* none */ }
   return {};
+}
+
+function checkTargetVersion(command, minimum, target) {
+  const result = spawnSync(command, ['--version'], { env, encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] });
+  const match = !result.error && result.status === 0 && /(\d+)\.(\d+)\.(\d+)/.exec(result.stdout || '');
+  if (!match) { err(`${target}: ${command} version and entitlement unverified`); return; }
+  const actual = match.slice(1).map(Number), required = minimum.split('.').map(Number);
+  const first = actual.findIndex((n, i) => n !== required[i]);
+  if (first >= 0 && actual[first] < required[first]) die(`${target} requires ${command} ${minimum} or newer; installed version is ${actual.join('.')}`, 1);
+  err(`${target}: provider entitlement unverified`);
 }
 
 // The plan question on a terminal: the plan the previous install recorded, else the detected
@@ -630,18 +732,28 @@ function pickClaudePlan(prev, detected, from, org) {
 
 function claudeRender() {
   const PREV_PLAN = prevPlan(CLAUDE_DIR);
+  if (!FABLE_GIVEN) {
+    try {
+      const recorded = readJSON(path.join(CLAUDE_DIR, 'riskrails', 'profile.json')).fable;
+      if (typeof recorded === 'boolean') FABLE = recorded ? 'yes' : 'no';
+    } catch (e) { /* no recorded selection */ }
+  }
   if (!PLAN) {
     const live = detectPlan('claude');
     const org = live.org || '', detected = live.plan || '', from = live.from || '';
     if (interactive()) {
       PLAN = pickClaudePlan(PREV_PLAN, detected, from, org);
+    } else if (live.status === 'drift' && live.render === 'installer') {
+      die(`Claude plan drift: ${live.command}; to keep the installed plan, ${live.ack}`, 1);
+    } else if (live.status === 'drift' && live.render === 'profile') {
+      PLAN = detected; err(`detected plan: ${PLAN} (${from})`);
+    } else if (PREV_PLAN && !(from === 'team' && !detected)) {
+      PLAN = PREV_PLAN; err(`plan: ${PLAN} (recorded by the previous install; organizationType='${org}')`);
     } else if (detected) {
       PLAN = detected; err(`detected plan: ${PLAN} (${from})`);
     } else if (from === 'team') {
       PLAN = 'team-pro';
       err(`detected plan: team (${org}) — seat unknown, using team-pro (Pro's models and limits); pass --plan team-max for a Premium seat`);
-    } else if (PREV_PLAN) {
-      PLAN = PREV_PLAN; err(`plan: ${PLAN} (recorded by the previous install; organizationType='${org}')`);
     } else {
       die('Could not detect plan; pass --plan pro|team-pro|team-max|max|ultra', 1);
     }
@@ -658,9 +770,9 @@ function claudeRender() {
   const [TIER, PROFILE_NAME, PLAN_LABEL] = plans[PLAN];
   // The option menus on a terminal, each skipped by its own flag: fable, context, statusline.
   if (!FABLE_GIVEN && TIER === 'max' && PLAN !== 'balanced-max') {
-    const f = choose('fable', pick(['yes', 'no'], ['Fable 5.1 pinned on architect, the runtime gate on',
-      'no Fable anywhere in this install']), 0, `auto on ${PLAN}`);
-    if (f === 'no') FABLE = 'no';
+    const f = choose('fable', pick(['yes', 'no'], ['Fable session and architect share the Fable allowance',
+      'no Fable anywhere in this install']), FABLE === 'no' ? 1 : 0, `auto on ${PLAN}`);
+    if (f) FABLE = f;
   }
   askContext();
   askStatusline();
@@ -674,11 +786,8 @@ function claudeRender() {
   // prints the settings half alone, so they never reach settings.json.
   // --context economy puts the plan's autoCompactWindow into that half; default leaves it out.
   const profile = JSON.parse(python([path.join(SRC, 'scripts/resolve-profile.py'), PROFILE_NAME, '--src', SRC,
-    '--context', CONTEXT, '--print', 'settings']));
-  if (TIER === 'max' && FABLE === 'no') {
-    profile.availableModels = (profile.availableModels || []).filter((m) => !String(m).startsWith('fable'));
-    if (isObj(profile.modelSettings)) delete profile.modelSettings['claude-fable-5-1'];
-  }
+    '--context', CONTEXT, '--fable', FABLE, '--print', 'settings']));
+  if (!UNINSTALL && FABLE === 'yes' && JSON.stringify(profile).includes('claude-fable-5-2')) checkTargetVersion('claude', '2.1.321', 'Fable 5.2');
   const claudeProfile = agenticProfile('claude', PROFILE_NAME, PLAN, PLAN_LABEL, FABLE);
   const tier = (t, f) => String(claudeProfile.tiers[t][f]);
   let snippet = deepMerge(readJSON(path.join(SRC, 'settings.common.json')), profile);
@@ -699,7 +808,7 @@ function claudeRender() {
   const COMPACT_AT = fires(MODEL_WINDOW);
   const ONE_M_AT = fires(1000000);
   const COMPACT_NOTE = COMPACT ? `\`autoCompactWindow\` ${COMPACT}` : 'the runtime default, `--context economy` sets a window';
-  const ONE_M_FABLE = FABLE === 'yes' ? ' and `claude-1m fable` for Fable 5.1 [1m]' : '';
+  const ONE_M_FABLE = FABLE === 'yes' ? ' and `claude-1m fable` for fable[1m]' : '';
   let ONE_M_RULE = COMPACT
     ? `One \`autoCompactWindow\` of ${COMPACT} serves every model: Claude Code caps it at the model's own window, so this session compacts near ${COMPACT_AT} and a \`[1m]\` one near ${ONE_M_AT}, whether it was started with \`claude-1m\` (\`~/.claude/bin/claude-1m\`) for \`opus[1m]\`${ONE_M_FABLE} or switched to with \`/model\`. \`claude-1m\` pins the model at launch and \`CLAUDE_1M_COMPACT_WINDOW\` lowers the window for that one process; it is no longer what grants the large window. When a task inside an ordinary session needs one large-context read, say so and, once the user agrees, run \`claude-1m -p '<brief>'\` from Bash — its own process, only the answer comes back.`
     : `Compaction is at the runtime default: each model compacts against its own window, so this session near ${COMPACT_AT} and a \`[1m]\` one near ${ONE_M_AT}, whether it was started with \`claude-1m\` (\`~/.claude/bin/claude-1m\`) for \`opus[1m]\`${ONE_M_FABLE} or switched to with \`/model\`. \`claude-1m\` pins the model at launch and \`CLAUDE_1M_COMPACT_WINDOW\` sets an earlier window for that one process. When a task inside an ordinary session needs one large-context read, say so and, once the user agrees, run \`claude-1m -p '<brief>'\` from Bash — its own process, only the answer comes back.`;
@@ -710,8 +819,8 @@ function claudeRender() {
   }
   const READ_LINES = String(snippet.env.CLAUDE_READ_MAX_LINES);
   const READ_BYTES = String(snippet.env.CLAUDE_READ_MAX_BYTES);
-  const SESSION_HUMAN = prettyModel(SESSION_MODEL);
-  const FALLBACK_HUMAN = fallbacks.map((m) => prettyModel(String(m))).join(', then ');
+  const SESSION_HUMAN = prettyModel(SESSION_MODEL, claudeProfile.routing_version === 2);
+  const FALLBACK_HUMAN = fallbacks.map((m) => prettyModel(String(m), claudeProfile.routing_version === 2)).join(', then ');
   const WEEKLY = env.CLAUDE_FABLE_GATE_WEEKLY_PCT || '90';
 
   // Every agent pins its own `model:`; CLAUDE_CODE_SUBAGENT_MODEL is not set. architect,
@@ -731,14 +840,14 @@ function claudeRender() {
     EXPERT_MODEL_LINE = 'model: opus';
     if (FABLE === 'yes') {
       ARCHITECT_MODEL_LINE = 'model: fable[1m]';
-      ARCHITECT_EFFORT = 'xhigh';
-      EXPERT_ROW = '`fable[1m]` / `xhigh`, pinned on `architect`';
-      PLAN_SPECIFIC = `- Session model is ${SESSION_HUMAN} by default, compaction near ${COMPACT_AT} tokens (${COMPACT_NOTE}). A large context is not free: every turn re-reads it, so keep \`/clear\` between tasks. ${ONE_M_RULE} Fable 5.1 [1m] is pinned on \`architect\` (\`model: fable[1m]\`, \`xhigh\`) and is the session only when the user starts one with \`claude-1m fable\` — never pick it for a reader or a reviewer. \`max\` stays off.
-- \`runtime-gate\` checks Fable at run time. \`fallbackModel\` covers an overload; after a rate-limit or model-not-found failure, and while the weekly limit is ${WEEKLY}% or more used, the gate sends every \`model: fable\` agent to Opus until the reset, and says so in the agent's context. If a Fable agent still returns such an error, re-run the same brief once with \`model: opus\` — an availability switch, not a downgrade. \`~/.claude/hooks/runtime-gate.py status\` shows the gate; \`clear\` re-enables Fable early.`;
-    } else {
-      ARCHITECT_MODEL_LINE = `# model: intentionally omitted — inherits the session model (${SESSION_HUMAN}, Fable disabled in this install)`;
       ARCHITECT_EFFORT = 'high';
-      EXPERT_ROW = `the session model at \`${ARCHITECT_EFFORT}\` — \`architect\` inherits it`;
+      EXPERT_ROW = '`fable` / `xhigh` for critical EXPERT work; architect uses `fable[1m]` / `high`';
+      PLAN_SPECIFIC = `- Session model is ${SESSION_HUMAN} by default, compaction near ${COMPACT_AT} tokens (${COMPACT_NOTE}). ${ONE_M_RULE} The session and architect share the Fable allowance; readers and reviewers use their assigned tiers.
+- \`runtime-gate\` reroutes eligible Fable children to Opus during an availability failure. Overall weekly usage does not establish Fable capacity. A parent rate limit may require switching models or resuming after reset; the gate cannot switch the session. \`~/.claude/hooks/runtime-gate.py status\` shows the gate; \`clear\` re-enables Fable early.`;
+    } else {
+      ARCHITECT_MODEL_LINE = 'model: opus';
+      ARCHITECT_EFFORT = 'high';
+      EXPERT_ROW = '`opus` / `high`';
       PLAN_SPECIFIC = `- Session model is ${SESSION_HUMAN} by default, compaction near ${COMPACT_AT} tokens (${COMPACT_NOTE}). ${ONE_M_RULE} Fable is disabled in this install (\`--fable no\`). Do not request \`model: fable\` anywhere. \`xhigh\` and \`max\` stay off.`;
     }
     if (PLAN === 'balanced-max') {
@@ -746,6 +855,12 @@ function claudeRender() {
       PLAN_SPECIFIC = `- BalancedMax: only the session runs the strong model. Session model is Opus 5.5 with the 200k window and compaction near ${COMPACT_AT} tokens (${COMPACT_NOTE}); it plans and implements. Agents keep their cheap tiers — readers (\`Explore\`, \`log-reader\`) on \`${tier('FAST', 'model')}\` / \`${tier('FAST', 'effort')}\`, judgement (\`ai-discovery\`) on \`${tier('BALANCED', 'model')}\`, \`ai-reviewer\` on \`${tier('STRONG', 'model')}\`, and \`architect\` inherits the session. \`opus[1m]\` is a per-task choice, never the default. ${ONE_M_RULE} Fable is off on this plan; never request \`model: fable\`. \`xhigh\` and \`max\` stay off.`;
     }
     EFFORT_RULE = 'Raise to `high` for architecture, root-cause analysis and adversarial verification, and say that you are raising it; readers stay at `low`.';
+  }
+
+  if (claudeProfile.routing_version === 2) {
+    const expert = claudeProfile.tiers.EXPERT;
+    ARCHITECT_MODEL_LINE = `model: ${expert.architect_model_with_fable && FABLE === 'yes' ? expert.architect_model_with_fable : expert.model}`;
+    ARCHITECT_EFFORT = tier('STRONG', 'effort');
   }
 
   // runtime-gate runs on every plan; its Fable branch (StopFailure) only where Fable does.
@@ -772,6 +887,15 @@ function claudeRender() {
   // Every agent source is a template: tiers from the resolved profile, EXPERT lines from above.
   mkdirp(path.join(TMP, 'agents'));
   for (const f of glob(path.join(SRC, 'agents'), '.md.tmpl')) render(f, path.join(TMP, 'agents', path.basename(f, '.tmpl')), vars);
+  if (claudeProfile.routing_version === 2 && TIER === 'max') {
+    const arch = path.join(TMP, 'agents', 'architect.md');
+    const strong = tier('STRONG', 'model');
+    const strongest = ARCHITECT_MODEL_LINE.slice('model: '.length);
+    const routes = strongest === strong
+      ? `The strongest and STRONG routes are collapsed on ${strong} / ${ARCHITECT_EFFORT}.`
+      : `For the strongest route launch architect with ${strongest} / ${ARCHITECT_EFFORT}; for STRONG explicitly select ${strong} / ${tier('STRONG', 'effort')}.`;
+    fs.appendFileSync(arch, `\n${routes} The session and architect share the plan allowance; choose the route appropriate to the task.\n`);
+  }
   renderStub('global', 'claude', path.join(TMP, 'CLAUDE.block.md'), vars);
   renderStub('global', 'claude', path.join(TMP, 'claude-routing.md'), vars, 'routing');
 
@@ -840,9 +964,7 @@ function statuslineGate(file, gate, mode) {
     const next = Object.assign({}, record, { mode: MODE },
       saved ? { replaced: saved, replaced_at: BACKUP_DATE } : {});
     if (JSON.stringify(next) === JSON.stringify(record)) return;
-    mkdirp(path.dirname(RECORD));
-    fs.writeFileSync(RECORD + '.tmp', asciiJSON(next) + '\n');
-    fs.renameSync(RECORD + '.tmp', RECORD);
+    writeManaged(path.dirname(file), RECORD, asciiJSON(next) + '\n');
   };
   const CTX = STATUSLINE_CONTEXT === 'yes' ? `${PREFIX} --context` : PREFIX;
   const WANT = OWN ? CTX : `${CTX} --line`;
@@ -936,8 +1058,7 @@ function statuslineGate(file, gate, mode) {
   }
   if (mode === 'dry') return ['statusline: would have ' + action];
   persist();                                         // the replaced command first: never lost
-  fs.writeFileSync(file + '.tmp', asciiJSON(settings) + '\n');
-  fs.renameSync(file + '.tmp', file);
+  writeManaged(path.dirname(file), file, asciiJSON(settings) + '\n');
   return ['statusline: ' + action];
 }
 
@@ -969,7 +1090,8 @@ function claudeDryRun() {
   out(pretty(C.snippet));
   let current = {};
   try { current = readJSON(path.join(CLAUDE_DIR, 'settings.json')); } catch (e) { /* nothing installed yet */ }
-  if (ownCompactWindow(current)) out(`== would remove autoCompactWindow ${current.autoCompactWindow} (economy off)`);
+  if (Object.hasOwn(current, 'autoCompactWindow') && !Object.hasOwn(ownershipPlans.claude.plan.merged, 'autoCompactWindow'))
+    out(`== would remove autoCompactWindow ${current.autoCompactWindow} (economy off)`);
   out('== agents/architect.md (rendered head):');
   out(read(path.join(TMP, 'agents/architect.md')).split('\n').slice(0, 10).join('\n'));
   out('== CLAUDE.md managed block:');
@@ -999,7 +1121,7 @@ function backupFile(dst, root, src = dst) {
   const rel = path.relative(root, dst);
   const bak = path.join(root, 'backups', stampOf(root), rel);
   mkdirp(path.dirname(bak));
-  rmrf(bak);
+  if (exists(bak)) return;
   // A file is copied through a symlink: a CLAUDE.md linked from dotfiles is saved as its content.
   if (isDir(src)) copyTree(src, bak); else fs.copyFileSync(fs.realpathSync(src), bak);
   out(`backup: ${rel} -> backups/${stampOf(root)}/${rel}`);
@@ -1044,8 +1166,7 @@ function retireStaleAgents(root, ext) {
 }
 
 function installFile(src, dst, root = CLAUDE_DIR) {  // back up on a real change, then copy
-  if (exists(dst) && !sameFile(src, dst)) backupFile(dst, root);
-  fs.copyFileSync(src, dst);
+  writeManaged(root, dst, fs.readFileSync(src));
   out(`installed: ${path.relative(root, dst)}`);
 }
 
@@ -1061,6 +1182,7 @@ function installSkills(root, plugin) {
     const d = path.join(SRC, 'skills', name), dst = path.join(root, 'skills', name);
     // A developer who ran the scripts in place leaves __pycache__ behind; it is not copied.
     const skip = plugin ? ['__pycache__', 'SKILL.md'] : '__pycache__';
+    if (isDir(dst) && sameTree(d, dst, skip) && !(plugin && exists(path.join(dst, 'SKILL.md')))) continue;
     // The SKILL.md an earlier npx install left goes into the backup with its folder.
     if (isDir(dst) && (!sameTree(d, dst, skip) || (plugin && exists(path.join(dst, 'SKILL.md'))))) backupFile(dst, root);
     rmrf(dst);
@@ -1086,14 +1208,16 @@ function installSkills(root, plugin) {
 function installShared(root) {
   const home = path.join(root, 'riskrails');
   mkdirp(home);
-  rmrf(path.join(home, 'ai.new')); rmrf(path.join(home, 'ai.old'));
-  copyTree(path.join(SRC, 'ai'), path.join(home, 'ai.new'));
-  if (isDir(path.join(home, 'ai'))) {
-    if (!sameTree(path.join(SRC, 'ai'), path.join(home, 'ai'))) backupFile(path.join(home, 'ai'), root);
-    fs.renameSync(path.join(home, 'ai'), path.join(home, 'ai.old'));
+  if (!isDir(path.join(home, 'ai')) || !sameTree(path.join(SRC, 'ai'), path.join(home, 'ai'))) {
+    rmrf(path.join(home, 'ai.new')); rmrf(path.join(home, 'ai.old'));
+    copyTree(path.join(SRC, 'ai'), path.join(home, 'ai.new'));
+    if (isDir(path.join(home, 'ai'))) {
+      backupFile(path.join(home, 'ai'), root);
+      fs.renameSync(path.join(home, 'ai'), path.join(home, 'ai.old'));
+    }
+    fs.renameSync(path.join(home, 'ai.new'), path.join(home, 'ai'));
+    rmrf(path.join(home, 'ai.old'));
   }
-  fs.renameSync(path.join(home, 'ai.new'), path.join(home, 'ai'));
-  rmrf(path.join(home, 'ai.old'));
   out(`installed: riskrails/ai (${countFiles(path.join(home, 'ai'))} files)`);
   installFile(path.join(SRC, 'scripts/ai-path'), path.join(home, 'ai-path'), root);
   chmodX(path.join(home, 'ai-path'));
@@ -1107,10 +1231,8 @@ const sharedLine = () => out(`   shared:  riskrails/ai (${countFiles(path.join(S
 
 // managed_block — replace the one managed block, or append it. Backs up a non-empty target first.
 function managedBlock(target, blockFile, label) {
-  if (!exists(target)) fs.writeFileSync(target, '');
-  if (fs.statSync(target).size > 0) backupFile(target, path.dirname(target));
   const block = read(blockFile).replace(/^\n+|\n+$/g, '');
-  let text = read(target);
+  let text = exists(target) ? read(target) : '';
   const start = '<!-- riskrails:start -->', end = '<!-- riskrails:end -->';
   let nw, action;
   if (text.includes(start) && text.includes(end)) {
@@ -1123,7 +1245,7 @@ function managedBlock(target, blockFile, label) {
     action = 'appended';
   }
   nw = nw.replace(/\n{4,}/g, '\n\n\n');
-  fs.writeFileSync(target, nw);
+  writeManaged(path.dirname(target), target, nw);
   out(`${label}: ${action}`);
 }
 
@@ -1309,7 +1431,111 @@ function checkHomeJSON(files) {
 const loadJSONFile = (file) => JSON.parse(read(file));
 const writeJSONFile = (file, doc) => { fs.writeFileSync(file + '.tmp', pretty(doc) + '\n'); fs.renameSync(file + '.tmp', file); };
 
+const ownershipPlans = {};
+function prepareModelUpdate(runtime, home, profile, proposed, agentDir, blockFile) {
+  const catalog = readJSON(path.join(SRC, 'bin/model-defaults.json'));
+  const inputs = new Map();
+  const readInput = (file) => {
+    const value = isFile(file) ? read(file) : null;
+    inputs.set(file, value === null ? null : modelUpdate.digest(value));
+    return value;
+  };
+  const previousText = readInput(path.join(home, 'riskrails/profile.json'));
+  let previous = null;
+  try { previous = JSON.parse(previousText); } catch (e) { /* no proven installation */ }
+  const baseline = modelUpdate.previousBaseline(catalog, previous, runtime);
+  const settingsPath = path.join(home, runtime === 'claude' ? 'settings.json' : 'config.toml');
+  const snapshot = readInput(settingsPath);
+  let current;
+  if (runtime === 'claude') current = snapshot === null ? {} : JSON.parse(snapshot);
+  else {
+    const frozen = path.join(TMP, 'preflight.toml');
+    fs.writeFileSync(frozen, snapshot ?? '', { mode: 0o600 });
+    const inspected = JSON.parse(python([path.join(SRC, 'scripts/merge-codex-config.py'), frozen,
+      '--profile', X.profileFile, '--inspect']));
+    current = inspected.current;
+    proposed = inspected.proposed;
+  }
+  const plan = modelUpdate.planModelUpdate({ baseline: baseline?.settings || {}, current, proposed });
+  const changedPaths = new Set(plan.changes.length ? [path.basename(settingsPath)] : []);
+  const managed = { settings: proposed, agents: {} };
+  for (const name of ls(agentDir)) {
+    const target = path.join(home, 'agents', name), desired = read(path.join(agentDir, name));
+    const existing = readInput(target), wanted = modelUpdate.digest(desired, HOME);
+    managed.agents[name] = { sha256: wanted };
+    if (existing === null || modelUpdate.digest(existing, HOME) !== wanted) changedPaths.add(`agents/${name}`);
+    const old = baseline?.agents?.[name]?.sha256 || baseline?.agents_sha256?.[name];
+    if (existing !== null && modelUpdate.digest(existing, HOME) !== wanted && modelUpdate.digest(existing, HOME) !== old)
+      plan.conflicts.push(`agents/${name}`);
+    if (existing === null && old) plan.conflicts.push(`agents/${name}`);
+  }
+  const blockTarget = path.join(home, runtime === 'claude' ? 'CLAUDE.md' : 'AGENTS.md');
+  const text = readInput(blockTarget), desiredBlock = read(blockFile).trim();
+  managed.block_sha256 = modelUpdate.digest(desiredBlock, HOME);
+  if (text === null || !text.includes(desiredBlock)) changedPaths.add(path.basename(blockTarget));
+  if (text !== null && text.includes('<!-- riskrails:start -->')) {
+    const match = text.match(/<!-- riskrails:start -->[\s\S]*?<!-- riskrails:end -->/g);
+    if (!match || match.length !== 1 || ![managed.block_sha256, baseline?.block_sha256].includes(modelUpdate.digest(match[0], HOME)))
+      plan.conflicts.push(path.basename(blockTarget) + ':managed-block');
+  } else if ((text !== null && text.includes('<!-- riskrails:end -->')) || baseline?.block_sha256) plan.conflicts.push(path.basename(blockTarget) + ':managed-block');
+  profile.managed = managed;
+  ownershipPlans[runtime] = { plan, inputs, managed };
+  const flagGiven = runtime === 'claude' ? PLAN_GIVEN : CODEX_PLAN_GIVEN;
+  const source = WIZARD_COMMAND ? 'menu' : flagGiven ? 'explicit selection' : previous?.plan === profile.plan ? 'recorded selection' : 'detected';
+  out(`== ${runtime} plan source: ${source}; changed paths: ${[...changedPaths].join(', ') || 'none'}; conflicts: ${plan.conflicts.join(', ') || 'none'}`);
+  const leaves = (value, prefix = '', result = {}) => {
+    for (const [key, val] of Object.entries(value || {})) {
+      const name = prefix ? `${prefix}.${key}` : key;
+      if (isObj(val)) leaves(val, name, result); else result[name] = val;
+    }
+    return result;
+  };
+  const oldKeys = leaves(baseline?.settings), newKeys = leaves(proposed), liveKeys = leaves(current);
+  for (const key of new Set([...Object.keys(oldKeys), ...Object.keys(newKeys)]))
+    out(`   ${key}: ${JSON.stringify(liveKeys[key] ?? null)} -> ${JSON.stringify(newKeys[key] ?? null)}`);
+  if (profile.tiers) for (const [role, tier] of Object.entries(profile.tiers))
+    out(`   ${role}: ${tier.model || 'session'} / ${tier.effort || 'default'}`);
+  const architectName = runtime === 'claude' ? 'architect.md' : 'architect.toml';
+  const architect = read(path.join(agentDir, architectName));
+  const modelLine = architect.match(/^model\s*[:=]\s*(.+)$/m);
+  const effortLine = architect.match(/^(?:effort|model_reasoning_effort)\s*[:=]\s*(.+)$/m);
+  const strong = profile.tiers?.STRONG || {};
+  out(`   architect: ${modelLine ? modelLine[1].trim() : 'inherits session'} / ${effortLine ? effortLine[1].trim() : 'default'}`);
+  out(`   STRONG architect: ${strong.model || 'session'} / ${strong.effort || 'default'}`);
+  return plan;
+}
+
+function recheckModelUpdate(runtime) {
+  for (const [file, expected] of ownershipPlans[runtime].inputs) {
+    const actual = isFile(file) ? modelUpdate.digest(read(file)) : null;
+    if (actual !== expected) { ACTIVE_PATH = path.relative(runtime === 'claude' ? CLAUDE_DIR : CODEX_DIR, file); throw new Error(`${file} changed after preflight; run the installer again`); }
+  }
+}
+
+function verifyModelUpdate(runtime, home, profile) {
+  const expected = ownershipPlans[runtime].plan.merged;
+  const file = path.join(home, runtime === 'claude' ? 'settings.json' : 'config.toml');
+  const current = runtime === 'claude' ? readJSON(file) : JSON.parse(python([
+    path.join(SRC, 'scripts/merge-codex-config.py'), file, '--profile', X.profileFile, '--inspect',
+  ])).current;
+  const keys = runtime === 'claude' ? ['model', 'availableModels', 'fallbackModel', 'effortLevel', 'modelSettings', 'autoCompactWindow'] : ['model', 'model_reasoning_effort', 'agents'];
+  for (const key of keys) {
+    if (runtime === 'codex' && key === 'agents') {
+      for (const sub of Object.keys(profile.managed.settings.agents || {}))
+        if (sortedJSON(current.agents?.[sub]) !== sortedJSON(expected.agents?.[sub])) throw new Error(`readback differs: config.toml agents.${sub}`);
+    } else if (sortedJSON(current[key]) !== sortedJSON(expected[key])) throw new Error(`readback differs: ${file} ${key}`);
+  }
+  for (const [name, info] of Object.entries(profile.managed.agents)) {
+    const agent = path.join(home, 'agents', name);
+    if (!isFile(agent) || modelUpdate.digest(read(agent), HOME) !== info.sha256) throw new Error(`readback differs: ${agent}`);
+  }
+  const blockPath = path.join(home, runtime === 'claude' ? 'CLAUDE.md' : 'AGENTS.md');
+  const block = isFile(blockPath) && read(blockPath).match(/<!-- riskrails:start -->[\s\S]*?<!-- riskrails:end -->/g);
+  if (!block || block.length !== 1 || modelUpdate.digest(block[0], HOME) !== profile.managed.block_sha256) throw new Error(`readback differs: ${blockPath}`);
+}
+
 function claudeApply() {
+  recheckModelUpdate('claude');
   for (const d of ['agents', 'hooks/lib', 'hooks/guard', 'skills']) mkdirp(path.join(CLAUDE_DIR, d));
   sweepBak(CLAUDE_DIR, 'settings.json', 'CLAUDE.md');
 
@@ -1367,8 +1593,7 @@ function claudeApply() {
 
   // ---------------------------------------------------------------- 4. settings.json
   const SETTINGS = path.join(CLAUDE_DIR, 'settings.json');
-  if (isFile(SETTINGS)) backupFile(SETTINGS, CLAUDE_DIR); else fs.writeFileSync(SETTINGS, '{}\n');
-  let doc = loadJSONFile(SETTINGS);
+  let doc = isFile(SETTINGS) ? loadJSONFile(SETTINGS) : {};
   {
     // Every gate entry already there (fable-gate from before WP5, runtime-gate from an earlier
     // run) is removed first and the snippet's own merged below: two would count every agent twice.
@@ -1389,12 +1614,13 @@ function claudeApply() {
     if (dropPluginDuplicates(doc, keys)) out('removed: the hook entries the riskrails plugin now runs');
     if (isObj(doc.env) && doc.env.CLAUDE_CODE_SUBAGENT_MODEL === 'sonnet') delete doc.env.CLAUDE_CODE_SUBAGENT_MODEL;
     doc = mergeHooks(deepMerge(doc, snippet), newHooks, true);
-    const own = ownCompactWindow(doc);
-    if (own) {
-      delete doc.autoCompactWindow;
-      out(`removed: autoCompactWindow ${own} (economy off)`);
+    for (const key of ['model', 'availableModels', 'fallbackModel', 'effortLevel', 'modelSettings', 'autoCompactWindow']) {
+      if (key === 'autoCompactWindow' && Object.hasOwn(doc, key) && !Object.hasOwn(ownershipPlans.claude.plan.merged, key))
+        out(`removed: autoCompactWindow ${doc[key]} (economy off)`);
+      if (Object.hasOwn(ownershipPlans.claude.plan.merged, key)) doc[key] = ownershipPlans.claude.plan.merged[key];
+      else delete doc[key];
     }
-    writeJSONFile(SETTINGS, doc);
+    writeManaged(CLAUDE_DIR, SETTINGS, pretty(doc) + '\n');
   }
   out('merged: settings.json');
   for (const l of statuslineGate(SETTINGS, 'on', 'apply')) out(l);
@@ -1407,6 +1633,7 @@ function claudeApply() {
   managedBlock(GLOBAL_MD, path.join(TMP, 'CLAUDE.block.md'), 'CLAUDE.md');
   mkdirp(path.join(CLAUDE_DIR, 'riskrails'));
   installFile(path.join(TMP, 'claude-routing.md'), path.join(CLAUDE_DIR, 'riskrails/routing.md'));
+  verifyModelUpdate('claude', CLAUDE_DIR, C.claudeProfile);
   writeProfile(CLAUDE_DIR, C.claudeProfile);
   blockSize(GLOBAL_MD, 2560);
 
@@ -1458,7 +1685,7 @@ function seedGitGuard(root) {
 }
 
 function claudeSummary() {
-  const expert = C.TIER === 'pro' ? 'opus, pinned' : FABLE === 'yes' ? 'fable[1m], pinned' : 'the session model';
+  const expert = C.TIER === 'pro' ? 'opus, pinned' : FABLE === 'yes' ? 'fable[1m], pinned' : PLAN === 'balanced-max' ? 'the session model' : 'opus, pinned';
   const lines = [
     '',
     'Done (Claude Code).',
@@ -1477,7 +1704,7 @@ function claudeSummary() {
       `                  context-guard warns from ${Math.trunc(C.COMPACT_AT * 80 / 100)} and never holds a prompt back (economy only)`,
     ]),
     C.TIER === 'max'
-      ? `  large context   claude-1m${FABLE === 'yes' ? ' [opus|fable]' : ''} starts one session on opus[1m]${FABLE === 'yes' ? ' or fable[1m] (Fable 5.1)' : ''} that compacts near ${C.ONE_M_AT}\n                  (${C.COMPACT ? 'the same autoCompactWindow, uncapped on a 1M model' : 'the runtime default'})`
+      ? `  large context   claude-1m${FABLE === 'yes' ? ' [opus|fable]' : ''} starts one session on opus[1m]${FABLE === 'yes' ? ' or fable[1m]' : ''} that compacts near ${C.ONE_M_AT}\n                  (${C.COMPACT ? 'the same autoCompactWindow, uncapped on a 1M model' : 'the runtime default'})`
       : '',
     `  read guard      an unbounded Read is refused above ${C.READ_LINES} lines / ${C.READ_BYTES} bytes`,
     `  agents          ${agentNames(' ')}`,
@@ -1485,7 +1712,7 @@ function claudeSummary() {
     '                  path and scope checks where .ai/ exists),',
     '                  context-guard (UserPromptSubmit, PreCompact, SessionStart:compact)',
     '  runtime gate    on — budgets from riskrails/profile.json, running agents, quota through the statusline',
-    `  fable branch    ${C.GATE} ${C.GATE === 'on' ? `(Fable agents go to Opus while Fable is rate-limited, unreachable,\n                  or the weekly limit is ${C.WEEKLY}% used — checked through the statusline)` : '(no Fable on this install)'}`,
+    `  fable branch    ${C.GATE} ${C.GATE === 'on' ? '(Fable children go to Opus on an attributed availability failure; session uses shared Fable allowance)' : '(no Fable on this install)'}`,
     `  skills          ${ls(path.join(SRC, 'skills')).join(' ')}`,
     '',
     'Restart Claude Code, then:',
@@ -1520,7 +1747,7 @@ function pickCodexPlan(prev, live, why, detected) {
   const picked = choose('codex plan', pick(CODEX_PLANS, CODEX_PLAN_NOTES), CODEX_PLANS.indexOf(proposed), menuWhy);
   if (picked !== null) return picked;
   const typed = CODEX_PLANS.join('/');
-  if (live.plan || prev) {
+  if (proposed) {
     return ask(`codex plan: ${proposed} (${menuWhy}) — Enter to confirm, or type ${typed}: `) || proposed;
   } else {
     return ask(`Could not detect the ChatGPT plan (chatgpt_plan_type='${detected}'). Enter plan [${typed}]: `);
@@ -1533,34 +1760,31 @@ function codexRender() {
   // balanced-max profile too, unless --codex-plan says otherwise.
   if (!CODEX_PLAN && PLAN === 'balanced-max') CODEX_PLAN = 'balanced-max';
   askContext();
-  // A recorded `pro` (the name before the split) that nobody is here to resolve stays recorded as
-  // `pro`, on the tables it already had: the drift keeps asking until the human picks a tier.
-  let unpicked = false;
   if (!CODEX_PLAN) {
     const live = detectPlan('codex');
-    const detected = live.raw || '', det = live.plan || '', why = live.from || '';
-    const tiers = Array.isArray(live.choices) ? live.choices : [];
+    const detected = live.raw || '', why = live.from || '';
     if (interactive()) {
       CODEX_PLAN = pickCodexPlan(prev, live, why, detected);
-    } else if (prev === 'pro' && (tiers.length || !det)) {
-      CODEX_PLAN = 'pro-200'; unpicked = true;
-      err("codex plan: the recorded 'pro' was split into pro-100, pro-200 and pro-500; its tables stay until you pick one with --codex-plan");
-    } else if (det) {
-      CODEX_PLAN = prev && tiers.includes(prev) ? prev : det;
-      err(`detected codex plan: ${CODEX_PLAN} (${why})`);
-      if (tiers.length) err(`a ChatGPT Pro login does not say which Pro it is (${tiers.slice().sort().join(', ')}); pass --codex-plan to pick`);
-    } else if (prev) {
-      CODEX_PLAN = prev; err(`codex plan: ${CODEX_PLAN} (recorded by the previous install)`);
     } else {
-      CODEX_PLAN = 'pro-200';
-      err('could not detect the ChatGPT plan; using the pro-200 profile (the tables of the former pro) — pass --codex-plan to pick another: ' + CODEX_PLANS.join(', '));
+      if (live.status === 'drift' && live.render === 'installer' && prev !== 'pro') {
+        die(`Codex plan drift: ${live.command}; to keep the installed plan, ${live.ack}; or pass --codex-plan`, 1);
+      }
+      CODEX_PLAN = live.status === 'drift' && live.render === 'profile' ? live.plan : codexProposal(prev, live);
+      if (!CODEX_PLAN) die('Could not resolve the Codex plan; pass --codex-plan ' + CODEX_PLANS.join('|'), 1);
+      if (CODEX_PLAN === prev) err(`codex plan: ${CODEX_PLAN} (recorded by the previous install)`);
+      else err(`detected codex plan: ${CODEX_PLAN} (${why})`);
     }
   }
   CODEX_PLAN = codexPlanOf(CODEX_PLAN);
-  const label = unpicked ? 'Pro' : CODEX_LABELS[CODEX_PLAN];
-  const profileFile = path.join(SRC, `profiles/codex-${CODEX_PLAN}.json`);
-  const codexProfile = agenticProfile('codex', `codex-${CODEX_PLAN}`, unpicked ? 'pro' : CODEX_PLAN, label, 'no');
-  const P = readJSON(profileFile);
+  const label = CODEX_LABELS[CODEX_PLAN];
+  const profileFile = path.join(TMP, 'codex-profile.json');
+  const codexProfile = agenticProfile('codex', `codex-${CODEX_PLAN}`, CODEX_PLAN, label, 'no');
+  const P = JSON.parse(python([path.join(SRC, 'scripts/resolve-profile.py'), `codex-${CODEX_PLAN}`, '--src', SRC,
+    '--plan', CODEX_PLAN, '--label', label, '--fable', 'no', '--context', CONTEXT, '--print', 'full']));
+  fs.writeFileSync(profileFile, JSON.stringify(P));
+  let apiKeySignIn = false;
+  try { apiKeySignIn = readJSON(path.join(CODEX_DIR, 'auth.json')).auth_mode === 'apikey'; } catch (e) { /* sign-in unverified */ }
+  if (P.session.model === 'gpt-6.3-astra' && !apiKeySignIn) checkTargetVersion('codex', '0.177.1', 'Astra 6.3 with ChatGPT sign-in');
   const s = (v) => (v === null || v === undefined ? 'null' : String(v));
   const codexLabel = (m) => s((P.labels && P.labels[m] !== undefined && P.labels[m] !== null && P.labels[m] !== false) ? P.labels[m] : m);
   const t = (k, f) => s(P.tiers[k][f]);
@@ -1599,7 +1823,7 @@ function codexDryRun() {
   out(`== codex: plan=${CODEX_PLAN} (${X.label}) session ${X.s(X.P.session.model)} at ${X.s(X.P.session.model_reasoning_effort)} (dry run, nothing written)`);
   out(`== codex: target directory ${CODEX_DIR}`);
   const merged = python([path.join(SRC, 'scripts/merge-codex-config.py'), path.join(CODEX_DIR, 'config.toml'),
-    '--profile', X.profileFile, '--status-context', STATUSLINE_CONTEXT, '--dry-run'], { allowFail: true });
+    '--profile', X.profileFile, '--status-context', STATUSLINE_CONTEXT, '--dry-run']);
   for (const l of merged.replace(/\n$/, '').split('\n')) if (merged) out('== ' + l);
   out('== AGENTS.md managed block:');
   fs.writeSync(1, read(path.join(TMP, 'AGENTS.block.md')));
@@ -1625,6 +1849,7 @@ function codexDryRun() {
 }
 
 function codexApply() {
+  recheckModelUpdate('codex');
   for (const d of ['agents', 'hooks/lib', 'hooks/guard', 'skills']) mkdirp(path.join(CODEX_DIR, d));
   sweepBak(CODEX_DIR, 'hooks.json', 'config.toml', 'AGENTS.md');
 
@@ -1658,9 +1883,8 @@ function codexApply() {
   // replaced by it, as on Claude, so a reinstall carries a widened matcher (R36 7d2); an
   // unchanged group is written back as it was and keeps its trust.
   const HOOKS = path.join(CODEX_DIR, 'hooks.json');
-  if (isFile(HOOKS)) backupFile(HOOKS, CODEX_DIR); else fs.writeFileSync(HOOKS, '{}\n');
   let hadShim = false, hadGuardShims = false;
-  const doc = loadJSONFile(HOOKS);
+  const doc = isFile(HOOKS) ? loadJSONFile(HOOKS) : {};
   {
     hadShim = anyCommand(doc, null, /\/hooks\/codex-model-gate\.py/) > 0;
     hadGuardShims = anyCommand(doc, null, SHIM_RE) > 0;
@@ -1671,7 +1895,7 @@ function codexApply() {
     const fresh = withoutPluginHooks(readJSON(path.join(SRC, 'codex/hooks.json')).hooks, keys);
     const changed = Object.entries(fresh).some(([ev, entries]) => ((isObj(doc.hooks) && doc.hooks[ev]) || []).some(
       (old) => entries.some((e) => sameList(commands(e), commands(old)) && !sameList(e, old))));
-    writeJSONFile(HOOKS, mergeHooks(doc, fresh, true));
+    writeManaged(CODEX_DIR, HOOKS, pretty(mergeHooks(doc, fresh, true)) + '\n');
     if (changed) out('changed: riskrails hook entries in hooks.json — review them once in /hooks, or Codex skips them');
   }
   out('merged: hooks.json');
@@ -1683,17 +1907,16 @@ function codexApply() {
   // -------------------------------------------------------------- 5. config.toml
   // Backed up only when the merge changed it: a second install the same day must not replace
   // the user's original with ours.
-  const config = path.join(CODEX_DIR, 'config.toml'), before = path.join(TMP, 'config.toml.before');
-  rmrf(before);
-  if (exists(config) && fs.statSync(config).size > 0) fs.copyFileSync(fs.realpathSync(config), before);
+  const config = path.join(CODEX_DIR, 'config.toml'), proposedConfig = path.join(TMP, 'config.toml.proposed');
   python([path.join(SRC, 'scripts/merge-codex-config.py'), config, '--profile', X.profileFile,
-    '--status-context', STATUSLINE_CONTEXT, '--no-backup'], { capture: false });
-  if (exists(before) && fs.statSync(before).size > 0 && !sameFile(before, config)) backupFile(config, CODEX_DIR, before);
+    '--status-context', STATUSLINE_CONTEXT, '--output', proposedConfig], { capture: false });
+  writeManaged(CODEX_DIR, config, fs.readFileSync(proposedConfig));
 
   // -------------------------------------------------------------- 6. AGENTS.md
   managedBlock(path.join(CODEX_DIR, 'AGENTS.md'), path.join(TMP, 'AGENTS.block.md'), 'AGENTS.md');
   mkdirp(path.join(CODEX_DIR, 'riskrails'));
   installFile(path.join(TMP, 'codex-routing.md'), path.join(CODEX_DIR, 'riskrails/routing.md'), CODEX_DIR);
+  verifyModelUpdate('codex', CODEX_DIR, X.codexProfile);
   writeProfile(CODEX_DIR, X.codexProfile);
   blockSize(path.join(CODEX_DIR, 'AGENTS.md'), 2560);
   codexDocAdvisory(path.join(CODEX_DIR, 'AGENTS.md'));
@@ -1712,6 +1935,7 @@ function codexSummary() {
     `  BALANCED tier   ${t('BALANCED', 'model')} at ${t('BALANCED', 'effort')} (ai-discovery at low)`,
     `  STRONG tier     ${t('STRONG', 'model')} at ${t('STRONG', 'effort')} (ai-reviewer, architect)`,
     `  EXPERT tier     ${t('EXPERT', 'model')} at ${t('EXPERT', 'effort')} (no agent pins it)`,
+    `  architect       strongest: ${t('EXPERT', 'model')} at high (unnamed); STRONG: ${t('STRONG', 'model')} at high (named)`,
     `  runtime gate    sends EXPERT work to ${t('STRONG', 'model')} while ${t('EXPERT', 'model')} is rate-limited or`,
     "                  unavailable, explains an EXPERT launch past the plan's budget, reads the quota",
     "                  from the session rollouts; 'runtime-gate.py status' / 'quota' show it",
@@ -1754,11 +1978,14 @@ function readHomeJSON(file) {
 function recordedSnippet() {
   const rec = readHomeJSON(path.join(CLAUDE_DIR, 'riskrails/profile.json'));
   if (!isObj(rec) || !rec.plan) return {};
+  const baseline = modelUpdate.previousBaseline(readJSON(path.join(SRC, 'bin/model-defaults.json')), rec, 'claude');
   PLAN = String(rec.plan); FABLE = rec.fable === true ? 'yes' : 'no';
   CONTEXT = isObj(rec.context) && rec.context.mode === 'economy' ? 'economy' : 'default';
-  FABLE_GIVEN = CONTEXT_GIVEN = STATUSLINE_GIVEN = true;   // the record answers every menu
+  FABLE_GIVEN = CONTEXT_GIVEN = STATUSLINE_GIVEN = true;
   claudeRender();
-  return C.snippet;
+  const snippet = clone(C.snippet);
+  for (const key of ['model', 'availableModels', 'fallbackModel', 'effortLevel', 'modelSettings', 'autoCompactWindow']) delete snippet[key];
+  return { ...snippet, ...(baseline?.settings || {}) };
 }
 
 // The plan for one home; `names` are the home's JSON and text files, which the planner calls settings.json and CLAUDE.md.
@@ -1768,16 +1995,55 @@ function oldestBackup(home, name) {
   return (isDir(dir) ? ls(dir) : []).map((d) => path.join(dir, d, name)).find(isFile) || null;
 }
 
+function unpublishedBaseline(home, runtime, names) {
+  const dir = path.join(home, 'riskrails');
+  const recovered = { agents: {} };
+  if (!isDir(dir)) return recovered;
+  for (const marker of fs.readdirSync(dir).sort()) {
+    if (!/^\.pending-\d{4}-\d{2}-\d{2}(?:T\d{6}(?:-\d+)?)?$/.test(marker)) continue;
+    const manifest = path.join(home, 'backups', marker.slice('.pending-'.length), 'manifest.json');
+    if (!isFile(manifest)) continue;
+    const data = readHomeJSON(manifest);
+    if (data?.runtime !== runtime || !data.managed || !data.writes) continue;
+    for (const [name, info] of Object.entries(data.managed.agents || {})) {
+      if (data.writes['agents/' + name]?.completed) recovered.agents[name] = info;
+    }
+    if (data.writes[names[1]]?.completed) recovered.block_sha256 = data.managed.block_sha256;
+    if (runtime === 'claude' && data.writes[names[0]]?.completed) recovered.settings = data.managed.settings;
+  }
+  return recovered;
+}
+
 function homePlan(home, shipped, names, snippet) {
   const text = path.join(home, names[1]);
+  const runtime = names[1] === 'CLAUDE.md' ? 'claude' : 'codex';
+  const rec = readHomeJSON(path.join(home, 'riskrails/profile.json'));
+  const baseline = modelUpdate.previousBaseline(readJSON(path.join(SRC, 'bin/model-defaults.json')), rec, runtime)
+    || (!rec && unpublishedBaseline(home, runtime, names));
+  if (!rec && runtime === 'claude') snippet = baseline.settings || {};
+  const managedText = isFile(text) ? read(text) : null;
+  const block = managedText?.match(/<!-- riskrails:start -->[\s\S]*?<!-- riskrails:end -->/g);
+  const ownedBlock = !!(block && block.length === 1 && baseline?.block_sha256 === modelUpdate.digest(block[0], HOME));
+  const keptAgents = [];
+  const files = shipped.filter((f) => {
+    if (!lexists(path.join(home, f))) return false;
+    if (!f.startsWith('agents/')) return true;
+    const name = path.basename(f), expected = baseline?.agents?.[name]?.sha256 || baseline?.agents_sha256?.[name];
+    if (expected && isFile(path.join(home, f)) && modelUpdate.digest(read(path.join(home, f)), HOME) === expected) return true;
+    keptAgents.push(`${f}: ownership cannot be established or it was edited; left as it is`);
+    return false;
+  });
   const plan = uninstall.planUninstall({
-    files: shipped.filter((f) => lexists(path.join(home, f))),
+    files,
     shippedHooks: shipped.filter((f) => f.startsWith('hooks/')).map((f) => f.slice('hooks/'.length)),
     earlierSettings: oldestBackup(home, names[0]),
     settings: readHomeJSON(path.join(home, names[0])), snippet,
     statusline: readHomeJSON(path.join(home, 'riskrails/statusline.json')),
-    claudeMd: isFile(text) ? read(text) : null,
+    claudeMd: managedText, ownedBlock,
   });
+  plan.kept.push(...keptAgents);
+  if (!ownedBlock && block && !plan.kept.some((item) => item.startsWith('managed block:')))
+    plan.kept.push('managed block: ownership cannot be established or it was edited; left as it is');
   for (const e of plan.edited) e.file = e.file === 'settings.json' ? names[0] : names[1];
   return plan;
 }
@@ -1806,7 +2072,7 @@ function runUninstall() {
   for (const t of targets.filter((x) => !work.includes(x))) out(`nothing to uninstall in ${t.home}: no file the installer ships and no entry of its is left`);
   for (const t of work) {
     out(`== uninstall: ${t.home}${DRY ? ' (dry run, nothing written)' : ''}`);
-    out(`   backups: ${t.home}/backups/${stampOf(t.home)}/`);
+    out(`   backups: ${t.home}/backups/${stampOf(t.home, true)}/`);
     if (t.link) out('moved: ~/.local/bin/claude-1m -> backups/');
     uninstall.applyUninstall(t.plan, noopIO(out));
   }
@@ -1831,17 +2097,54 @@ function runUninstall() {
 }
 
 // ======================================================================= run
+const missingHomes = [];
+if (!DRY) {
+  for (const root of new Set([DO_CLAUDE && CLAUDE_DIR, DO_CODEX && CODEX_DIR].filter(Boolean))) {
+    if (isDir(root)) lockHome(root);
+    else if (!UNINSTALL) missingHomes.push(root);
+  }
+}
 if (UNINSTALL) runUninstall();
 if (DO_CLAUDE) claudeRender();
 if (DO_CODEX) codexRender();
+checkHomeJSON([...(DO_CLAUDE ? [path.join(CLAUDE_DIR, 'settings.json')] : []), ...(DO_CODEX ? [path.join(CODEX_DIR, 'hooks.json')] : [])]);
+if (DO_CODEX) python([path.join(SRC, 'scripts/merge-codex-config.py'), path.join(CODEX_DIR, 'config.toml'),
+  '--profile', X.profileFile, '--status-context', STATUSLINE_CONTEXT, '--dry-run']);
+const ownership = [];
+if (DO_CLAUDE) {
+  const proposed = {};
+  for (const key of ['model', 'availableModels', 'fallbackModel', 'effortLevel', 'modelSettings', 'autoCompactWindow'])
+    if (Object.hasOwn(C.snippet, key)) proposed[key] = C.snippet[key];
+  ownership.push(prepareModelUpdate('claude', CLAUDE_DIR, C.claudeProfile, proposed, path.join(TMP, 'agents'), path.join(TMP, 'CLAUDE.block.md')));
+}
+if (DO_CODEX) {
+  ownership.push(prepareModelUpdate('codex', CODEX_DIR, X.codexProfile, null, path.join(TMP, 'codex-agents'), path.join(TMP, 'AGENTS.block.md')));
+}
+if (ownership.some((p) => p.conflicts.length)) die('riskrails: managed values have local changes; reconcile the listed conflicts and run again; nothing was changed', 5);
 if (DRY) {
   if (DO_CLAUDE) claudeDryRun();
   if (DO_CODEX) codexDryRun();
   process.exit(0);
 }
-checkHomeJSON([...(DO_CLAUDE ? [path.join(CLAUDE_DIR, 'settings.json')] : []), ...(DO_CODEX ? [path.join(CODEX_DIR, 'hooks.json')] : [])]);
-if (DO_CLAUDE) claudeApply();
-if (DO_CODEX) codexApply();
+// Do not create a new home until every target passes preflight. If another
+// writer created it meanwhile, the preflight no longer describes this home.
+for (const root of missingHomes) {
+  try {
+    mkdirp(path.dirname(root));
+    fs.mkdirSync(root);
+    lockHome(root);
+    if (fs.readdirSync(root).length) throw new Error('home changed after preflight');
+  } catch (e) { die(`riskrails: cannot prepare ${root}: ${e.message}; retry`, 1); }
+}
+const completedTargets = [];
+try {
+  if (DO_CLAUDE) { ACTIVE_TARGET = 'claude'; claudeApply(); completedTargets.push('claude'); }
+  if (DO_CODEX) { ACTIVE_TARGET = 'codex'; LAST_WRITE = ''; codexApply(); completedTargets.push('codex'); }
+} catch (e) {
+  const root = ACTIVE_TARGET === 'claude' ? CLAUDE_DIR : CODEX_DIR;
+  die(`riskrails: ${ACTIVE_TARGET} update failed at ${ACTIVE_PATH || 'preflight'}: ${e.message}; completed targets: ${completedTargets.join(', ') || 'none'}; last completed write: ${LAST_WRITE || 'none'}; backups: ${path.join(root, 'backups', stampOf(root))}; fix the cause and retry`, 1);
+}
+ACTIVE_TARGET = '';
 if (DO_CLAUDE) claudeSummary();
 if (DO_CODEX) codexSummary();
 if (WIZARD_COMMAND) out(wizard.finalBox({ command: WIZARD_COMMAND }).join('\n'));

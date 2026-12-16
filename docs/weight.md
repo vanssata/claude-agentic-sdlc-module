@@ -139,6 +139,12 @@ Two statements, both true, for different purposes:
 
 ## Batch — one task for a whole plan (sdlc-lite)
 
+Worker dispatch uses the effective mode, including manual raises and hard-axis
+escalation, before applying W's guarded concurrency split. A W 2 task raised
+to guarded gets its guarded limit; a full high-W plan with one ready step has
+one executor. The configured cap is only one bound: free slots and disjoint
+ready steps also limit a wave. See [workflows](workflows.md#who-implements).
+
 `/rr-build-all` runs a programme plan as one task (`docs/sdlc/specs/batch-build.md`). The
 mode stays the weight's — a whole-plan task usually lands in full by its scope — and the
 table gains one section the loop reads instead of the two budgets above:

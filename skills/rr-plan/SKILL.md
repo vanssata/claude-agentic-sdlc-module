@@ -115,7 +115,9 @@ with the two equal (STRONG) there is no question. Record the answer with
 `start --choice architect=on|off`. For C also show the human
 `python3 "$AI_HOME/skills/rr-setup/setup.py" workers --set architect=on --root <project>`, to run
 before `start` or after the task closes (it is refused while a task runs).
-`/rr-spec` §4 says how `on` is spawned.
+`/rr-spec` §4 says how each route is spawned: on Codex, `on` uses an unnamed
+launch with the architect brief and resolved strongest model at `high`; `off`
+uses the named STRONG `architect` at `high`.
 
 Light stays inline. Under Codex one line asks the human to enter `/plan`;
 otherwise the plan is a message, read-only, accepted through the existing

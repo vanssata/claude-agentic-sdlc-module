@@ -136,6 +136,8 @@ def read_workers(root):
         return out, ["workers.json: cannot be read (%s); the defaults apply" % one_line_text(exc)]
     if not isinstance(data, dict):
         return out, ["workers.json: must hold one JSON object; the defaults apply"]
+    if data.get("adaptive") == "on":
+        out["adaptive"] = "on"
     for key in ("workers", "research", "simplify", "architect"):
         if key in data:
             if data[key] in WORKERS_CHOICES:

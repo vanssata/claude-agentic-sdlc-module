@@ -176,6 +176,9 @@ workers, one per step, on steps that share no file (Codex Free has none).
 Guarded and full tasks are planned in the runtime's plan mode, and `/rr-ship` offers a simplify pass before
 close. `.ai/policies/workers.json` holds the project's defaults (`ask`, `on` or
 `off`); `/rr-setup` writes it ([docs/workflows.md](docs/workflows.md#who-implements)).
+Between tasks, `setup.py workers --set adaptive=on` enables adaptive dispatch.
+The configured cap is a maximum; available slots and independent ready steps
+also determine how many workers run.
 
 ### The dialog
 
@@ -219,7 +222,7 @@ within a token budget. Task ids are `T-YYYY-MM-DD-HHMM-<slug>`
 | `ai-guard.py` — **decision** | Claude Code and Codex | holds every tool until the dialog is answered or settled in the terminal |
 | `cap-large-read.py` | Claude Code and Antigravity | refuses an unbounded `Read` over 4 000 lines or 250 KB; a `limit` within the budget passes |
 | `context-guard.py` | Claude Code and Codex | warns from 80% of the compaction point, snapshots before a compaction, injects the handoff at session start, checks plan drift |
-| `runtime-gate.py` | Claude Code and Codex | sends the top model's launches one tier down during an outage or at 90% of the weekly limit; asks before an EXPERT launch past the budget |
+| `runtime-gate.py` | Claude Code and Codex | reroutes eligible child launches during an outage; asks before an EXPERT launch past the budget |
 | `dialog-gate.py` | Claude Code and Codex | records your picks from the runtime's dialog; holds the turn while a decision is open |
 
 Every path of a Codex `apply_patch` is checked on its own. The guards are
@@ -235,13 +238,14 @@ your plan and runtime (`state.py profile --tier STRONG`).
 
 | Tier | Claude Code | Codex | Does |
 |---|---|---|---|
-| FAST | `haiku`, low | Terra, low | reading and running: `Explore`, `log-reader` |
+| FAST | `haiku`, low | Luna on Pro, Terra on Plus, low | reading and running: `Explore`, `log-reader` |
 | BALANCED | `sonnet` | Terra, medium | discovery with judgement (`ai-discovery`), the guarded review, batch implementers |
 | STRONG | `opus`, high | Sol, high | the full review, security review, `architect` in `/rr-spec` |
-| EXPERT | Fable 5.1 [1m] on `architect`; Opus without Fable | Astra | what STRONG could not settle |
+| EXPERT | Fable 5.2 on eligible plans; Opus without Fable | Astra | what STRONG could not settle |
 
-The session implements — Opus 5.5 [1m] on Max, `opusplan` on Pro, Sol on Codex
-— and the expensive tiers run one at a time on a named trigger. Plans,
+The session coordinates — Fable on eligible Claude plans when enabled,
+`opusplan` on Claude Pro, Astra on Codex Pro and Sol on Plus — and the
+expensive tiers run one at a time on a named trigger. Plans,
 budgets, the runtime gate and the Codex differences: [docs/routing.md](docs/routing.md).
 
 ## Known risks
@@ -282,6 +286,9 @@ from the oldest shipped templates. The separate end-to-end run installs both
 runtimes in scratch directories and checks that Claude and Codex see the same
 task state. No suite reads or writes the developer's real `~/.claude` or
 `~/.codex`.
+
+The adaptive orchestration build ran 2,354 tests in 205.692 seconds with
+11 skipped. All six end-to-end tests passed in 6.765 seconds.
 
 The [suite measurements](docs/sdlc/specs/slim-test-suite.lessons.md#measurements)
 below used 20 jobs on the same host with the CI timing multiplier. Times are

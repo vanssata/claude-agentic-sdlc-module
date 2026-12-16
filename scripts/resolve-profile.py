@@ -81,7 +81,10 @@ def load(src, name, seen=()):
     parent = (data.get(KEY) or {}).get("inherits")
     if not parent:
         return data
-    return deep_merge(load(src, parent, seen + (stem,)), data)
+    merged = deep_merge(load(src, parent, seen + (stem,)), data)
+    if stem == "balanced-max":
+        merged["modelSettings"] = copy.deepcopy(data["modelSettings"])
+    return merged
 
 
 def codex_tiers(data):
@@ -108,6 +111,13 @@ def resolve(src, name, plan=None, label=None, fable=None, context="default"):
         agentic["label"] = label
     if fable is not None:
         agentic["fable"] = fable
+        if agentic.get("routing_version") == 2 and not fable:
+            data["model"] = "claude-opus-5-5[1m]"
+            data["fallbackModel"] = ["sonnet"]
+            data["availableModels"] = [m for m in data["availableModels"] if not m.startswith("fable")]
+            data["modelSettings"].pop("claude-fable-5-2", None)
+            expert = agentic["tiers"]["EXPERT"]
+            expert["model"], expert["effort"] = "opus", "high"
         if not fable:
             agentic.get("tiers", {}).get("EXPERT", {}).pop("architect_model_with_fable", None)
     window = None

@@ -12,11 +12,13 @@ import datetime
 import glob
 import json
 import os
+import pathlib
 import re
 import shutil
 import stat
 import subprocess
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -132,6 +134,103 @@ def max_fable_install():
 
 
 class InstallDryRun(ScratchCase):  # pylint: disable=too-many-public-methods  # one test per case keeps failures named
+    def test_model_update_planner_preserves_custom_members_and_flags_overrides(self):
+        root = pathlib.Path(__file__).resolve().parent.parent
+        script = """const {planModelUpdate} = require('./bin/model-update');
+const r = planModelUpdate({baseline: {model: 'old', availableModels: ['old', 'common'], fallbackModel: ['old'], modelSettings: {old: {effortLevel: 'high'}}}, current: {model: 'custom', availableModels: ['old', 'common', 'custom'], fallbackModel: ['manual'], modelSettings: {old: {effortLevel: 'xhigh'}}}, proposed: {model: 'new', availableModels: ['new', 'common'], fallbackModel: ['new'], modelSettings: {old: {effortLevel: 'medium'}}}});
+process.stdout.write(JSON.stringify(r));"""
+        result = subprocess.run(["node", "-e", script], cwd=root, text=True, capture_output=True, check=True)
+        plan = json.loads(result.stdout)
+        self.assertEqual(plan["merged"]["availableModels"], ["common", "custom", "new"])
+        self.assertEqual(plan["merged"]["model"], "custom")
+        self.assertEqual(plan["merged"]["fallbackModel"], ["manual"])
+        self.assertEqual(plan["merged"]["modelSettings"]["old"]["effortLevel"], "xhigh")
+        self.assertEqual(sorted(plan["conflicts"]), ["fallbackModel", "model", "modelSettings.old.effortLevel"])
+
+    def test_model_update_planner_refuses_unproven_allowlist(self):
+        root = pathlib.Path(__file__).resolve().parent.parent
+        script = """const {planModelUpdate} = require('./bin/model-update');
+process.stdout.write(JSON.stringify(planModelUpdate({current: {availableModels: ['custom']}, proposed: {availableModels: ['new']}})));"""
+        result = subprocess.run(["node", "-e", script], cwd=root, text=True, capture_output=True, check=True)
+        plan = json.loads(result.stdout)
+        self.assertEqual(plan["merged"]["availableModels"], ["custom"])
+        self.assertEqual(plan["conflicts"], ["availableModels"])
+
+    def test_installer_refuses_unproven_model_without_writing(self):
+        root = pathlib.Path(__file__).resolve().parent.parent
+        with tempfile.TemporaryDirectory() as tmp:
+            target = pathlib.Path(tmp) / "claude"
+            target.mkdir()
+            settings = target / "settings.json"
+            before = '{"model":"manual-model","custom":"keep"}\n'
+            settings.write_text(before)
+            env = {"PATH": os.environ.get("PATH", os.defpath), "HOME": tmp, "CLAUDE_DIR": str(target)}
+            for extra in (["--dry-run"], []):
+                result = subprocess.run(["node", str(root / "bin/riskrails.js"), "--target", "claude", "--plan", "pro", "--yes", *extra],
+                                        env=env, cwd=tmp, capture_output=True, text=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("model", result.stdout + result.stderr)
+                self.assertEqual(settings.read_text(), before)
+                self.assertFalse((target / "backups").exists())
+
+    def test_edited_or_missing_managed_agent_and_block_are_conflicts(self):
+        for case in ("agent-edited", "agent-missing", "block-edited", "block-missing"):
+            with self.subTest(case=case):
+                home = self.claude()
+                agent = os.path.join(home, "agents", "architect.md")
+                block = os.path.join(home, "CLAUDE.md")
+                if case == "agent-edited":
+                    write(agent, read(agent) + "\nlocal edit\n")
+                elif case == "agent-missing":
+                    os.unlink(agent)
+                elif case == "block-edited":
+                    write(block, read(block).replace("<!-- riskrails:end -->", "local edit\n<!-- riskrails:end -->"))
+                else:
+                    write(block, "my notes\n")
+                backups = sorted(os.listdir(os.path.join(home, "backups")))
+                for extra in (("--dry-run",), ()):
+                    rc, out = run("--target", "claude", "--plan", "max", "--fable", "yes", *extra, CLAUDE_DIR=home)
+                    self.assertNotEqual(rc, 0, out)
+                    self.assertIn("architect.md" if case.startswith("agent") else "managed-block", out)
+                    self.assertEqual(sorted(os.listdir(os.path.join(home, "backups"))), backups)
+
+    def test_preview_identifies_plan_source_and_both_architect_routes(self):
+        rc, output = self.dry("--target", "claude", "--plan", "pro")
+        self.assertEqual(rc, 0, output)
+        self.assertIn("claude plan source: explicit selection", output)
+        self.assertIn("architect:", output)
+        self.assertIn("STRONG architect:", output)
+        home = self.claude()
+        rc, output = run("--target", "claude", "--dry-run", CLAUDE_DIR=home)
+        self.assertEqual(rc, 0, output)
+        self.assertIn("claude plan source: recorded selection", output)
+
+    def test_claude_max_architect_explains_routes_and_allowance(self):
+        for fable in ("yes", "no"):
+            with self.subTest(fable=fable), tempfile.TemporaryDirectory() as home:
+                target = os.path.join(home, "claude")
+                rc, output = run("--target", "claude", "--plan", "max", "--fable", fable, "--yes", CLAUDE_DIR=target)
+                self.assertEqual(rc, 0, output)
+                architect = read(os.path.join(target, "agents", "architect.md"))
+                self.assertIn("STRONG", architect)
+                self.assertIn("allowance", architect)
+                self.assertIn("collapsed" if fable == "no" else "strongest", architect)
+
+    def test_existing_custom_model_array_is_preserved(self):
+        root = pathlib.Path(__file__).resolve().parent.parent
+        with tempfile.TemporaryDirectory() as tmp:
+            target = pathlib.Path(tmp) / "claude"
+            target.mkdir()
+            (target / "settings.json").write_text(json.dumps({"availableModels": ["custom-model"], "custom": "keep"}))
+            env = {"PATH": os.environ.get("PATH", os.defpath), "HOME": tmp, "CLAUDE_DIR": str(target)}
+            result = subprocess.run(["node", str(root / "bin/riskrails.js"), "--target", "claude", "--plan", "pro", "--yes"],
+                                    env=env, cwd=tmp, capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("availableModels", result.stdout + result.stderr)
+            settings = json.loads((target / "settings.json").read_text())
+            self.assertEqual(settings["availableModels"], ["custom-model"])
+            self.assertEqual(settings["custom"], "keep")
+
 
     def claude(self):
         """A fresh copy, at the path it was installed at, of the max+fable install: a test may write to it."""
@@ -157,10 +256,10 @@ class InstallDryRun(ScratchCase):  # pylint: disable=too-many-public-methods  # 
 
     # == dry run renders for every plan
     def test_01_dry_run_renders_for_every_plan(self):
-        for plan, fable, effort, model in [("max", "yes", "xhigh", "fable[1m]"),
+        for plan, fable, effort, model in [("max", "yes", "high", "fable[1m]"),
                                            ("max", "no", "high", "Opus 5.5 [1m] by default"),
                                            ("pro", "no", "high", "Opus 5"),
-                                           ("team-max", "yes", "xhigh", "fable[1m]"),
+                                           ("team-max", "yes", "high", "fable[1m]"),
                                            ("team-max", "no", "high", "Opus 5.5 [1m] by default"),
                                            ("team-pro", "no", "high", "Opus 5")]:
             rc, out = self.dry("--target", "claude", "--plan", plan, "--fable", fable)
@@ -204,7 +303,7 @@ class InstallDryRun(ScratchCase):  # pylint: disable=too-many-public-methods  # 
         self.ok("the block routes every change through /rr-build", "/rr-build <request>" in out, out)
         _rc, out = self.dry("--plan", "max", "--fable", "yes")
         self.ok("max+fable pins fable[1m] on architect", line_eq(out, "model: fable[1m]"), out)
-        self.ok("max renders the EXPERT tier at xhigh", line_eq(out, "effort: xhigh"), out)
+        self.ok("max renders the EXPERT tier at high", line_eq(out, "effort: high"), out)
 
     # == team-pro and team-max share the pro and max profiles
     def test_04_team_profiles(self):
@@ -318,11 +417,11 @@ class InstallDryRun(ScratchCase):  # pylint: disable=too-many-public-methods  # 
         common = ["ai-discovery sonnet low", "ai-reviewer opus high", "Explore haiku low", "log-reader haiku low"]
         for plan, fable, architect in [("pro", "no", "architect opus high"),
                                        ("team-pro", "no", "architect opus high"),
-                                       ("max", "yes", "architect fable[1m] xhigh"),
-                                       ("max", "no", "architect - high"),
-                                       ("team-max", "yes", "architect fable[1m] xhigh"),
-                                       ("team-max", "no", "architect - high"),
-                                       ("ultra", "yes", "architect fable[1m] xhigh")]:
+                                       ("max", "yes", "architect fable[1m] high"),
+                                       ("max", "no", "architect opus high"),
+                                       ("team-max", "yes", "architect fable[1m] high"),
+                                       ("team-max", "no", "architect opus high"),
+                                       ("ultra", "yes", "architect fable[1m] high")]:
             subs = {"$1": plan, "$2": fable}
             d = self.path("fm-%s-%s" % (plan, fable))
             os.makedirs(d, exist_ok=True)
@@ -481,7 +580,7 @@ class InstallDryRun(ScratchCase):  # pylint: disable=too-many-public-methods  # 
         self.ok("exactly the five agents are installed (redesign 2.4)", got == "Explore ai-discovery ai-reviewer architect log-reader", got)
         arch = rd(os.path.join(d, "agents", "architect.md"))
         self.ok("architect alone is pinned to fable[1m] on max+fable", has_line(arch, r"^model: fable\[1m\]"), "architect should pin fable[1m]")
-        self.ok("architect runs at xhigh on Fable", "effort: xhigh" in arch, "architect effort wrong")
+        self.ok("architect runs at high on Fable", "effort: high" in arch, "architect effort wrong")
 
     # == real pro install
     def test_12_real_pro_install(self):
@@ -511,16 +610,16 @@ class InstallDryRun(ScratchCase):  # pylint: disable=too-many-public-methods  # 
         setup_cmd = jv(st, "hooks", "Setup", 0, "hooks", 0, "command")
         self.ok("the Setup:init scaffold hook is registered",
                 isinstance(setup_cmd, str) and re.search("project-scaffold", setup_cmd) is not None, "Setup hook missing")
-        self.ok("the max session model is pinned to Opus 5.5 [1m], not Fable", jr(jv(st, "model")) == "claude-opus-5-5[1m]", "model not set")
-        self.ok("the default effort is medium", jr(jv(st, "effortLevel")) == "medium", "effort not set")
+        self.ok("the max session model is pinned to Fable [1m]", jr(jv(st, "model")) == "fable[1m]", "model not set")
+        self.ok("the default effort is high", jr(jv(st, "effortLevel")) == "high", "effort not set")
         self.ok("fable[1m] stays available for architect", "fable[1m]" in (jv(st, "availableModels") or []),
                 "fable should remain in availableModels")
         dirn = self.path("claude-nofable")
         os.makedirs(dirn, exist_ok=True)
         run("--plan", "max", "--fable", "no", CLAUDE_DIR=dirn)
-        self.ok("with --fable no, architect inherits the Opus session",
-                not has_line(rd(os.path.join(dirn, "agents", "architect.md")), r"^model:"),
-                "with --fable no, architect must inherit the session")
+        self.ok("with --fable no, architect pins Opus",
+                has_line(rd(os.path.join(dirn, "agents", "architect.md")), r"^model: opus$"),
+                "with --fable no, architect must pin Opus")
         self.ok("with --fable no, fable is not offered",
                 "fable[1m]" not in (jv(jload(os.path.join(dirn, "settings.json")), "availableModels") or []),
                 "fable should be removed with --fable no")
@@ -610,19 +709,19 @@ class InstallDryRun(ScratchCase):  # pylint: disable=too-many-public-methods  # 
         rc, log = run("--plan", "max", "--fable", "yes", CLAUDE_DIR=d)
         self.ok("a window the user set (500000) is kept", "removed: autoCompactWindow" not in log
                 and jv(jload(sp), "autoCompactWindow") == 500000, log[-300:])
-        # Review M2: another plan's shipped window (Pro's 300000) is the installer's too.
+        # A value matching another plan is not proof that this installation owns it.
         doc["autoCompactWindow"] = 300000
         write(sp, json.dumps(doc))
         rc, log = run("--plan", "max", "--fable", "yes", "--dry-run", CLAUDE_DIR=d)
-        self.ok("default --dry-run on max names Pro's 300000 too",
-                "would remove autoCompactWindow 300000 (economy off)" in log, log[-300:])
+        self.ok("default --dry-run keeps the unproven Pro window",
+                "would remove autoCompactWindow 300000 (economy off)" not in log, log[-300:])
         rc, log = run("--plan", "max", "--fable", "yes", CLAUDE_DIR=d)
-        self.ok("a Pro window left by a Pro install goes on a default Max install",
-                "removed: autoCompactWindow 300000 (economy off)" in log and jv(jload(sp), "autoCompactWindow") is None,
+        self.ok("an unproven Pro window stays on a default Max install",
+                "removed: autoCompactWindow 300000 (economy off)" not in log and jv(jload(sp), "autoCompactWindow") == 300000,
                 log[-300:])
         st = jload(sp)
         self.ok("routing.md says opus[1m] starts with claude-1m", "claude-1m" in routing, "routing.md does not mention claude-1m")
-        self.ok("Opus runs at medium", jr(jv(st, "modelSettings", "claude-opus-5", "effortLevel")) == "medium", "opus effort not medium")
+        self.ok("Opus runs at high", jr(jv(st, "modelSettings", "claude-opus-5-5", "effortLevel")) == "high", "opus effort not high")
 
         def override(settings):
             value = jv(settings, "env", "CLAUDE_CODE_SUBAGENT_MODEL")
@@ -739,9 +838,9 @@ class InstallDryRun(ScratchCase):  # pylint: disable=too-many-public-methods  # 
 
         self.ok("an install writes no *.bak anywhere outside backups/",
                 [b for b in baks() if b != "./agents/gone.md.bak"] == [], "*.bak written: %s" % baks())
-        self.ok("settings.json and CLAUDE.md are backed up into backups/<date>/",
-                os.path.isfile(os.path.join(bk, "settings.json")) and os.path.isfile(os.path.join(bk, "CLAUDE.md")),
-                "root backups missing: %s" % (os.listdir(bk) if os.path.isdir(bk) else bk))
+        self.ok("unchanged settings.json and CLAUDE.md do not need new backups",
+                not os.path.exists(os.path.join(bk, "settings.json")) and not os.path.exists(os.path.join(bk, "CLAUDE.md")),
+                "unchanged root files were backed up")
 
     # == re-install is idempotent
     def test_16_reinstall_is_idempotent(self):

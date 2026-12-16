@@ -69,6 +69,33 @@ def build_seeded_claude(home):
 
 class Uninstall(ScratchCase):
 
+    def test_downgraded_client_can_uninstall_fable(self):
+        home = self.path("downgrade")
+        client = self.path("tools/claude")
+        write(client, "#!/bin/sh\necho 2.1.321\n")
+        os.chmod(client, 0o755)
+        env = env_with(HOME=home, PATH=os.path.dirname(client) + os.pathsep + os.environ["PATH"])
+        args = ("--yes", "--home", home, "--target", "claude")
+        code, out = install(*args, "--plan", "max", "--fable", "yes", env=env)
+        self.assertEqual(code, 0, out)
+        write(client, "#!/bin/sh\necho 2.1.320\n")
+        code, out = install(*args, "--uninstall", env=env)
+        self.assertEqual(code, 0, out)
+        self.assertFalse(os.path.exists(os.path.join(home, "riskrails/profile.json")))
+
+    def test_uninstall_preserves_edited_managed_agent_and_block(self):
+        home, _ = self.seeded_claude("edited-managed")
+        agent = os.path.join(home, "agents", "architect.md")
+        block = os.path.join(home, "CLAUDE.md")
+        write(agent, read(agent) + "\nmy changes\n")
+        write(block, read(block).replace("<!-- riskrails:end -->", "my changes\n<!-- riskrails:end -->"))
+        agent_before, block_before = read(agent), read(block)
+        code, out = run(home, "--uninstall", "--target", "claude", "--yes")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(read(agent), agent_before)
+        self.assertEqual(read(block), block_before)
+        self.assertIn("ownership cannot be established or it was edited", out)
+
     def seeded_claude(self, _name=None):
         """The seeded home with our install over it, put back as it was after that install, at the path it
         was made at (the install bakes the path into the files the uninstall compares): (home, the seed's files)."""
@@ -159,7 +186,7 @@ class Uninstall(ScratchCase):
         code, out = install("--uninstall", "--target", "claude", "--yes", "--home", home, env=env_with(HOME=base, RISKRAILS_NOW=CLOCK))
         self.assertEqual(code, 0, out)
         self.assertFalse(os.path.lexists(link), "the link is still on the PATH")
-        moved = os.path.join(home, "backups", "2026-03-04", ".local", "bin", "claude-1m")   # a fresh install took no backup, so the date is free
+        moved = os.path.join(home, "backups", "2026-03-04T050607", ".local", "bin", "claude-1m")
         self.assertEqual(os.readlink(moved), os.path.join(home, "bin", "claude-1m"), "the link is not under backups/")
         code, out = install("--uninstall", "--target", "claude", "--yes", "--home", home, env=env_with(HOME=base, RISKRAILS_NOW="2026-03-04T06:00:00"))
         self.assertIn("nothing to uninstall", out)
