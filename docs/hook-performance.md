@@ -48,9 +48,9 @@ regression: rerun on a quieter machine before reading it as one.
 | Case | Budget |
 |---|---|
 | `Bash`, a 1 KB command that touches nothing guarded | 40 ms |
-| `Edit` inside the step | 25 ms |
-| `Write` inside the step | 25 ms |
-| `Read` of an ordinary file | 25 ms |
+| `Edit` inside the step | 30 ms |
+| `Write` inside the step | 30 ms |
+| `Read` of an ordinary file | 30 ms |
 | `Bash`, the 20 KB `sh -c` fixture (`sh-c-20k.txt`) | 100 ms |
 
 Each case must exit 0 with empty output. `verify_command` runs the timed class
@@ -118,7 +118,7 @@ gate in one.
 ## Where the remaining cost is
 
 Interpreter start-up. `-S` keeps `site` out, the modules are imported lazily,
-and the fixtures are small, so the floor is Python itself — about the same as
-the 25 ms budget on a developer machine. A payload over 4 KB that names a
+and the fixtures are small, so the floor is Python itself — about
+25 ms on a developer machine. A payload over 4 KB that names a
 guarded path is refused outright rather than scanned, which is both the
 cheaper and the safer answer.

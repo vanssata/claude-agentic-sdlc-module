@@ -20,6 +20,7 @@ Usage:
                   [--mode M --by WHO [--why TEXT]] [--steps "id:a,b:t;..." | --plan-file F.json]
                   [--batch --by WHO | --no-batch]  the batch loop of /rr-build-all (weight.json batch.*);
                                          a plan-file step may name "after": ["s1", ...]
+                                         and "tier": "FAST|BALANCED" (its worker's tier)
                   [--plan-doc PATH|-]  copy the written plan to .ai/reports/<task-id>/plan.md, state plan_doc
                   [--from-topic SLUG] [--choice workers=on|off|every]... [--choice research=on|off]...
                                          [--choice architect=on|off]...

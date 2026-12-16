@@ -100,3 +100,11 @@ A. Run deep research for this stage
 B. Skip it
 X. Other — answer as `X: <text>`
 [Answer]: B — by ikakarov via picker at 2026-12-16T12:26:33Z
+
+## Q13. Deep research before the plan of worker-efficiency-and-context? Up to 4 parallel haiku readers; this session writes the conclusions.
+asked: 2026-12-16T15:01:48Z · stage: intent · by: choice ask
+key: research.plan
+A. Run deep research for this stage
+B. Skip it
+X. Other — answer as `X: <text>`
+[Answer]: B — by ikakarov via picker at 2026-12-16T15:02:05Z

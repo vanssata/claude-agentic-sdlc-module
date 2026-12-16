@@ -363,6 +363,77 @@ class TestBatch(Base):  # pylint: disable=too-many-public-methods  # one test pe
         after = {s["id"]: s["after"] for s in self.p.state()["steps"]}
         self.assertEqual((after["b"], after["c"], after["d"], after["e"]), (["a"], ["a", "b"], ["c"], ["c", "d"]))
 
+    def _tiers(self, tiers):
+        self._start(steps=[dict(s, tier=t) for s, t in zip(self.PLAN, tiers)])
+        return json.loads(self.p.ok("steps", "--json").stdout)
+
+    def test_step_tier_is_stored_upper_case_and_missing_is_null(self):
+        self._project(table=False)
+        self._start(steps=[{"id": "s1", "files": ["src/a.py"], "tier": "fast"},
+                           {"id": "s2", "files": ["src/b.py"], "tier": "Balanced"},
+                           {"id": "s3", "files": ["src/c.py"], "tier": None},
+                           {"id": "s4", "files": ["src/d.py"]}])
+        self.assertEqual([s["tier"] for s in self.p.state()["steps"]], ["FAST", "BALANCED", None, None])
+
+    def test_step_tier_refused_names_the_step(self):
+        self._project(table=False)
+        for bad in ("STRONG", "expert", "turbo", "", 3, ["FAST"]):
+            with self.subTest(tier=bad):
+                res = self._try_start([{"id": "s1", "files": ["src/a.py"]},
+                                       {"id": "sx", "files": ["src/b.py"], "tier": bad}])
+                self.assertEqual(res.returncode, 1)
+                self.assertIn("step sx", res.stderr + res.stdout)
+                self.assertIn("tier", res.stderr + res.stdout)
+
+    def test_effective_tier_falls_back_to_the_batch_tier(self):
+        self._project(batch={"tier": "FAST", "parallel": 2})
+        shown = self._tiers([None, "BALANCED", "FAST", None])
+        self.assertEqual([s["effective_tier"] for s in shown["steps"]], ["FAST", "BALANCED", "FAST", "FAST"])
+        self.assertEqual([s["tier"] for s in shown["steps"]], [None, "BALANCED", "FAST", None])
+
+    def test_effective_tier_clamps_a_strong_batch_tier_with_the_cap(self):
+        for tier in ("STRONG", "EXPERT"):
+            with self.subTest(tier=tier):
+                self._project(batch={"tier": tier, "parallel": 2})
+                shown = self._tiers([None, "FAST", "BALANCED", None])
+                self.assertGreaterEqual(shown["cap"]["n"], 3)
+                self.assertEqual([s["effective_tier"] for s in shown["steps"]],
+                                 ["BALANCED", "FAST", "BALANCED", "BALANCED"])
+        self._project(batch={"tier": "STRONG", "parallel": 2})
+        self.p.write(".ai/policies/workers.json", json.dumps({"version": 1, "workers_level": "low"}))
+        shown = self._tiers([None, "FAST", "BALANCED", None])
+        self.assertEqual(shown["cap"]["n"], 2)
+        self.assertEqual([s["effective_tier"] for s in shown["steps"]], ["STRONG", "FAST", "BALANCED", "STRONG"])
+
+    def test_a_schema_7_state_without_tier_loads_and_shows_null(self):
+        self._project(table=False)
+        self._start()
+        state = self.p.state()
+        for step in state["steps"]:
+            del step["tier"]
+        self.p.write(".ai/state/state.json", json.dumps(state, indent=2))
+        shown = json.loads(self.p.ok("steps", "--json").stdout)
+        self.assertEqual([s["tier"] for s in shown["steps"]], [None] * 4)
+        self.assertTrue(all("effective_tier" in s for s in shown["steps"]))
+
+    def test_steps_json_does_not_change_the_state_file(self):
+        self._project(batch={"tier": "STRONG", "parallel": 2})
+        self._start()
+        path = self.p.state_file()
+        with open(path, "rb") as fh:
+            before = fh.read()
+        self.p.ok("steps", "--json")
+        with open(path, "rb") as fh:
+            self.assertEqual(fh.read(), before)
+        self.assertTrue(all("effective_tier" not in s for s in self.p.state()["steps"]))
+
+    def test_the_fast_marker_shows_only_an_explicit_fast(self):
+        self._project(batch={"tier": "FAST", "parallel": 2})
+        self._tiers(["FAST", "BALANCED", None, None])
+        lines = self.p.ok("steps").stdout.splitlines()
+        self.assertTrue(lines[0].endswith(" · [FAST]"), lines[0])
+        self.assertTrue(all("[FAST]" not in line for line in lines[1:]))
+
     def test_the_first_ready_step_starts(self):
         """Review L2: start opens the first step whose dependencies are done."""
         self._project(table=False)

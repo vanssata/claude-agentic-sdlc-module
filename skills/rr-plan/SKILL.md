@@ -149,7 +149,9 @@ from the question tool (`CHOICE_UNRECORDED`), pass `--choice workers=<on|off|eve
 A step may add `"after": ["s0"]`, the steps it waits for. Omitted, it means the step before it
 without the batch loop (so a plain list runs one step after another, workers or not), and nothing
 at all with `--batch` (`/rr-build-all` runs the rest in parallel); `"after": []` says it needs no
-other step. Steps that name one file are ordered by `start` in either case. `--batch --by "<name>"` (or `--no-batch`) sets that
+other step. A step may add `"tier": "FAST"` (FAST for mechanical steps: a rename, a move, a regenerated file,
+a text copied from the plan) or `"BALANCED"`; without it the batch tier applies, and `start` refuses STRONG
+and EXPERT. Steps that name one file are ordered by `start` in either case. `--batch --by "<name>"` (or `--no-batch`) sets that
 loop for the task; the default is `batch.default` in `weight.json`.
 `--files` lists every file of every step — the guard refuses an edit outside
 them. `--tests` names the task's own tests; a bugfix names its failing test. At

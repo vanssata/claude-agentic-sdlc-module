@@ -15,7 +15,7 @@ agents never run above BALANCED.
 
 ```bash
 $STATE steps --ready               # the next wave: the steps whose dependencies are done, one id per line
-$STATE steps --json                # "cap": how many at once; batch_policy.tier: the implementers' tier
+$STATE steps --json                # "cap": how many at once; each step's "effective_tier"
 $STATE profile --tier <that tier>  # the tier's model in this runtime (BALANCED as shipped)
 ```
 
@@ -33,8 +33,8 @@ steps are ready together.
 
 Dispatch one subagent per ready step, at most `cap.n` of `steps --json` at once (that output prints where the number comes from and
 what clamped it; it already holds the project's `batch.parallel`) — under
-Claude Code a `general-purpose` agent with `model:` set to that tier's model; under Codex a
-spawn with no agent named, on that model. Its brief is the implementer contract,
+Claude Code a `general-purpose` agent with `model:` set to the model of that step's `effective_tier`; under Codex a
+spawn with no agent named, on that model. FAST for mechanical steps (a plan step marked `"tier": "FAST"`). Its brief is the implementer contract,
 `agents/implementer.md` in the shared tree, filled in:
 
 - **Goal** — the row's text from the plan. **Allowed files** — the step's files, nothing else.
@@ -63,6 +63,10 @@ After the wave, in this session:
   to another change goes into `.ai/project/known-risks.md`, not into the task.
 - `QUESTIONS_NEEDED` → `$STATE ask --batch /path/questions.json`, show the questions, **stop**;
   the human answers, and `/rr-build-all --resume` goes on from the handoff.
+
+A FAST step that fails with `BLOCKED`, `NEEDS_CONTEXT` or red tests is sent again once on
+BALANCED, and only a failure of that retry counts toward the third. A BALANCED failure is never
+retried lower.
 
 When more than a third of a wave's steps come back failed (`BLOCKED`, `SCOPE_CHANGE_REQUIRED`
 or red tests), stop fanning out: the fault is the brief, not the headcount. The session decides

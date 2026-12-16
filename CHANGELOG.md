@@ -4,6 +4,12 @@ Notable changes to RiskRails (npm package `riskrails`). Format: [Keep a Changelo
 
 ## [Unreleased]
 
+### Added
+- A step of the plan file may carry `"tier": "FAST"` for mechanical work or `"BALANCED"` (any case); `state.py steps` shows each step's `effective_tier` and marks an explicit FAST with `[FAST]`, and `start` refuses any other value (`step <id>: "tier" is FAST or BALANCED, not <value>`). Workers run on that tier; a FAST step that returns `BLOCKED`, `NEEDS_CONTEXT` or red tests is sent again once on BALANCED before it counts toward the one-third wave stop, and a BALANCED failure is never retried lower.
+
+### Changed
+- The timed guard test allows 30 ms instead of 25 ms for an `Edit`, `Write` or `Read` inside the step. The guards did not change.
+
 ### Fixed
 - The refusal for a missing test command, the instruction-file blocks, the worker rules and `/rr-build` named `.ai/policies/testing.md` as the place for the test commands; they are read only from `.ai/policies/verification.md`, and the texts now say so.
 

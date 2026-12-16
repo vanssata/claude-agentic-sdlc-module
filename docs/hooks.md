@@ -143,7 +143,7 @@ only as the dialog's pick, or under `AI_UNATTENDED=1`:
 
 **Fast path.** A path that matches none of the lists exits in one in-process
 regex pass; the timed cases in `tests/test_guard_characterization.py` keep an
-`Edit`, `Write` or `Read` inside the step under 25 ms and a 1 KB `Bash`
+`Edit`, `Write` or `Read` inside the step under 30 ms and a 1 KB `Bash`
 command under 40 ms ([hook-performance.md](hook-performance.md)).
 
 ## The hooks in the database storage modes

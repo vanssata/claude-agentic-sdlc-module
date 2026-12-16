@@ -81,10 +81,12 @@ def cmd_steps(args, root, rt=rr_runtime.Runtime()):
         for warning in cap.pop("warnings"):
             print(warning, file=sys.stderr)
         shown_policy = rr_policy.batch_policy(rr_policy.weight_policy(root))
-        if cap["n"] >= 3 and shown_policy["tier"] in ("STRONG", "EXPERT"):
-            shown_policy["tier"] = "BALANCED"
-        print(json.dumps({"task_id": state["task_id"], "batch": rr_policy.batch_on(state), "ready": ready, "steps": steps,
-                          "batch_policy": shown_policy, "cap": cap},
+        batch_tier = shown_policy["tier"]
+        shown_policy["tier"] = rr_policy.effective_tier(None, batch_tier, cap["n"])
+        shown_steps = [dict(s, effective_tier=rr_policy.effective_tier(s.get("tier"), batch_tier, cap["n"]))
+                       for s in steps]
+        print(json.dumps({"task_id": state["task_id"], "batch": rr_policy.batch_on(state), "ready": ready,
+                          "steps": shown_steps, "batch_policy": shown_policy, "cap": cap},
                          indent=2, ensure_ascii=False))
         return
     if args.ready:
@@ -95,8 +97,9 @@ def cmd_steps(args, root, rt=rr_runtime.Runtime()):
         print("steps: one scope — no plan-file steps")
         return
     for s in steps:
-        print("%s · %s · after %s · %s" % (s["id"], s["status"], ", ".join(s.get("after") or []) or "-",
-                                            "ready" if s["id"] in ready else "waiting" if s["status"] != "done" else "-"))
+        print("%s · %s · after %s · %s%s" % (s["id"], s["status"], ", ".join(s.get("after") or []) or "-",
+                                              "ready" if s["id"] in ready else "waiting" if s["status"] != "done" else "-",
+                                              " · [FAST]" if s.get("tier") == "FAST" else ""))
 
 
 def cmd_batch(args, root, rt=rr_runtime.Runtime()):
