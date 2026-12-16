@@ -56,10 +56,13 @@ Tuned for **one developer who knows the codebase**, on a Claude Pro, Max or
 Team plan, or a ChatGPT Plus or Pro plan, following the
 [AI-native SDLC playbook](https://claude.com/blog/the-ai-native-sdlc-playbook).
 
-**Version 4.9.0.** Run `/rr-status --routing` to see the models and effort
-configured for Claude Code and Codex, even before you start a task.
-[Project notes](docs/notes.md) stay local across worktrees. You decide
-which feedback becomes a rule.
+**New in [4.9.0](CHANGELOG.md#490--2026-12-16)** — With [adaptive dispatch](docs/workflows.md#who-implements)
+enabled, RiskRails chooses how many workers to run as independent steps
+become ready. You still decide whether workers may run and set the cap.
+
+Codex Pro now uses Astra 6.3 for the session and Luna for FAST agents.
+Claude Max, Ultra and Team Max use Fable 5.2 when enabled. Run
+`/rr-status --routing` to check your installed profile before starting a task.
 
 The guards have limits: read [Known risks](docs/known-risks.md)
 before relying on them. What is decided but not built is in [ROADMAP.md](ROADMAP.md).
@@ -176,9 +179,18 @@ workers, one per step, on steps that share no file (Codex Free has none).
 Guarded and full tasks are planned in the runtime's plan mode, and `/rr-ship` offers a simplify pass before
 close. `.ai/policies/workers.json` holds the project's defaults (`ask`, `on` or
 `off`); `/rr-setup` writes it ([docs/workflows.md](docs/workflows.md#who-implements)).
-Between tasks, `setup.py workers --set adaptive=on` enables adaptive dispatch.
-The configured cap is a maximum; available slots and independent ready steps
-also determine how many workers run.
+
+Adaptive dispatch is off by default. Between tasks, run the following from
+your project root on Codex (use `~/.claude` for Claude Code).
+
+```bash
+python3 ~/.codex/skills/rr-setup/setup.py workers --set adaptive=on
+```
+
+For example, if the task mode allows three workers but only two independent
+steps are ready, at most two workers start. The configured cap and free slots
+can lower that number. An unanswered question pauses new launches. Use
+`adaptive=off` to switch back.
 
 ### The dialog
 
