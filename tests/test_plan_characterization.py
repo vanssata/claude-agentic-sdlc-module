@@ -120,9 +120,10 @@ class ReleaseBaseline(unittest.TestCase):
                     self.assertEqual(digest((target / "agents" / name).read_bytes()), record["sha256"], (plan, name))
                 installed_profile = target / "riskrails/profile.json"
                 installed = json.loads(installed_profile.read_text())
+                installed["plugin_version"] = baseline["release"]
                 installed.pop("managed", None)
                 installed_profile.write_text(json.dumps(installed))
-                upgraded = subprocess.run(["node", str(root / "bin/riskrails.js"), *args], cwd=home, env=env, capture_output=True, text=True)
+                upgraded = subprocess.run(["node", str(root / "bin/riskrails.js"), *args], cwd=home, env=env, capture_output=True, text=True, check=False)
                 self.assertEqual(upgraded.returncode, 0, upgraded.stderr)
                 self.assertEqual(tomllib.loads((target / "config.toml").read_text())["model"], "gpt-6.3-astra")
                 self.assertEqual(tomllib.loads((target / "agents/Explore.toml").read_text())["model"], "gpt-6-luna")
@@ -169,9 +170,10 @@ class ReleaseBaseline(unittest.TestCase):
                     (target / "settings.json").write_text(json.dumps(settings))
                     installed_profile = target / "riskrails/profile.json"
                     installed = json.loads(installed_profile.read_text())
+                    installed["plugin_version"] = baseline["release"]
                     installed.pop("managed", None)
                     installed_profile.write_text(json.dumps(installed))
-                    upgraded = subprocess.run(["node", str(root / "bin/riskrails.js"), *args], cwd=home, env=env, capture_output=True, text=True)
+                    upgraded = subprocess.run(["node", str(root / "bin/riskrails.js"), *args], cwd=home, env=env, capture_output=True, text=True, check=False)
                     self.assertEqual(upgraded.returncode, 0, upgraded.stderr)
                     settings = json.loads((target / "settings.json").read_text())
                     self.assertEqual(settings["model"], "fable[1m]" if fable == "yes" else "claude-opus-5-5[1m]")

@@ -688,14 +688,14 @@ class CodexInstall(ScratchCase):  # pylint: disable=too-many-public-methods  # o
         original = 'model = "old"\ncreated = 1979-05-27T07:32:00Z\n[agents]\nreminder = 07:32:00\n'
         write(cfg, original)
         command = [sys.executable, merger, cfg, "--profile", profile, "--no-backup"]
-        preview = subprocess.run(command + ["--inspect"], capture_output=True, text=True)
+        preview = subprocess.run(command + ["--inspect"], capture_output=True, text=True, check=False)
         self.assertEqual(preview.returncode, 0, preview.stderr)
         current = json.loads(preview.stdout)["current"]
         self.assertEqual(current["model"], "old")
         self.assertNotIn("created", current)
         self.assertNotIn("reminder", current.get("agents", {}))
         self.assertEqual(read(cfg), original)
-        applied = subprocess.run(command, capture_output=True, text=True)
+        applied = subprocess.run(command, capture_output=True, text=True, check=False)
         self.assertEqual(applied.returncode, 0, applied.stderr)
         self.assertIn("created = 1979-05-27T07:32:00Z", read(cfg))
         self.assertIn("reminder = 07:32:00", read(cfg))

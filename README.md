@@ -1,6 +1,6 @@
 # RiskRails
 
-[![Version](https://img.shields.io/badge/version-4.8.0-d2f878?labelColor=101210)](https://github.com/vanssata/claude-agentic-sdlc-module/releases/tag/v4.8.0)
+[![Version](https://img.shields.io/badge/version-4.9.0-d2f878?labelColor=101210)](https://github.com/vanssata/claude-agentic-sdlc-module/releases/tag/v4.9.0)
 [![Runtimes](https://img.shields.io/badge/runtimes-Claude%20Code%20%7C%20Codex%20%7C%20Antigravity-d2f878?labelColor=101210)](docs/routing.md)
 [![Known risks](https://img.shields.io/badge/known%20risks-documented-d2f878?labelColor=101210)](docs/known-risks.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-d2f878?labelColor=101210)](LICENSE)
@@ -18,11 +18,11 @@ approval. Risky actions are stopped by a hook, not by a polite request in a
 prompt.
 
 ```bash
-npx riskrails@4.8.0   # detects Claude Code, Codex or both (Node 18+, Python 3.11+)
+npx riskrails@4.9.0   # detects Claude Code, Codex or both (Node 18+, Python 3.11+)
 ```
 
 For **Google Antigravity with Gemini**, run `agy plugin validate . --json`
-and `agy plugin install .` from the 4.8.0 release directory. The native
+and `agy plugin install .` from the 4.9.0 release directory. The native
 plugin includes eight skills and checks commands, edits and reads.
 Antigravity manages model selection and dialogs. See [installation and
 limits](docs/installation.md#google-antigravity-with-gemini) for details.
@@ -56,7 +56,7 @@ Tuned for **one developer who knows the codebase**, on a Claude Pro, Max or
 Team plan, or a ChatGPT Plus or Pro plan, following the
 [AI-native SDLC playbook](https://claude.com/blog/the-ai-native-sdlc-playbook).
 
-**Version 4.8.0.** Run `/rr-status --routing` to see the models and effort
+**Version 4.9.0.** Run `/rr-status --routing` to see the models and effort
 configured for Claude Code and Codex, even before you start a task.
 [Project notes](docs/notes.md) stay local across worktrees. You decide
 which feedback becomes a rule.
@@ -78,7 +78,7 @@ the plugin. Step by step, in this order:
 2. **Commit every project's `.ai/`** first; `git restore` is the rollback. From
    4.2 that commit holds the configuration: `.ai/memory/` and `.ai/reports/` are
    git-ignored, so copy them aside if you want them back.
-3. **Update the home** on every machine, for every runtime: `npx riskrails@4.8.0`
+3. **Update the home** on every machine, for every runtime: `npx riskrails@4.9.0`
    (the plugin route and the npm route are separate installs: reinstall both
    if you use both). Restart the runtime. In Codex, open `/hooks` and trust the
    changed entries.
@@ -97,13 +97,13 @@ are removed; use the `/rr-*` commands. Details are in
 ## Install
 
 ```bash
-npx riskrails@4.8.0                       # detects Claude Code, Codex, or both; proposes the detected plan
-npx riskrails@4.8.0 --target codex        # auto | claude | codex | both
-npx riskrails@4.8.0 --plan max --fable no # pro | team-pro | team-max | max | ultra | balanced-max
-npx riskrails@4.8.0 --codex-plan plus     # free | go | plus | pro-100 | pro-200 | pro-500 | business | balanced-max
-npx riskrails@4.8.0 --context economy     # the plan's compaction window; the context guard also blocks
-npx riskrails@4.8.0 --statusline own      # keep your own statusline command (from 3.2.1; default: the plugin's two-line statusline)
-npx riskrails@4.8.0 --dry-run             # print what would be written, write nothing
+npx riskrails@4.9.0                       # detects Claude Code, Codex, or both; proposes the detected plan
+npx riskrails@4.9.0 --target codex        # auto | claude | codex | both
+npx riskrails@4.9.0 --plan max --fable no # pro | team-pro | team-max | max | ultra | balanced-max
+npx riskrails@4.9.0 --codex-plan plus     # free | go | plus | pro-100 | pro-200 | pro-500 | business | balanced-max
+npx riskrails@4.9.0 --context economy     # the plan's compaction window; the context guard also blocks
+npx riskrails@4.9.0 --statusline own      # keep your own statusline command (from 3.2.1; default: the plugin's two-line statusline)
+npx riskrails@4.9.0 --dry-run             # print what would be written, write nothing
 npx -y riskrails@latest --yes             # update in place, keeping the recorded plan
 ```
 

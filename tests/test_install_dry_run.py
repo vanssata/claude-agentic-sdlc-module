@@ -167,7 +167,7 @@ process.stdout.write(JSON.stringify(planModelUpdate({current: {availableModels: 
             env = {"PATH": os.environ.get("PATH", os.defpath), "HOME": tmp, "CLAUDE_DIR": str(target)}
             for extra in (["--dry-run"], []):
                 result = subprocess.run(["node", str(root / "bin/riskrails.js"), "--target", "claude", "--plan", "pro", "--yes", *extra],
-                                        env=env, cwd=tmp, capture_output=True, text=True)
+                                        env=env, cwd=tmp, capture_output=True, text=True, check=False)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("model", result.stdout + result.stderr)
                 self.assertEqual(settings.read_text(), before)
@@ -224,7 +224,7 @@ process.stdout.write(JSON.stringify(planModelUpdate({current: {availableModels: 
             (target / "settings.json").write_text(json.dumps({"availableModels": ["custom-model"], "custom": "keep"}))
             env = {"PATH": os.environ.get("PATH", os.defpath), "HOME": tmp, "CLAUDE_DIR": str(target)}
             result = subprocess.run(["node", str(root / "bin/riskrails.js"), "--target", "claude", "--plan", "pro", "--yes"],
-                                    env=env, cwd=tmp, capture_output=True, text=True)
+                                    env=env, cwd=tmp, capture_output=True, text=True, check=False)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("availableModels", result.stdout + result.stderr)
             settings = json.loads((target / "settings.json").read_text())
