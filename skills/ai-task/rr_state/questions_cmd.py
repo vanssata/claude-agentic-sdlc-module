@@ -37,6 +37,14 @@ def append_asked(root, state, path, asked, stage, by, gate_name, topic, rt=rr_ru
         rr_questions.write_questions(path, lines)
         lines, questions = rr_questions.parse_questions(path)
     if state is not None:
+        premise = asked[0].get("premise_step") if len(asked) == 1 else None
+        if premise:
+            request = state.get("planner_request") or {"step_id": premise,
+                "revision": task.step_revision(state, premise), "reason": "premise_disproved",
+                "assumption": asked[0]["question"], "evidence": asked[0]["context"]}
+            request.update(question_id=new_ids[0], assumption=asked[0]["question"], evidence=asked[0]["context"])
+            state["planner_request"] = request
+            handoff.set_resume_point(state, rt=rt)
         for item in asked:
             journal.emit(root, state, "question_asked", "%s: %s" % (item["id"], item["question"]),
                  {"id": item["id"], "options": [letter for letter, _ in item["options"]],
@@ -53,6 +61,18 @@ def cmd_ask(args, root, rt=rr_runtime.Runtime()):
         # human would approve whichever G was pending last.
         fs.die("a gate is requested by 'state.py close' in full mode, not by ask")
     state = None if args.topic else task.load(root, rt=rt)
+    premise = getattr(args, "premise_step", None)
+    if premise is not None:
+        if args.topic or args.batch or not premise or not (args.question or "").strip() or not (args.context or "").strip():
+            fs.die("--premise-step needs a question and --context evidence, without --batch or --topic")
+        if rr_policy.read_workers(root)[0].get("adaptive") != "on":
+            fs.die("--premise-step requires adaptive workers")
+        step = next((s for s in state.get("steps") or [] if s["id"] == premise), None)
+        if not task.step_revision(state, premise) or (step and step.get("status") == "done"):
+            fs.die("--premise-step requires an unfinished step")
+        request = state.get("planner_request") or {}
+        if request and (request.get("step_id") != premise or request.get("question_id")):
+            fs.die("a planner request is already pending")
     path = fs.questions_path(root, state, args.topic)
     stage = "intent" if args.topic else state["current_stage"]
     asked = []
@@ -95,6 +115,8 @@ def cmd_ask(args, root, rt=rr_runtime.Runtime()):
             options.append((letters[len(options)], option))
         asked.append({"question": args.question, "options": options,
                       "recommend": args.recommend, "context": args.context})
+        if premise:
+            asked[-1]["premise_step"] = premise
     for item in asked:
         if not item["question"]:
             fs.die("every question needs a question line")
@@ -221,6 +243,9 @@ def cmd_answer(args, root, rt=rr_runtime.Runtime()):
                   "via": args.via, "by": args.by}, actor="agent", rt=rt)
             announce_pick(root, choices.record_answer(root, state, question, args.by, args.via, rt), True)
         rr_questions.set_pending(root, state, questions, path)
+        if (state.get("planner_request") or {}).get("question_id") in [qid for qid, _, _ in assignments]:
+            task.resolve_planner_request(state)
+            handoff.set_resume_point(state, rt=rt)
         handoff.write_handoff(root, state, "stage", rt=rt)
         task.save(root, state)
         refresh_task_md(root, state)
@@ -277,6 +302,10 @@ def sync_answers(root, state, path, lines, questions, args, rt=rr_runtime.Runtim
                  {"id": current["id"], "choice": current["choice"], "text": current["text"],
                   "via": "file", "by": args.by}, actor="human", rt=rt)
             announce_pick(root, choices.record_answer(root, state, current, args.by, "file", rt), True)
+        if (state.get("planner_request") or {}).get("question_id") in [q["id"] for q in changed]:
+            task.resolve_planner_request(state)
+            handoff.set_resume_point(state, rt=rt)
+            handoff.write_handoff(root, state, "stage", rt=rt)
     else:
         for question in changed:                  # a topic's file is the record; only the default's command is owed
             announce_pick(root, topic_pick(question), False)

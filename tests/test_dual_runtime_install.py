@@ -74,7 +74,7 @@ def both_env(root):
 def build_both(root):
     """`--target both --plan pro` with no runtime on PATH, once: (exit code, output)."""
     os.makedirs(os.path.join(root, "bin"))
-    return install("--target", "both", "--plan", "pro", env=both_env(root))
+    return install("--target", "both", "--plan", "pro", "--codex-plan", "pro-200", env=both_env(root))
 
 
 def explicit_both():
@@ -83,6 +83,42 @@ def explicit_both():
 
 
 class DualRuntimeInstall(ScratchCase):
+    def test_second_home_failure_reports_first_and_retry(self):
+        root = self.path("second-home-failure")
+        os.makedirs(root)
+        env = both_env(root)
+        injector = os.path.join(root, "fail-codex.cjs")
+        with open(injector, "w", encoding="utf-8") as fh:
+            fh.write("const fs = require('fs'); const rename = fs.renameSync; "
+                     "fs.renameSync = (a, b) => { if (b.endsWith('/codex/riskrails/profile.json')) "
+                     "throw Error('injected codex failure'); return rename(a, b); };\n")
+        env["NODE_OPTIONS"] = "--require " + injector
+        args = ("--target", "both", "--plan", "pro", "--codex-plan", "pro-200", "--yes")
+        code, out = install(*args, env=env)
+        self.assertNotEqual(code, 0)
+        self.assertIn("completed targets: claude", out)
+        self.assertIn("codex update failed", out)
+        self.assertTrue(os.path.isfile(os.path.join(env["CLAUDE_DIR"], "riskrails", "profile.json")))
+        self.assertFalse(os.path.exists(os.path.join(env["CODEX_DIR"], "riskrails", "profile.json")))
+        del env["NODE_OPTIONS"]
+        code, out = install(*args, env=env)
+        self.assertEqual(code, 0, out)
+        self.assertTrue(os.path.isfile(os.path.join(env["CODEX_DIR"], "riskrails", "profile.json")))
+
+    def test_invalid_second_home_is_rejected_before_any_write(self):
+        root = self.path("invalid-second")
+        env = both_env(root)
+        os.makedirs(env["CODEX_DIR"])
+        config = os.path.join(env["CODEX_DIR"], "config.toml")
+        with open(config, "w", encoding="utf-8") as fh:
+            fh.write("model = [\n")
+        before = tree(env["CODEX_DIR"])
+        for extra in (("--dry-run",), ()):
+            code, _ = install("--target", "both", "--plan", "pro", "--codex-plan", "pro-200", *extra, env=env)
+            self.assertNotEqual(code, 0)
+            self.assertFalse(os.path.exists(env["CLAUDE_DIR"]))
+            self.assertEqual(tree(env["CODEX_DIR"]), before)
+
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
@@ -105,7 +141,8 @@ class DualRuntimeInstall(ScratchCase):
         os.makedirs(self.path(name), exist_ok=True)
         env = {"HOME": self.path(name, "home"), "PATH": self.bin + ":" + BASE_PATH,
                "CLAUDE_DIR": self.path(name, "claude"), "CODEX_DIR": self.path(name, "codex")}
-        return install(*args, env=env)
+        codex_plan = ("--codex-plan", "pro-200") if name in ("codex-only", "both", "explicit-codex", "dry") else ()
+        return install(*args, *codex_plan, env=env)
 
     def check(self, label, cond, detail=""):
         with self.subTest(label):
@@ -240,7 +277,7 @@ class DualRuntimeInstall(ScratchCase):
         with open(os.path.join(c, "riskrails", "ai", "policies", "git.md"), "a", encoding="utf-8") as fh:
             fh.write("local edit\n")
         _, out = install("--target", "both", "--plan", "pro", env=both_env(root))
-        backup = os.path.join(c, "backups", time.strftime("%Y-%m-%d"), "riskrails", "ai", "policies", "git.md")
+        backup = os.path.join(c, "backups", sorted(os.listdir(os.path.join(c, "backups")))[-1], "riskrails", "ai", "policies", "git.md")
         self.check("reinstall backs up an edited shared tree", has(backup, re.compile(r"^local edit$", re.M)),
                    "no backup of the edited shared tree\n" + out)
         self.check("reinstall restores the shipped shared tree", same_tree(os.path.join(PLUGIN, "ai"), os.path.join(c, "riskrails", "ai")),

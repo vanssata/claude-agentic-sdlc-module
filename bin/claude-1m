@@ -3,8 +3,8 @@
 #
 #   claude-1m [opus|fable] [any claude argument]
 #
-#   claude-1m                    Opus 5 [1m] as the main session
-#   claude-1m fable              Fable 5.1 [1m] as the main session
+#   claude-1m                    opus[1m] as the main session
+#   claude-1m fable              fable[1m] as the main session
 #   claude-1m fable -p '<brief>' one headless large-context run, e.g. called from another session
 #   CLAUDE_1M_COMPACT_WINDOW=500000 claude-1m     # compact earlier than the runtime would
 #
@@ -19,7 +19,7 @@
 # Subagents get the session's window, capped by Claude Code at each model's own: a 200k
 # agent compacts near 167k, and `architect` on fable[1m] gets the full window.
 #
-# The `fable` alias is Fable 5.1 (claude-fable-5-1) on the Anthropic API, not Fable 5.
+# Aliases are resolved by Claude Code; a Fable session uses the shared allowance.
 set -euo pipefail
 
 MODEL='opus[1m]'

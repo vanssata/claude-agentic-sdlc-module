@@ -1240,6 +1240,7 @@ def workers_values(pairs):
     policy = policy_module()
     allowed = {key: policy.WORKERS_CHOICES for key in ("workers", "research", "simplify", "architect")}
     allowed["workers_level"] = tuple(policy.WORKERS_LEVELS) + ("null",)
+    allowed["adaptive"] = ("on", "off")
     values = {}
     for pair in pairs:
         key, equals, value = pair.partition("=")

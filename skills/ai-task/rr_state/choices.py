@@ -69,12 +69,14 @@ def _model_name(model):
 
 
 def architect_models(profile):
-    """{"off": STRONG's model, "on": EXPERT's architect_model_with_fable, else its model}, no `[1m]` suffix. When
-    either is unknown both are the tier word "STRONG": equal, so nothing is asked. Never raises."""
+    """Return the STRONG and strongest launch models. Version 2 preserves the architect's context suffix;
+    legacy profiles keep their original display. Unknown models collapse to STRONG. Never raises."""
     tiers = (profile or {}).get("tiers") if isinstance((profile or {}).get("tiers"), dict) else {}
     strong, expert = (tiers.get(t) if isinstance(tiers.get(t), dict) else {} for t in ("STRONG", "EXPERT"))
     off = _model_name(strong.get("model"))
     on = _model_name(expert.get("architect_model_with_fable")) or _model_name(expert.get("model"))
+    if (profile or {}).get("routing_version") == 2 and expert.get("architect_model_with_fable"):
+        on = fs.one_line(expert["architect_model_with_fable"], 60)
     return {"off": off, "on": on} if off and on else {"off": "STRONG", "on": "STRONG"}
 
 

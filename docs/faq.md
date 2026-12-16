@@ -1,5 +1,18 @@
 # FAQ
 
+## Why did fewer workers start than the configured cap?
+
+The cap is a maximum, not a reservation. The effective mode, free runtime
+slots and independent ready steps can each reduce concurrency. A pending
+question pauses dispatch. Enable adaptive scheduling between tasks with
+`setup.py workers --set adaptive=on`; see [workflows](workflows.md#who-implements).
+
+## What if my session model reaches its limit?
+
+Switch the parent session to an available model or wait for reset, then resume
+the same task. Child fallback does not switch the parent. See
+[routing](routing.md) for availability and escalation.
+
 Why something was blocked, why a stage ran or did not, and how to change it.
 
 ## Something was blocked and I think it should not have been
@@ -178,15 +191,15 @@ plan, the cheaper one on typing it out. `architect` and `ai-reviewer` pin
 
 ## Where is Fable used?
 
-On `architect` only, on Max with `--fable yes` (the default there), at
-`xhigh`, for design questions. Nothing else ever runs on it; `runtime-gate`
-sends it to Opus while Fable is rate-limited or the weekly limit is 90% used.
-`--fable no` leaves `architect` on the Opus session.
+On eligible Max, Ultra and Team Max installations with Fable enabled, the
+session and the EXPERT tier use Fable. The runtime gate can reroute eligible
+children to Opus. The overall weekly reading does not establish Fable's
+remaining allowance. `--fable no` selects Opus for the session and EXPERT.
 
-## The installer changed my Codex model from Astra to Sol
+## Which Codex session model does the installer select?
 
-By design: the session model is the largest single cost. Sol at `high` (Pro)
-or `medium` (Plus) is the session; Astra stays the EXPERT escalation.
+The installed session model depends on the plan: Astra 6.3 at `high` on Pro,
+and Sol at `medium` on Plus. Astra remains the EXPERT escalation.
 `config.toml` is edited key by key and the previous version kept under
 `backups/<date>/` ([installation.md](installation.md)).
 

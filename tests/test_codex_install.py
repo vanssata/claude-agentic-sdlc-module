@@ -151,7 +151,7 @@ def build_codex(codex_dir):
     """The default Codex install into codex_dir, once, under an empty HOME beside it: (exit code, output)."""
     home = codex_dir + "-home"
     os.makedirs(home)
-    return install("--target", "codex", env=env_with(HOME=home, CODEX_DIR=codex_dir))
+    return install("--target", "codex", "--codex-plan", "pro-200", env=env_with(HOME=home, CODEX_DIR=codex_dir))
 
 
 class CodexInstall(ScratchCase):  # pylint: disable=too-many-public-methods  # one test per case keeps failures named
@@ -195,15 +195,17 @@ class CodexInstall(ScratchCase):  # pylint: disable=too-many-public-methods  # o
         probe = self.path("probe")
         os.makedirs(probe)
         rc, out = self.codex(probe, "--dry-run")
+        self.check("an unknown plan is refused", rc != 0 and has("--codex-plan", out), out)
+        self.check("the refusal writes nothing", os.listdir(probe) == [], os.listdir(probe))
+        rc, out = self.codex(probe, "--codex-plan", "pro-200", "--dry-run")
         self.check("the dry run exits 0", rc == 0, out)
         self.check("the target directory is untouched", os.listdir(probe) == [], os.listdir(probe))
         self.check("the dry run names the model it would set",
-                   has('would have added model = "gpt-6.2-sol"', out), out)
+                   has('would have added model = "gpt-6.3-astra"', out), out)
         self.check("the AGENTS.md block renders completely", not has("{{", out),
                    "an unrendered placeholder reached the output")
         self.check("the managed block is shown", has("riskrails:start", out), "the managed block should be printed")
-        self.check("with no ChatGPT login the pro-200 profile (the former pro's tables) is assumed", has("plan=pro-200 (Pro 200)", out), out)
-        self.check("the fallback says how to pick another plan", has("--codex-plan to pick another", out), out)
+        self.check("the selected Pro 200 profile is shown", has("plan=pro-200 (Pro 200)", out), out)
         for plan, label in (("free", "Free"), ("go", "Go"), ("pro-100", "Pro 100"), ("pro-500", "Pro 500"), ("business", "Business")):
             rc, out = self.codex(probe, "--codex-plan", plan, "--dry-run")
             self.check("--codex-plan %s renders its own profile" % plan, rc == 0 and has("plan=%s (%s)" % (plan, label), out), out)
@@ -280,8 +282,8 @@ class CodexInstall(ScratchCase):  # pylint: disable=too-many-public-methods  # o
     def test_05_the_session_defaults_to_sol_at_high_effort(self):
         self.installed()
         cfg = os.path.join(self.dir, "config.toml")
-        self.check("model = gpt-6.2-sol", toml_get(cfg, "model") == "gpt-6.2-sol",
-                   "model should be gpt-6.2-sol, got %s" % toml_get(cfg, "model"))
+        self.check("model = gpt-6.3-astra", toml_get(cfg, "model") == "gpt-6.3-astra",
+                   "model should be gpt-6.3-astra, got %s" % toml_get(cfg, "model"))
         self.check("model_reasoning_effort = high", toml_get(cfg, "model_reasoning_effort") == "high",
                    "effort should be high")
         self.check("agents are enabled", toml_get(cfg, "agents.enabled") == "True", "agents.enabled should be true")
@@ -376,6 +378,12 @@ class CodexInstall(ScratchCase):  # pylint: disable=too-many-public-methods  # o
             "PreToolUse": [{"matcher": "Agent", "hooks": [dict(entry)]}],
             "PostToolUse": [{"matcher": "Agent", "hooks": [dict(entry)]}],
             "SubagentStop": [{"hooks": [dict(entry)]}, {"hooks": [{"type": "command", "command": "my-stop.sh"}]}]}}))
+        rc, conflict = self.codex(up, "--codex-plan", "pro-200")
+        self.assertNotEqual(rc, 0)
+        self.assertIn("agents/ai-reviewer.toml", conflict)
+        self.assertEqual(read(os.path.join(up, "agents", "ai-reviewer.toml")), "old\n")
+        self.installed()
+        write(os.path.join(up, "agents", "ai-reviewer.toml"), read(os.path.join(self.dir, "agents", "ai-reviewer.toml")).replace(self.dir, up))
         _rc, out = self.codex(up, "--codex-plan", "pro-200")
         data = read_json(os.path.join(up, "hooks.json"))
         self.check("an upgrade replaces every codex-model-gate command",
@@ -436,7 +444,7 @@ class CodexInstall(ScratchCase):  # pylint: disable=too-many-public-methods  # o
         self.check("exactly one managed block", count_lines("riskrails:start", agents) == 1,
                    "expected one managed block")
         self.check("routing.md names the BALANCED model", has("gpt-6.1-terra", routing), "routing.md should name Terra")
-        self.check("routing.md names the EXPERT model", has("gpt-6.2-astra", routing), "routing.md should name Astra")
+        self.check("routing.md names the EXPERT model", has("gpt-6.3-astra", routing), "routing.md should name Astra")
         self.check("the block carries tiers, not model names", has("Models are tiers, not names", agents),
                    "the block should carry tiers, not names")
         self.check("the block carries the pipeline contract", has("rr-build", agents),
@@ -494,11 +502,17 @@ class CodexInstall(ScratchCase):  # pylint: disable=too-many-public-methods  # o
                     '[marketplaces.personal]\n'
                     'source_type = "git"\n')
         write(cfg, original)
+        rc, conflict = self.codex(dir2, "--codex-plan", "pro-200")
+        self.assertNotEqual(rc, 0)
+        self.assertIn("model_reasoning_effort", conflict)
+        self.assertEqual(read(cfg), original)
+        original = original.replace('model = "gpt-6-astra"\n', '').replace('model_reasoning_effort = "xhigh"\n', '')
+        write(cfg, original)
         orig_copy = self.path("config.orig")
         write(orig_copy, original)
-        self.codex(dir2)
-        self.check("the managed model key is updated in place", toml_get(cfg, "model") == "gpt-6.2-sol",
-                   "model should be gpt-6.2-sol")
+        self.codex(dir2, "--codex-plan", "pro-200")
+        self.check("the managed model key is updated in place", toml_get(cfg, "model") == "gpt-6.3-astra",
+                   "model should be gpt-6.3-astra")
         self.check("the managed effort key is updated in place", toml_get(cfg, "model_reasoning_effort") == "high",
                    "effort should be high")
         self.check("an unrelated top-level key survives", toml_get(cfg, "service_tier") == "fast",
@@ -534,18 +548,19 @@ class CodexInstall(ScratchCase):  # pylint: disable=too-many-public-methods  # o
         self.check("an unchanged config.toml is not backed up again", not has("backup: config.toml", out), out)
         # Review I1: a symlinked instruction file is saved as its content, not as a link.
         os.makedirs(self.path("dotfiles"))
-        write(self.path("dotfiles", "AGENTS.md"), "dotfile notes\n")
         link = os.path.join(dir2, "AGENTS.md")
+        write(self.path("dotfiles", "AGENTS.md"), "dotfile notes\n" + read(link))
         if os.path.lexists(link):
             os.remove(link)
         os.symlink(self.path("dotfiles", "AGENTS.md"), link)
         # An earlier test installed into this home today: its backups/<date> is taken, so a run now stamps a time. Start the day over.
         shutil.rmtree(os.path.join(dir2, "backups"), ignore_errors=True)
-        self.codex(dir2)
+        self.codex(dir2, "--codex-plan", "plus")
         saved = os.path.join(dir2, "backups", today(), "AGENTS.md")
         self.check("a symlinked AGENTS.md is backed up as its content",
                    not os.path.islink(saved) and os.path.isfile(saved) and has_line(read(saved), "dotfile notes"),
                    "symlinked AGENTS.md backed up as a link")
+        self.assertTrue(os.path.islink(link))
         try:
             toml_pairs(cfg)
             parses = True
@@ -557,7 +572,7 @@ class CodexInstall(ScratchCase):  # pylint: disable=too-many-public-methods  # o
         dir3 = self.path("codex3")
         os.makedirs(dir3)
         write(os.path.join(dir3, "config.toml"), "this is not = = toml\n")
-        rc, out = self.codex(dir3)
+        rc, out = self.codex(dir3, "--codex-plan", "pro-200")
         self.check("a config that does not parse aborts the install", rc != 0, out)
         self.check("the unparseable config is left exactly as it was",
                    has_line(read(os.path.join(dir3, "config.toml")), "this is not = = toml"),
@@ -568,7 +583,7 @@ class CodexInstall(ScratchCase):  # pylint: disable=too-many-public-methods  # o
         os.makedirs(dir4)
         write(os.path.join(dir4, "hooks.json"), json.dumps(
             {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "my-own-guard.sh"}]}]}}))
-        self.codex(dir4)
+        self.codex(dir4, "--codex-plan", "pro-200")
         data = read_json(os.path.join(dir4, "hooks.json"))
         self.check("the user's own hook is kept", "my-own-guard.sh" in commands(data, "PreToolUse"),
                    "the user's hook was clobbered")
@@ -608,7 +623,7 @@ class CodexInstall(ScratchCase):  # pylint: disable=too-many-public-methods  # o
         write(os.path.join(old, "hooks.json"), json.dumps({"hooks": {"PreToolUse": shims + [mine]}}))
         for g in ("git", "path", "scope"):
             write(os.path.join(old, "hooks", "ai-%s-guard.sh" % g), "#!/bin/sh\n")
-        _rc, out = self.codex(old)
+        _rc, out = self.codex(old, "--codex-plan", "pro-200")
         data = read_json(os.path.join(old, "hooks.json"))
         cmds = all_commands(data)
         self.check("no shell guard entry is left", not [c for c in cmds if re.search(r"ai-(git|path|scope)-guard\.sh", c)], cmds)
@@ -632,7 +647,7 @@ class CodexInstall(ScratchCase):  # pylint: disable=too-many-public-methods  # o
                  "hooks": [{"type": "command", "command": 'python3 -I -S "$HOME/.codex/hooks/ai-guard.py"'}]}
         mine = {"matcher": "Bash", "hooks": [{"type": "command", "command": "my-own-guard.sh"}]}
         write(os.path.join(old, "hooks.json"), json.dumps({"hooks": {"PreToolUse": [guard, mine]}}))
-        _, out = self.codex(old)
+        _, out = self.codex(old, "--codex-plan", "pro-200")
         groups = read_json(os.path.join(old, "hooks.json"))["hooks"]["PreToolUse"]
         matchers = [g.get("matcher") for g in groups if any("ai-guard.py" in h["command"] for h in g["hooks"])]
         self.check("the ai-guard group is there once, with the new matcher", matchers == [".*"], matchers)
@@ -657,12 +672,33 @@ class CodexInstall(ScratchCase):  # pylint: disable=too-many-public-methods  # o
                     write(os.path.join(fake, "codex"), "#!/bin/sh\necho '%s'\n" % version)
                     os.chmod(os.path.join(fake, "codex"), 0o755)
                 codex_dir = os.path.join(home, ".codex")
-                rc, out = install("--target", "codex", "--codex-plan", "pro-200",
+                rc, out = install("--target", "codex", "--codex-plan", "plus",
                                   env=env_with(HOME=home, CODEX_DIR=codex_dir, PATH=fake + os.pathsep + bare))
                 self.assertEqual(rc, 0, out)
                 prof = read_json(os.path.join(codex_dir, "riskrails", "profile.json"))
                 self.assertEqual(prof.get("dialog"), {"tool": want})
                 self.assertEqual((prof.get("set_by") or {}).get("via"), "installer")
+
+    def test_inspect_preserves_unrelated_toml_dates(self):
+        merger = os.path.join(PLUGIN, "scripts", "merge-codex-config.py")
+        profile = self.path("date-profile.json")
+        cfg = self.path("date-config.toml")
+        write(profile, json.dumps({"session": {"model": "m", "model_reasoning_effort": "high"},
+                                   "agents": {"enabled": True}}))
+        original = 'model = "old"\ncreated = 1979-05-27T07:32:00Z\n[agents]\nreminder = 07:32:00\n'
+        write(cfg, original)
+        command = [sys.executable, merger, cfg, "--profile", profile, "--no-backup"]
+        preview = subprocess.run(command + ["--inspect"], capture_output=True, text=True, check=False)
+        self.assertEqual(preview.returncode, 0, preview.stderr)
+        current = json.loads(preview.stdout)["current"]
+        self.assertEqual(current["model"], "old")
+        self.assertNotIn("created", current)
+        self.assertNotIn("reminder", current.get("agents", {}))
+        self.assertEqual(read(cfg), original)
+        applied = subprocess.run(command, capture_output=True, text=True, check=False)
+        self.assertEqual(applied.returncode, 0, applied.stderr)
+        self.assertIn("created = 1979-05-27T07:32:00Z", read(cfg))
+        self.assertIn("reminder = 07:32:00", read(cfg))
 
     def test_19_status_line_items(self):
         merger = os.path.join(PLUGIN, "scripts", "merge-codex-config.py")
@@ -747,12 +783,12 @@ class CodexInstall(ScratchCase):  # pylint: disable=too-many-public-methods  # o
             dirn = self.path(name)
             os.makedirs(dirn)
             write(os.path.join(dirn, "config.toml"), '[tui]\nstatus_line = ["git-branch"]\n')
-            self.codex(dirn, *flags)
+            self.codex(dirn, "--codex-plan", "pro-200", *flags)
             self.check("installer %s: %s" % (" ".join(flags) or "default", want.strip()),
                        want in read(os.path.join(dirn, "config.toml")), read(os.path.join(dirn, "config.toml")))
         dir7 = self.path("codex-status-unset")
         os.makedirs(dir7)
-        self.codex(dir7)
+        self.codex(dir7, "--codex-plan", "pro-200")
         self.check("the installer leaves an unset status_line to Codex",
                    "status_line" not in read(os.path.join(dir7, "config.toml")), read(os.path.join(dir7, "config.toml")))
 

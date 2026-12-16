@@ -179,6 +179,13 @@ def statusline(payload):
     five = limits.get("five_hour") or {}
     pct = week.get("used_percentage")
     record_quota(pct, five.get("used_percentage"), reset_epoch(week.get("resets_at")), "statusline")
+    try:
+        with open(os.path.join(CFG.HOME, "riskrails", "profile.json"), encoding="utf-8") as fh:
+            modern = json.load(fh).get("routing_version") == 2
+    except (OSError, ValueError, AttributeError):
+        modern = False
+    if modern:
+        return  # The overall weekly reading is not attributable to Fable.
     if pct is None or float(pct) < CFG.WEEKLY_PCT or not profile_fable(CFG.HOME):
         return
     until = reset_epoch(week.get("resets_at"))

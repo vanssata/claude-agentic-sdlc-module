@@ -5,6 +5,7 @@ shell: load, claim_runtime, save, sealed_task_ids, next_task_id, valid_task_id, 
 """
 # pylint: disable=protected-access  # parse_steps calls fs._split_files, which partition.json assigns to fs
 import contextlib
+import hashlib
 import json
 import os
 import re
@@ -251,6 +252,47 @@ def task_files(state):
     return list(dict.fromkeys(out))
 
 
+def step_revision(state, step_id):
+    """Fingerprint the selected scope and its transitive plan dependencies."""
+    steps = {step['id']: step for step in state.get('steps') or []}
+    if not steps:
+        if step_id != 'task':
+            return None
+        relevant = [{'id': 'task', 'files': sorted(state.get('files') or []),
+                     'tests': sorted(state.get('tests') or []), 'after': []}]
+    else:
+        if step_id not in steps:
+            return None
+        seen = set()
+        def visit(key):
+            if key in seen:
+                return True
+            if key not in steps:
+                return False
+            seen.add(key)
+            return all(visit(dep) for dep in steps[key].get('after') or [])
+        if not visit(step_id):
+            return None
+        relevant = [{'id': key, 'files': sorted(steps[key].get('files') or []),
+                     'tests': sorted(steps[key].get('tests') or []),
+                     'after': sorted(steps[key].get('after') or [])} for key in sorted(seen)]
+    payload = {'step_id': step_id, 'steps': relevant}
+    return hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+
+
+def resolve_planner_request(state):
+    """Clear a request and prevent its last evidence from starting another pair."""
+    request = state.pop('planner_request', None)
+    if not request:
+        return False
+    runs = (state.get('verify') or {}).get('runs') or []
+    for run in reversed(runs):
+        if run.get('step_id') == request.get('step_id') and run.get('diagnosis'):
+            run['diagnosis']['triggered'] = True
+            break
+    return True
+
+
 def parse_steps(text, plan_file, chain=False):
     """--steps "id:a,b:t;id2:c" or --plan-file F.json ([{id, files, tests, after}]);
     `after` (plan-file only) names the steps this one waits for (R2). With `chain`
@@ -403,6 +445,32 @@ def ready_steps(state):
     steps = state.get("steps") or []
     done = {s["id"] for s in steps if s.get("status") == "done"}
     return [s for s in steps if s.get("status") != "done" and all(d in done for d in s.get("after") or [])]
+
+
+def independent_steps(steps, scope_match=None, active=()):
+    """Keep the first disjoint ready scopes, in plan order."""
+    selected = []
+
+    def overlaps(a, b):
+        if scope_match is None:
+            return _overlap(a, b)
+        a, b = os.path.normpath(a), os.path.normpath(b)
+        if scope_match(a, b) or scope_match(b, a):
+            return True
+        # Wildcards cross directory boundaries. Serialize uncertain intersections
+        # unless the literal prefixes already prove that the scopes are separate.
+        prefixes = [re.split(r"[?*\[]", path, maxsplit=1)[0] for path in (a, b)]
+        if prefixes == [a, b]:
+            return False
+        left, right = prefixes
+        return left.startswith(right) or right.startswith(left)
+
+    for step in steps:
+        scope = (step.get("files") or []) + (step.get("tests") or [])
+        if not any(overlaps(a, b) for prior in list(active) + selected for a in scope
+                   for b in (prior.get("files") or []) + (prior.get("tests") or [])):
+            selected.append(step)
+    return selected
 
 
 def old_surface_refusal(state):

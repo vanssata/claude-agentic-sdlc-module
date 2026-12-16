@@ -87,6 +87,15 @@ class TestReadWorkers(Scratch):
         self.put("workers.json", {"version": 1, "workers": "on", "research": "off", "simplify": "on"})
         self.assertEqual(rr_policy.read_workers(self.root), (dict(rr_policy.WORKERS_DEFAULTS, workers="on", research="off",
                                                                   simplify="on"), []))
+        self.put("workers.json", {"version": 1, "adaptive": "on"})
+        got, warnings = rr_policy.read_workers(self.root)
+        self.assertEqual(got.get("adaptive"), "on")
+        self.assertEqual(warnings, [])
+        for value in ("off", "invalid", None, [], True):
+            self.put("workers.json", {"version": 1, "adaptive": value})
+            got, warnings = rr_policy.read_workers(self.root)
+            self.assertNotEqual(got.get("adaptive"), "on")
+            self.assertEqual(warnings, [])
         self.put("workers.json", {"version": 1, "architect": "on"})
         got, warnings = rr_policy.read_workers(self.root)
         self.assertEqual((got["architect"], warnings), ("on", []))

@@ -1385,6 +1385,17 @@ class TestWorkersCommand(OptionsProject):
         self.assertEqual((bad.returncode, bad.stdout), (2, ""))
         self.assertIn("architect", bad.stderr)
 
+    def test_adaptive_is_opt_in_and_preserves_other_keys(self):
+        self.write(WORKERS_JSON, json.dumps({"version": 1, "note": "mine"}))
+        for value in ("on", "off"):
+            done = self.workers("--set", "adaptive=" + value)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertEqual(self.stored()["adaptive"], value)
+            self.assertEqual(self.stored()["note"], "mine")
+        before = self.stored()
+        self.assertEqual(self.workers("--set", "adaptive=ask").returncode, 2)
+        self.assertEqual(self.stored(), before)
+
     def test_the_command_state_py_prints_works_from_the_project_root(self):
         done = self.run_setup("workers", "--set", "workers=on", cwd=self.root)
         self.assertEqual((done.returncode, done.stderr), (0, ""), done.stdout)

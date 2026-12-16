@@ -129,10 +129,11 @@ plan's strongest model equal to STRONG nothing is asked, and unattended under
 
 Delegate to `architect`. On `off`: the STRONG tier
 (`model: $($STATE profile --tier STRONG)` under Claude Code; under Codex the
-agent file's model is the tier). On `on`: under Claude Code `architect` with
-`model:` set to the `on=` value; under Codex the agent file pins its model, so
+agent file's model is the tier). Under Claude Code pass the selected `off=` or
+`on=` model explicitly with effort `high`. On `on` under Codex the agent file pins its model, so
 spawn with no agent named, on the `on=` model, with the architect role's
-instructions in the brief. Give it the intent, the policy list, and ask for
+instructions in the brief and effort `high`. The named Codex `architect` pins
+STRONG; use it for `off` at `high`. Give it the intent, the policy list, and ask for
 Requirements (numbered, testable, each naming the outcome it satisfies), Design
 (components, data flow, at least two alternatives rejected), Interfaces (exact
 shapes) and Risks. Ask it also: which tests and goldens pin each change; the failure

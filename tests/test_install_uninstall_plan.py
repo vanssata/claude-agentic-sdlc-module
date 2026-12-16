@@ -58,6 +58,12 @@ def edit(plan, name):
 class TestPlan(unittest.TestCase):
     """What is moved, edited and kept."""
 
+    def test_allowed_models_keep_user_members(self):
+        inv = inventory(settings={"availableModels": ["a", "custom", "b"]},
+                        snippet={"availableModels": ["a", "b"]}, claudeMd=None)
+        doc = edit(plan_of(inv), "settings.json")["content"]
+        self.assertEqual(doc["availableModels"], ["custom"])
+
     def test_moved_is_exactly_ours(self):
         """Only the shipped items are moved; nothing else, and nothing is deleted by the plan."""
         plan = plan_of(inventory())

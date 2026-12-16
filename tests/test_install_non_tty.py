@@ -73,7 +73,7 @@ class NonTtyGolden(ScratchCase):
         text = transcript(base)
         shutil.rmtree(base, ignore_errors=True)
         if UPDATE:
-            write(GOLDEN, text)
+            write(os.environ.get("GOLDEN_OUTPUT", GOLDEN), text)
             return
         self.assertTrue(os.path.exists(GOLDEN), "no golden %s: record it with UPDATE_GOLDENS=1" % GOLDEN)
         golden = read(GOLDEN)

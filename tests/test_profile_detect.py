@@ -407,6 +407,28 @@ class ProfileSet(unittest.TestCase):
         with open(os.path.join(home.claude, "riskrails", "profile.json"), encoding="utf-8") as fh:
             return json.load(fh)
 
+    def test_same_tier_preserves_installer_managed_evidence(self):
+        managed = {"settings": {"model": "example"}, "agents": {"reviewer.md": {"sha256": "abc"}},
+                   "block_sha256": "def"}
+        home = self.home(installed_max(managed=managed), AI_UNATTENDED="1")
+        done = home.run("profile", "set", "team-max", "--runtime", "claude", stdin=subprocess.DEVNULL)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.profile(home)["managed"], managed)
+
+    def test_relabel_allows_reinstall_and_uninstall(self):
+        home = self.home(AI_UNATTENDED="1")
+        args = ["node", os.path.join(ROOT, "bin", "riskrails.js"), "--target", "claude",
+                "--home", home.claude, "--yes"]
+        for plan in ("max", "team-max"):
+            done = subprocess.run(args + ["--plan", plan], env=home.env, capture_output=True, text=True, check=False)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            if plan == "max":
+                done = home.run("profile", "set", "team-max", "--runtime", "claude", stdin=subprocess.DEVNULL)
+                self.assertEqual(done.returncode, 0, done.stderr)
+        done = subprocess.run(args + ["--uninstall"], env=home.env, capture_output=True, text=True, check=False)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertFalse(os.path.exists(os.path.join(home.claude, "agents", "architect.md")))
+
     def test_set_same_tier(self):
         home = self.home(installed_max(), AI_UNATTENDED="1")
         done = home.run("profile", "set", "max20", "--runtime", "claude", stdin=subprocess.DEVNULL)

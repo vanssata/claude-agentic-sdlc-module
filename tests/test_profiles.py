@@ -51,6 +51,23 @@ def jq_str(value):
 
 
 class Profiles(ScratchCase):
+    def test_s6_claude_choices_resolve_once(self):
+        for name in ("max", "ultra"):
+            for enabled in (True, False):
+                rc, out, _ = resolve(name, "--fable", "yes" if enabled else "no", "--print", "full")
+                self.assertEqual(rc, 0)
+                data = json.loads(out)
+                self.assertEqual(data["model"], "fable[1m]" if enabled else "claude-opus-5-5[1m]")
+                self.assertEqual(data["fallbackModel"], ["opus"] if enabled else ["sonnet"])
+                expert = data["riskrails"]["tiers"]["EXPERT"]
+                self.assertEqual((expert["model"], expert["effort"]), ("fable", "xhigh") if enabled else ("opus", "high"))
+                self.assertEqual("architect_model_with_fable" in expert, enabled)
+        rc, out, _ = resolve("balanced-max", "--fable", "no", "--print", "full")
+        self.assertEqual(rc, 0)
+        data = json.loads(out)
+        self.assertEqual(data["model"], "claude-opus-5-5")
+        self.assertNotIn("claude-fable-5-1", data["modelSettings"])
+
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
@@ -128,11 +145,16 @@ class Profiles(ScratchCase):
                        (self.resolved(name).get("workers") or {}).get("level") == level, json.dumps(self.resolved(name).get("workers")))
         self.check("no codex-pro.json: Codex pro was split, not aliased", not os.path.exists(os.path.join(PROFILES, "codex-pro.json")))
         base = read_json(os.path.join(PROFILES, "codex-pro-200.json"))
-        for name in ("codex-pro-100", "codex-pro-500", "codex-business"):
+        for name in ("codex-pro-100", "codex-pro-500"):
             other = read_json(os.path.join(PROFILES, name + ".json"))
             for key in ("session", "agents", "tiers", "roles", "labels"):
                 self.check("%s keeps pro-200's %s" % (name, key), other[key] == base[key], key)
             self.check("%s keeps pro-200's token budgets" % name, other["riskrails"]["budgets"] == base["riskrails"]["budgets"])
+        for name in ("codex-pro-100", "codex-pro-200", "codex-pro-500"):
+            profile = read_json(os.path.join(PROFILES, name + ".json"))
+            self.check(name + " selects Astra for session and expert", profile["session"]["model"] == "gpt-6.3-astra" and profile["tiers"]["EXPERT"] == {"model": "gpt-6.3-astra", "effort": "xhigh"})
+            self.check(name + " selects Luna for fast readers", profile["tiers"]["FAST"] == {"model": "gpt-6-luna", "effort": "low"})
+            self.check(name + " retains Terra and Sol", profile["tiers"]["BALANCED"] == {"model": "gpt-6.1-terra", "effort": "medium"} and profile["tiers"]["STRONG"] == {"model": "gpt-6.2-sol", "effort": "high"})
         for name, plan, label in (("codex-pro-100", "pro-100", "Pro 100"), ("codex-pro-200", "pro-200", "Pro 200"),
                                   ("codex-pro-500", "pro-500", "Pro 500"), ("codex-go", "go", "Go"),
                                   ("codex-free", "free", "Free"), ("codex-business", "business", "Business")):
