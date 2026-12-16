@@ -14,25 +14,35 @@ agents never run above BALANCED.
 ## Waves
 
 ```bash
-$STATE steps --ready               # the next wave: the steps whose dependencies are done, one id per line
-$STATE steps --json                # "cap": how many at once; each step's "effective_tier"
+$STATE steps --json                # "ready", "in_progress", "available_slots", "cap", each step's "effective_tier", "started_at"
+$STATE steps --ready               # the ready ids, one per line (a started step is not listed)
+$STATE step-start <id>             # a ready step, before its worker is spawned
 $STATE profile --tier <that tier>  # the tier's model in this runtime (BALANCED as shipped)
 ```
 
-**Resuming mid-wave** (after a compaction or a stop): before dispatching, compare
-`git status --short` with each ready step's files. A ready step whose files already changed
-was dispatched before and never recorded — do not send it again blind: brief its implementer
-with that partial diff to finish, or `step-done` it if its tests pass.
+The window slides. `steps --json` → `step-start <id>` for a ready step → spawn its worker;
+whenever any worker finishes, `step-done <id>` and fill up again to `available_slots`. Never wait for
+the slowest worker of a wave. `step-start <id>` comes before the spawn; it refuses an unknown, done
+or started step and an unfinished `after` (exit 1), and exits 4 on a pending question.
+A step that `start` or `step-done` opened by itself has no `started_at`: it stays ready, takes no slot.
+
+Sending a started step again always goes through `step-start <id> --reset`: a lost worker,
+the retry on the higher tier, a step sent again after `SCOPE_CHANGE_REQUIRED`. It keeps the first
+`tree_before`, so `step-done` still sees the partial edits.
+
+**Resuming mid-wave** (after a compaction or a stop): read `in_progress` and `started_at`, not
+`git status`. A started step whose worker is lost: `step-done` it if its tests pass, else reset it
+and brief a new implementer with the partial diff to finish.
 
 Before dispatching, show the number of agents the batch will start: implementers per wave,
 the fixers, one reviewer.
 
-`steps --ready` is a safe wave: `start` puts a step that omits `after` behind the step before it
+`ready` is a safe set: `start` puts a step that omits `after` behind the step before it
 (without the batch loop) and orders steps that share a file, so only independent, file-disjoint
 steps are ready together.
 
-Dispatch one subagent per ready step, at most `cap.n` of `steps --json` at once (that output prints where the number comes from and
-what clamped it; it already holds the project's `batch.parallel`) — under
+Dispatch one subagent per ready step, at most `available_slots` of `steps --json` at once (`cap` there is the
+total, where it comes from and what clamped it; it already holds the project's `batch.parallel`) — under
 Claude Code a `general-purpose` agent with `model:` set to the model of that step's `effective_tier`; under Codex a
 spawn with no agent named, on that model. FAST for mechanical steps (a plan step marked `"tier": "FAST"`). Its brief is the implementer contract,
 `agents/implementer.md` in the shared tree, filled in:
@@ -51,30 +61,31 @@ spawn with no agent named, on that model. FAST for mechanical steps (a plan step
   runs comes from `git archive HEAD`, unpacked into the implementer's own scratch directory.
 - It returns `## RESULT`, or `## SCOPE_CHANGE_REQUIRED`, or `## QUESTIONS_NEEDED`.
 
-After the wave, in this session:
+As each worker returns, in this session:
 
 - `RESULT` → `$STATE step-done <id>` for each step, then one row in the lessons file. Exit 6
   names a file outside the task: `$STATE start --amend --files "+<path>" --why "…"`, then
   `step-done` again. To widen one step not yet done:
   `start --amend --step <id> [--files "+a"] [--tests "+t"] [--after "+s9"] --why "…"`. A step in
   progress that gains an unfinished `after` gets a `note:`, not a stop — the session decides.
-- Sort every `observations` entry of the wave into a follow-up, a `memory risk add` or none.
-- `SCOPE_CHANGE_REQUIRED` → amend as above and send the same step again. A file that belongs
+- Sort every `observations` entry into a follow-up, a `memory risk add` or none.
+- `SCOPE_CHANGE_REQUIRED` → amend as above, reset and send the same step again. A file that belongs
   to another change goes into `.ai/project/known-risks.md`, not into the task.
-- `QUESTIONS_NEEDED` → `$STATE ask --batch /path/questions.json`, show the questions, **stop**;
-  the human answers, and `/rr-build-all --resume` goes on from the handoff.
+- `QUESTIONS_NEEDED` → `$STATE ask --batch /path/questions.json`, show the questions, **stop**:
+  running workers finish, nothing new is dispatched; the human answers, and
+  `/rr-build-all --resume` goes on from the handoff.
 
 A FAST step that fails with `BLOCKED`, `NEEDS_CONTEXT` or red tests is sent again once on
 BALANCED, and only a failure of that retry counts toward the third. A BALANCED failure is never
 retried lower.
 
-When more than a third of a wave's steps come back failed (`BLOCKED`, `SCOPE_CHANGE_REQUIRED`
+When more than a third of the steps finished so far come back failed (`BLOCKED`, `SCOPE_CHANGE_REQUIRED`
 or red tests), stop fanning out: the fault is the brief, not the headcount. The session decides
-before the next wave, with a better brief, not more agents.
+before the next dispatch, with a better brief, not more agents.
 
-Then `steps --ready` again. Nothing ready and nothing pending: §4. Keep this session small:
+Then `steps --json` again. Nothing ready, nothing in progress: §4. Keep this session small:
 read `## RESULT` blocks, never a subagent's diff; `git status --short` is the only view of the
-tree you need between waves.
+tree you need while the window runs.
 
 ## Fixers
 

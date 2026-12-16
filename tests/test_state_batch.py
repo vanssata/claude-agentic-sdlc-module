@@ -445,5 +445,163 @@ class TestBatch(Base):  # pylint: disable=too-many-public-methods  # one test pe
         self.assertIn("current s2", self.p.ok("status").stdout)
 
 
+class TestStepStart(Base):  # pylint: disable=too-many-public-methods  # one test per case keeps failures named
+    """`step-start`: a step handed to a worker is marked, `steps --ready` stops listing it and
+    `steps --json` shows the free slots."""
+
+    def setUp(self):
+        self.p = Project(files={"src/a.py": "a\n", "src/b.py": "b\n", "src/c.py": "c\n", "src/d.py": "d\n"})
+        self.plan = os.path.join(self.p.tmp.name, "plan.json")
+        with open(self.plan, "w", encoding="utf-8") as fh:
+            json.dump(TestBatch.PLAN, fh)
+        self.p.start("--plan-file", self.plan, files=TestBatch.FILES)
+
+    def tearDown(self):
+        self.p.close()
+
+    def _step(self, step_id):
+        return next(s for s in self.p.state()["steps"] if s["id"] == step_id)
+
+    def _patch_state(self, change):
+        state = self.p.state()
+        change(state)
+        self.p.write(".ai/state/state.json", json.dumps(state, indent=2))
+
+    def _json(self):
+        return json.loads(self.p.ok("steps", "--json").stdout)
+
+    def _started(self):
+        return [e for e in self.p.events(self.task_id()) if e["event"] == "step_started"]
+
+    def test_a_step_whose_after_is_not_done_is_refused(self):
+        done = self.p.run("step-start", "s3")
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertIn("s1, s2", done.stderr)
+        self.assertIn("not done", done.stderr)
+        self.assertIsNone(self._step("s3")["started_at"])
+
+    def test_a_started_step_is_marked_journaled_and_leaves_ready(self):
+        out = self.p.ok("step-start", "s2").stdout
+        self.assertEqual(out.strip(), "step s2 started")
+        step = self._step("s2")
+        self.assertEqual(step["status"], "in_progress")
+        self.assertTrue(step["started_at"] and step["tree_before"])
+        self.assertEqual(self._started()[-1]["data"], {"step_id": "s2", "kind": "step"})
+        self.assertEqual(self.p.ok("steps", "--ready").stdout.split(), ["s1"])
+        self.assertIn("s2 · in_progress · after - · started", self.p.ok("steps").stdout)
+
+    def test_a_second_start_is_refused_unless_reset(self):
+        self.p.ok("step-start", "s2")
+        done = self.p.run("step-start", "s2")
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("already dispatched at %s" % self._step("s2")["started_at"], done.stderr)
+        self.assertIn("--reset", done.stderr)
+
+    def test_reset_renews_started_at_and_keeps_the_first_tree_before(self):
+        self.p.ok("step-start", "s2")
+        first = self._step("s2")["tree_before"]
+        self._patch_state(lambda st: next(s for s in st["steps"] if s["id"] == "s2").update(
+            started_at="2000-01-01T00:00:00Z"))
+        self.p.write("src/b.py", "b = 2\n")
+        self.p.ok("step-start", "s2", "--reset")
+        step = self._step("s2")
+        self.assertNotEqual(step["started_at"], "2000-01-01T00:00:00Z")
+        self.assertEqual(step["tree_before"], first)
+        self.assertTrue(self._started()[-1]["data"]["reset"])
+
+    def test_reset_on_a_step_never_dispatched_starts_it_normally(self):
+        self.p.ok("step-start", "s2", "--reset")
+        self.assertTrue(self._step("s2")["started_at"])
+        self.assertNotIn("reset", self._started()[-1]["data"])
+
+    def test_an_auto_opened_step_is_dispatched_without_reset(self):
+        self.assertEqual((self._step("s1")["status"], self._step("s1")["started_at"]), ("in_progress", None))
+        self.p.ok("step-start", "s1")
+        self.assertTrue(self._step("s1")["started_at"])
+
+    def test_a_done_step_and_an_unknown_step_are_refused(self):
+        self.p.ok("step-done", "s1")
+        done = self.p.run("step-start", "s1")
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("step s1 is already done", done.stderr)
+        done = self.p.run("step-start", "nope")
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("no step nope (have: s1, s2, s3, s4)", done.stderr)
+
+    def test_a_task_without_steps_is_refused(self):
+        self.p.ok("close", "--abandon")
+        self.p.start()
+        done = self.p.run("step-start", "s1")
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("one scope", done.stderr)
+
+    def test_a_pending_question_blocks_it_and_writes_nothing(self):
+        self.p.ok("ask", "G1 is yours?", "--option", "A: yes", "--option", "B: no")
+        journal = os.path.join(self.p.root, ".ai", "reports", self.task_id(), "events.jsonl")
+        with open(self.p.state_file(), "rb") as fh, open(journal, "rb") as jh:
+            before = (fh.read(), jh.read())
+        self.assertEqual(self.p.run("step-start", "s2").returncode, 4)
+        with open(self.p.state_file(), "rb") as fh, open(journal, "rb") as jh:
+            self.assertEqual((fh.read(), jh.read()), before)
+
+    def test_json_shows_in_progress_and_the_free_slots(self):
+        shown = self._json()
+        self.assertEqual((shown["ready"], shown["in_progress"]), (["s1", "s2"], []))
+        cap = shown["cap"]["n"]
+        self.assertEqual(shown["available_slots"], cap)
+        self.p.ok("step-start", "s2")
+        shown = self._json()
+        self.assertEqual((shown["ready"], shown["in_progress"], shown["available_slots"]), (["s1"], ["s2"], cap - 1))
+
+    def test_available_slots_never_go_below_zero(self):
+        def dispatch_all(state):
+            for step in state["steps"]:
+                step.update(status="in_progress", started_at="2026-01-01T00:00:00Z")
+        self._patch_state(dispatch_all)
+        shown = self._json()
+        self.assertEqual((shown["ready"], shown["in_progress"], shown["available_slots"]),
+                         ([], ["s1", "s2", "s3", "s4"], 0))
+
+    def test_step_done_leaves_the_next_step_undispatched(self):
+        self.p.ok("step-done", "s1")
+        self.p.ok("step-start", "s2")
+        self.p.ok("step-done", "s2")
+        self.assertEqual((self._step("s3")["status"], self._step("s3")["started_at"]), ("in_progress", None))
+        self.assertEqual(self.p.ok("steps", "--ready").stdout.split(), ["s3"])
+
+    def test_a_state_without_started_at_loads(self):
+        self._patch_state(lambda st: [s.pop("started_at", None) for s in st["steps"]])
+        self.assertEqual(self.p.ok("steps", "--ready").stdout.split(), ["s1", "s2"])
+        self.p.ok("step-start", "s2")
+
+    def test_the_batch_lines_name_dispatched_steps_only_when_there_are_some(self):
+        self.p.ok("close", "--abandon")
+        self.p.start("--plan-file", self.plan, "--batch", "--by", "ivan", files=TestBatch.FILES)
+        self.assertIn("Batch: on · ready s1, s2 · review", self.p.ok("handoff", "--print").stdout)
+        self.assertNotIn("dispatched", self.p.ok("handoff", "--print").stdout)
+        self.assertNotIn("dispatched", self.p.ok("status").stdout)
+        self.p.ok("step-start", "s2")
+        self.assertIn("Batch: on · ready s1 · dispatched s2 · review", self.p.ok("handoff", "--print").stdout)
+        self.assertIn("· ready s1 · dispatched s2", self.p.ok("status").stdout)
+
+    def _agent_files(self):
+        names = ("agent-s1.json", "agent-s2.json")
+        for name in names:
+            self.p.write(".ai/state/" + name, "{}")
+        return [os.path.join(self.p.root, ".ai", "state", name) for name in names]
+
+    def test_abandon_removes_the_agent_files(self):
+        files = self._agent_files()
+        self.p.ok("close", "--abandon")
+        self.assertEqual([os.path.exists(f) for f in files], [False, False])
+
+    def test_close_removes_the_agent_files(self):
+        files = self._agent_files()
+        self.p.write("src/a.py", "a = 2\n")
+        self.p.ok("verify", "--scope", "all")
+        self.p.ok("close")
+        self.assertEqual([os.path.exists(f) for f in files], [False, False])
+
+
 if __name__ == "__main__":
     unittest.main()

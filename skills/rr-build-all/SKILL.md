@@ -35,7 +35,8 @@ $STATE handoff --print
 ```
 
 - **A task in flight whose handoff says `Batch: on`:** continue at its stage — §3 while
-  `steps --ready` prints a step, §4 after the last `step-done`, §5 after a green verify.
+  `steps --json` shows a ready or an `in_progress` step (a started step whose worker is lost:
+  `step-start <id> --reset`), §4 after the last `step-done`, §5 after a green verify.
 - **A task in flight without that line:** it runs the standard way — say so and hand over to
   `/rr-build`. Only the human turns the loop on mid-task (`batch on`, §Switching).
 - **No task in flight:** §2.
@@ -72,15 +73,15 @@ blocking question is not started.
    The lessons file: copy `skills/project-init/templates/lessons.md` (under `$AI_HOME`) to
    `docs/sdlc/specs/<slug>.lessons.md`, and put that path in the task's own `--files`.
 3. **A human row** becomes a question the moment every step before it is done — asked
-   **before** the next wave is dispatched:
+   **before** the next step is dispatched:
    `$STATE ask "G1 is yours: <what>" --option "A: done" --option "B: not yet" --recommend A`,
-   then **stop**. Never dispatch while a question is pending (`step-done` and `close` exit 4;
+   then **stop**. Never dispatch while a question is pending (`step-start`, `step-done` and `close` exit 4;
    `steps --ready` still answers); `/rr-build-all --resume` goes on once the human answered.
 
-## 3. Implement, by waves
+## 3. Implement, in a sliding window
 
 Read `"$AI_HOME/riskrails/ai-path" workers.md`, section **Waves**, and follow it. Nothing ready and
-nothing pending: §4.
+nothing in progress: §4.
 
 ## 4. Tests once, failures fixed as one parallel batch
 

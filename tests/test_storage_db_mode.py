@@ -191,6 +191,23 @@ class TestR7NoFiles(Case):
         self.assertEqual(p.files_under(".ai/state"), [".ai/state/README.md"])
         self.assertEqual(p.files_under(".ai/reports"), [])
 
+    def test_step_start_marks_the_step_and_close_removes_the_agent_files(self):
+        for mode in (DB_LOCAL, None):
+            with self.subTest(mode=mode):
+                p = self.project(mode)
+                p.write("src/b.py", "y = 1\n")
+                p.git("add", "-A")
+                p.git("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "b")
+                p.ok("start", "--goal", "g", "--workflow", "feature", "--files", "src/a.py,src/b.py", "--tests", "t",
+                     "--steps", "s1:src/a.py:t;s2:src/b.py:t", "--mode", "guarded", "--by", "me", *ZERO)
+                p.ok("step-done", "s1")
+                self.assertEqual(p.ok("step-start", "s2").stdout.strip(), "step s2 started")
+                self.assertEqual(json.loads(p.ok("steps", "--json").stdout)["in_progress"], ["s2"])
+                self.assertEqual(p.ok("steps", "--ready").stdout.split(), [])
+                p.write(".ai/state/agent-s2.json", "{}")
+                p.ok("close", "--abandon")
+                self.assertEqual([f for f in p.files_under(".ai/state") if "/agent-" in f], [])
+
     def test_handoff_is_a_hot_row(self):
         p = self.project(DB_LOCAL)
         p.ok("start", "--goal", "g", "--workflow", "feature", "--files", "src/a.py", "--tests", "t", *ZERO)

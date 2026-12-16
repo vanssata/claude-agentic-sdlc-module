@@ -229,7 +229,7 @@ to git only in a project that shares its record (`state.py memory enable
 `state.py storage migrate --to <mode> --apply`).
 
 The commands, by group: `start` (with `--amend`, `--mode --by`, `--plan-file`,
-`--batch`), `step-done`, `steps`, `batch`, `verify`, `review`, `close`;
+`--batch`), `step-start` (records that a worker got the step; `--reset` renews it), `step-done`, `steps`, `batch`, `verify`, `review`, `close`;
 `approve`, `reject`; `weight`, `status`, `handoff`; `ask`, `answer`,
 `questions`, `decision`, `consent`; `event` (the hooks' channel, which refuses
 the forgeable types); `profile`; `recall` and `memory`. A task started by an

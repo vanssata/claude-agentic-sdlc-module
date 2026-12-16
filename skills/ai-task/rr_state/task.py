@@ -1,6 +1,6 @@
 """task: the task record — its schema, defaults, load and save, the task id, the steps and their order, and the old-surface routing.
 
-core: STEP_TIERS, TASK_COMMANDS, apply_defaults, TASK_ID_RE, open_gate, SCHEMA, is_v7, apply_defaults_v7, task_files, _overlap, order_shared_files, ready_steps, old_surface_refusal
+core: STEP_TIERS, TASK_COMMANDS, apply_defaults, TASK_ID_RE, open_gate, SCHEMA, is_v7, apply_defaults_v7, task_files, _overlap, order_shared_files, ready_steps, dispatchable_steps, dispatched_steps, dispatched_note, old_surface_refusal
 shell: load, claim_runtime, save, sealed_task_ids, next_task_id, valid_task_id, load_v7, parse_steps, check_steps, amend_step, abandon_old, route_surface, in_flight
 """
 # pylint: disable=protected-access  # parse_steps calls fs._split_files, which partition.json assigns to fs
@@ -25,7 +25,7 @@ STEP_TIERS = ("FAST", "BALANCED")
 
 # The commands that work on the task in flight; a task the old surface started
 # refuses them all but close --abandon (route_surface).
-TASK_COMMANDS = {"step-done", "ask", "answer", "questions", "approve", "reject", "close", "verify",
+TASK_COMMANDS = {"step-done", "step-start", "ask", "answer", "questions", "approve", "reject", "close", "verify",
                  "review", "steps", "batch", "choice"}
 
 
@@ -222,6 +222,7 @@ def apply_defaults_v7(state):
         if not isinstance(step.get("after"), list):
             step["after"] = []                # a step from before the batch loop depends on nothing
         step.setdefault("tier", None)         # a step from before the worker tier has none
+        step.setdefault("started_at", None)   # a step from before step-start was never dispatched
     if not isinstance(state.get("batch"), dict):
         state["batch"] = {"on": False, "by": None, "why": None, "since": None}
     if not isinstance(state.get("plan_doc"), dict):
@@ -295,7 +296,7 @@ def parse_steps(text, plan_file, chain=False):
             after = [steps[-1]["id"]] if chain and steps else []
         steps.append({"id": step_id, "files": fs._split_files(files), "tests": fs._split_files(tests),
                       "after": list(dict.fromkeys(after)), "tier": tier, "status": "pending", "tree_before": None,
-                      "tree_after": None})
+                      "tree_after": None, "started_at": None})
     return steps
 
 
@@ -413,6 +414,22 @@ def ready_steps(state):
     steps = state.get("steps") or []
     done = {s["id"] for s in steps if s.get("status") == "done"}
     return [s for s in steps if s.get("status") != "done" and all(d in done for d in s.get("after") or [])]
+
+
+def dispatchable_steps(state):
+    """ready_steps without those step-start handed to a worker: what `steps --ready` lists."""
+    return [s for s in ready_steps(state) if not s.get("started_at")]
+
+
+def dispatched_steps(state):
+    """The steps step-start handed to a worker that are not done: they hold the worker slots."""
+    return [s for s in state.get("steps") or [] if s.get("status") != "done" and s.get("started_at")]
+
+
+def dispatched_note(state):
+    """What the batch line of `status` and the handoff adds after `ready`; empty when nothing is dispatched."""
+    ids = [fs.one_line(s["id"], 40) for s in dispatched_steps(state)]
+    return " · dispatched %s" % ", ".join(ids) if ids else ""
 
 
 def old_surface_refusal(state):

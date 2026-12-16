@@ -93,8 +93,9 @@ def handoff_lines(root, state, reason, rt=rr_runtime.Runtime()):
             policy = weight.load_policy(root)[0] if weight else {}
         except (OSError, ValueError, RecursionError):
             policy = {}                       # best effort: the handoff never fails a command
-        out.append("Batch: on · ready %s · review %d/%d%s · suite %d/%d" % (
-            ", ".join(fs.one_line(s["id"], 40) for s in task.ready_steps(state)) or "none",
+        out.append("Batch: on · ready %s%s · review %d/%d%s · suite %d/%d" % (
+            ", ".join(fs.one_line(s["id"], 40) for s in task.dispatchable_steps(state)) or "none",
+            task.dispatched_note(state),
             (state.get("review") or {}).get("passes", 0), rr_policy.budget(policy, state, "review_rounds_max")[0],
             rr_policy.lifted_note(state), (state.get("verify") or {}).get("suite_runs", 0),
             rr_policy.budget(policy, state, "max_suite_runs")[0]))

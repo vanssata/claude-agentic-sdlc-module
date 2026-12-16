@@ -12,11 +12,11 @@ from rr_state import runtime as rr_runtime
 # A pending question stops a stage from moving; it never stops a command that
 # records, reads or answers (R3). close --abandon is exempt: abandoning a task is
 # how an unanswerable question is closed.
-BLOCKING_COMMANDS = {"step-done", "approve", "close", "verify"}
+BLOCKING_COMMANDS = {"step-start", "step-done", "approve", "close", "verify"}
 
 # The commands that change the task. Only these take ownership of it: reading a
 # task from the other runtime, or writing a note about it, is not a handoff.
-MUTATING_COMMANDS = {"step-done", "ask", "answer", "close", "start", "verify", "review", "batch", "choice"}
+MUTATING_COMMANDS = {"step-start", "step-done", "ask", "answer", "close", "start", "verify", "review", "batch", "choice"}
 # What prunes decision.json and mirrors consent.jsonl first (R36.14, R36.24):
 # every command that changes something; status and consent stay read-only.
 DIALOG_SYNC_COMMANDS = MUTATING_COMMANDS | {"approve", "reject", "decision"}
@@ -156,6 +156,12 @@ def main():
     parser.add_argument("--runtime", choices=rr_runtime.RUNTIMES,
                         help="overrides AI_RUNTIME and detection for this call")
     sub = parser.add_subparsers(dest="command", required=True)
+
+    p = sub.add_parser("step-start", help="mark a step as handed to a worker: it leaves 'steps --ready'")
+    p.add_argument("step_id")
+    p.add_argument("--reset", action="store_true",
+                   help="start a step already dispatched again (its worker fell); the first tree_before is kept")
+    p.set_defaults(func=steps.cmd_step_start)
 
     p = sub.add_parser("step-done"); p.add_argument("step_id")
     p.add_argument("--force", action="store_true",

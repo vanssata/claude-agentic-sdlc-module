@@ -7,7 +7,11 @@ Notable changes to RiskRails (npm package `riskrails`). Format: [Keep a Changelo
 ### Added
 - A step of the plan file may carry `"tier": "FAST"` for mechanical work or `"BALANCED"` (any case); `state.py steps` shows each step's `effective_tier` and marks an explicit FAST with `[FAST]`, and `start` refuses any other value (`step <id>: "tier" is FAST or BALANCED, not <value>`). Workers run on that tier; a FAST step that returns `BLOCKED`, `NEEDS_CONTEXT` or red tests is sent again once on BALANCED before it counts toward the one-third wave stop, and a BALANCED failure is never retried lower.
 
+- `state.py step-start <id> [--reset]` records that a step was given to a worker (`in_progress`, `started_at`). It refuses an unknown step, a done step, an unfinished `after` and a step already started (exit 1; `--reset` renews `started_at` and keeps the first `tree_before`), and exits 4 while a question is pending. `steps --json` adds `in_progress`, `available_slots` and each step's `started_at`; the `steps` table prints `started`; the batch line of `status` and the handoff adds `· dispatched <ids>`.
+- The planner and `/rr-plan` rule S0, contract first: interfaces, types or fixtures shared by two or more steps go in a step `s0` with `"after": []`, and the steps that use them wait on `["s0"]`, so they run in parallel.
+
 ### Changed
+- Workers run in a sliding window: the session calls `step-start` before it spawns a worker, and when any worker finishes it records `step-done` and fills up to `available_slots` instead of waiting for the slowest worker of a wave. `steps --ready` and `ready` no longer list a started step. Resuming reads `in_progress` and `started_at` instead of `git status`; a lost worker, the FAST to BALANCED retry and a step sent again after `SCOPE_CHANGE_REQUIRED` go through `step-start <id> --reset`. `close` and `close --abandon` delete `.ai/state/agent-*.json`.
 - The timed guard test allows 30 ms instead of 25 ms for an `Edit`, `Write` or `Read` inside the step. The guards did not change.
 
 ### Fixed

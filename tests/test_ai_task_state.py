@@ -107,6 +107,13 @@ class TestStart(Base):
             "task_id": "T-OLD", "goal": "g", "workflow": "feature", "risk_tier": "T2",
             "current_stage": "implementation", "approved_plan": {"ref": "inline", "steps": []}}))
 
+    def test_step_start_is_refused_on_an_old_task(self):
+        self.write_old_task()
+        done = self.p.run("step-start", "s1")
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("old surface", done.stderr)
+        self.assertIn("close --abandon", done.stderr)
+
     def test_an_old_task_is_read_or_abandoned(self):
         self.write_old_task()
         for args in (("verify", "--scope", "suite"), ("close",), ("step-done", "s1"),

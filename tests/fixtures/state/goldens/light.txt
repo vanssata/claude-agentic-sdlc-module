@@ -139,6 +139,8 @@ exit 0
   "task_id": "<ID1>",
   "batch": false,
   "ready": [],
+  "in_progress": [],
+  "available_slots": 4,
   "steps": [],
   "batch_policy": {
     "default": false,

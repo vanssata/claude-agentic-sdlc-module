@@ -1,6 +1,6 @@
-"""steps: the `steps`, `step-done` and `batch` commands -- a multi-step task's steps and the batch loop's switch.
+"""steps: the `steps`, `step-start`, `step-done` and `batch` commands -- a multi-step task's steps and the batch loop's switch.
 
-shell: cmd_step_done_v7, cmd_steps, cmd_batch
+shell: cmd_step_start, cmd_step_done_v7, cmd_steps, cmd_batch
 """
 # pylint: disable=unused-argument
 # (uniform cli dispatch: every cmd_* takes rt last, whether it uses it or not)
@@ -17,6 +17,38 @@ try:
     import sensors                        # measurement only; it never writes this file
 except ImportError:                       # an old install that shipped state.py alone
     sensors = None
+
+
+def cmd_step_start(args, root, rt=rr_runtime.Runtime()):
+    """Mark a step as handed to a worker: it leaves `steps --ready` and holds a slot until step-done."""
+    state = task.load_v7(root, rt=rt)
+    steps = state["steps"]
+    if not steps:
+        fs.die("step-start is for a multi-step guarded or full task; this one is one scope — there is no step to dispatch")
+    step = next((s for s in steps if s["id"] == args.step_id), None)
+    if step is None:
+        fs.die("no step %s (have: %s)" % (args.step_id, ", ".join(s["id"] for s in steps)))
+    if step["status"] == "done":
+        fs.die("step %s is already done; there is nothing to dispatch" % step["id"])
+    waiting = [d for d in step.get("after") or [] if any(s["id"] == d and s["status"] != "done" for s in steps)]
+    if waiting:
+        fs.die("step %s is after %s, not done; finish %s first (step-done), or start another step from 'steps --ready'"
+               % (step["id"], ", ".join(waiting), "it" if len(waiting) == 1 else "them"))
+    reset = bool(step.get("started_at"))
+    if reset and not args.reset:
+        fs.die("step %s is already dispatched at %s; if that worker fell, start it again with "
+               "'step-start %s --reset'" % (step["id"], step["started_at"], step["id"]))
+    data = {"step_id": step["id"], "kind": "step"}
+    if reset:
+        # tree_before stays the first one: the fallen worker's partial work stays in the diff step-done checks.
+        data["reset"] = True
+    else:
+        step["tree_before"] = fs.current_tree(root)
+    step.update(status="in_progress", started_at=fs.now())
+    journal.emit(root, state, "step_started", step["id"], data, rt=rt)
+    task.save(root, state)
+    report.write_task_md(root, state)
+    print("step %s started%s" % (step["id"], " (reset)" if reset else ""))
 
 
 def cmd_step_done_v7(args, root, rt=rr_runtime.Runtime()):
@@ -74,7 +106,8 @@ def cmd_steps(args, root, rt=rr_runtime.Runtime()):
     wave (R3), nothing when there is none."""
     state = task.load_v7(root, rt=rt)
     steps = state.get("steps") or []
-    ready = [s["id"] for s in task.ready_steps(state)]
+    ready = [s["id"] for s in task.dispatchable_steps(state)]
+    in_progress = [s["id"] for s in task.dispatched_steps(state)]
     if args.json:
         cap = rr_policy.workers_cap(root, batch=rr_policy.batch_on(state), profile=profile.read_profile(rt=rt),
                                     runtime=rr_runtime.own_runtime(runtime=rt.name))
@@ -86,6 +119,7 @@ def cmd_steps(args, root, rt=rr_runtime.Runtime()):
         shown_steps = [dict(s, effective_tier=rr_policy.effective_tier(s.get("tier"), batch_tier, cap["n"]))
                        for s in steps]
         print(json.dumps({"task_id": state["task_id"], "batch": rr_policy.batch_on(state), "ready": ready,
+                          "in_progress": in_progress, "available_slots": max(0, cap["n"] - len(in_progress)),
                           "steps": shown_steps, "batch_policy": shown_policy, "cap": cap},
                          indent=2, ensure_ascii=False))
         return
@@ -98,7 +132,8 @@ def cmd_steps(args, root, rt=rr_runtime.Runtime()):
         return
     for s in steps:
         print("%s · %s · after %s · %s%s" % (s["id"], s["status"], ", ".join(s.get("after") or []) or "-",
-                                              "ready" if s["id"] in ready else "waiting" if s["status"] != "done" else "-",
+                                              "started" if s["id"] in in_progress else "ready" if s["id"] in ready
+                                              else "waiting" if s["status"] != "done" else "-",
                                               " · [FAST]" if s.get("tier") == "FAST" else ""))
 
 
