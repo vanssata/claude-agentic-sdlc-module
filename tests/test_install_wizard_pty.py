@@ -5,6 +5,7 @@ installer, a terminal for stdin, stdout and stderr, a scratch HOME with both run
 it. Each key is sent once the screen it answers has been drawn, never after a fixed sleep.
 Stdlib only; the cases skip where no pseudo-terminal opens.
 """
+import codecs
 import hashlib
 import os
 import json
@@ -15,6 +16,7 @@ import subprocess
 import sys
 import time
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from install_harness import INSTALLER, ScratchCase, env_with, install, read  # noqa: E402  pylint: disable=wrong-import-position
@@ -40,6 +42,7 @@ class Term:
             raise unittest.SkipTest("no pseudo-terminal: %s" % exc) from exc
         self.proc = subprocess.Popen([*INSTALLER, *args], stdin=slave, stdout=slave, stderr=slave, env=env)  # pylint: disable=consider-using-with
         os.close(slave)
+        self.decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
         self.text, self.mark, self.timeout = "", 0, timeout
 
     def _read(self, wait):
@@ -49,7 +52,7 @@ class Term:
             chunk = os.read(self.master, 65536)
         except OSError:
             return False
-        self.text += chunk.decode("utf-8", "replace")
+        self.text += self.decoder.decode(chunk)
         return bool(chunk)
 
     def expect(self, want):
@@ -71,6 +74,7 @@ class Term:
             pass
         code = self.proc.wait(timeout=self.timeout)
         os.close(self.master)
+        self.text += self.decoder.decode(b"", final=True)
         return code, plain(self.text)
 
 
@@ -206,7 +210,11 @@ class TestWizard(Wizard):
         """The runtimes step: Space unchecks Claude Code, and the steps that follow are Codex's alone."""
         home = self.home("space")
         term = self.start(home)
-        term.expect("[x] 1. claude")
+        # Force the UTF-8 menu marker across PTY reads, even on a quiet runner.
+        read_chunk = os.read
+        with patch("os.read", lambda fd, size: read_chunk(fd, 1)):
+            term.expect("[x] 1. claude")
+        first_frame = plain(term.text)
         term.send(SPACE)
         term.expect("[ ] 1. claude")
         term.send(ENTER)
@@ -214,6 +222,7 @@ class TestWizard(Wizard):
         term.send(ESC)
         code, screen = term.finish()
         self.assertEqual(code, 130, screen)
+        self.assertIn("❯ [x] 1. claude", first_frame)
         self.assertNotIn("› plan ›", screen.split("step 2 of 4")[-1].splitlines()[0])
         self.assertEqual(self.tree(home), {})
 

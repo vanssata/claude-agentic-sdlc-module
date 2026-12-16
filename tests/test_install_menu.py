@@ -480,10 +480,11 @@ class TestMenu(ScratchCase):
     def test_menu_off_typed_prompt(self):
         """R8: RISKRAILS_MENU=off or 0, or TERM=dumb, asks the typed question of 4.0.1, verbatim, and only it."""
         home = self.home("off", account=CLAUDE_MAX)
+        path = self.bare_path(home, "claude")
         why = "detected from organizationType claude_max"
         for name, extra in (("off", {"RISKRAILS_MENU": "off"}), ("0", {"RISKRAILS_MENU": "0"}), ("dumb", {"TERM": "dumb"})):
             with self.subTest(name):
-                code, out, term = on_terminal(["--target", "claude", "--dry-run"], self.env(home, **extra),
+                code, out, term = on_terminal(["--target", "claude", "--dry-run"], self.env(home, path=path, **extra),
                                               [(PROPOSE % ("max", why), ENTER)])
                 self.assertEqual((code, term), (0, PROPOSE % ("max", why) + "\n" + FABLE_NOTICE))
                 self.assertIn("== claude: plan=max (Max, max profile)", out)
