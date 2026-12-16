@@ -103,6 +103,16 @@ class TestVerifyZeroRan(unittest.TestCase):
         self.assertNotIn("reason", run)
         self.assertIn("warning: zero tests ran", done.stdout)
 
+    def test_missing_command_names_verification_md(self):
+        """The refusal points at the file the commands are read from, not at testing.md."""
+        p = Project()
+        self.addCleanup(p.tmp.cleanup)
+        p.write(".ai/policies/verification.md", "verify_command: true\ne2e_command: none\n")
+        p.start()
+        done = p.run("verify", "--scope", "step")
+        self.assertNotEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("no command for scope 'step' in .ai/policies/verification.md", done.stderr)
+
     def test_normal_run_is_green(self):
         done, run = self.run_suite(self.project(NORMAL), "guarded")
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)

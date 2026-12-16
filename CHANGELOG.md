@@ -4,6 +4,9 @@ Notable changes to RiskRails (npm package `riskrails`). Format: [Keep a Changelo
 
 ## [Unreleased]
 
+### Fixed
+- The refusal for a missing test command, the instruction-file blocks, the worker rules and `/rr-build` named `.ai/policies/testing.md` as the place for the test commands; they are read only from `.ai/policies/verification.md`, and the texts now say so.
+
 ## [4.8.0] — 2026-12-14
 
 This release includes the changes since 4.6.0. The 4.7.0 release did not reach npm.

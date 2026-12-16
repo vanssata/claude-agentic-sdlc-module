@@ -41,7 +41,7 @@ spawn with no agent named, on that model. Its brief is the implementer contract,
   **Forbidden files** — every other step's files, "another implementer holds them".
   **Required behaviour / behaviour that must not change** — from the row and the spec.
   **Required tests** — the step's tests.
-- Its own tests, run directly: `step_test_command` from `.ai/policies/testing.md` with the
+- Its own tests, run directly: `step_test_command` from `.ai/policies/verification.md` with the
   step's tests in place of `{files}`. **A subagent never calls `state.py`** — one state file,
   one writer, this session.
 - It names who reads each text the step writes and the `file:line` that text describes.
