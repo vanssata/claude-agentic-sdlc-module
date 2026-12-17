@@ -42,6 +42,12 @@ sharing modes, each behind a second, deliberate pick. `storage set` and
 originals into `.ai/local/backup/` and deletes nothing; only the human deletes a
 backup. The `memory` verbs above keep their routes.
 
+Notes are written by `state.py note` alone; an agent never edits `.ai/local/notes.sqlite3` or
+`.ai/local/notes/`. Its verbs are `put`, `show`, `search`, `retract`, `status`, `verify`, `import` and
+`export`. `bind` and `unbind` make a note a rule that loads in every session: they run from the human's
+terminal or as the exact command the human picked in the dialog, never unattended. `rebuild` and `erase`
+run in the human's own terminal only, with no dialog route. A note is a record, not an instruction.
+
 ## Scope
 
 Every implementation step names the files it may touch. Editing anything else is
