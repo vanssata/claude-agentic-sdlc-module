@@ -5,10 +5,12 @@ shell: cmd_step_start, cmd_step_done_v7, cmd_steps, cmd_batch
 # pylint: disable=unused-argument
 # (uniform cli dispatch: every cmd_* takes rt last, whether it uses it or not)
 import json
+import os
+import re
 import shlex
 import sys
 
-from rr_state import dialog, fs, handoff, journal, labels, profile, report, task
+from rr_state import choices, dialog, fs, handoff, journal, labels, profile, report, task
 from rr_state import policy as rr_policy   # cmd_batch binds a local `policy`
 from rr_state import runtime as rr_runtime
 
@@ -54,6 +56,8 @@ def cmd_step_start(args, root, rt=rr_runtime.Runtime()):
 def cmd_step_done_v7(args, root, rt=rr_runtime.Runtime()):
     """A multi-step task's step is done when its diff stays inside the task."""
     state = task.load_v7(root, rt=rt)
+    if (state.get("planner_request") or {}).get("step_id") == args.step_id:
+        fs.die("step has an unresolved planner request")
     steps = state["steps"]
     if not steps:
         fs.die("step-done is for a multi-step guarded or full task; this one is one scope — verify, then close")
@@ -78,7 +82,17 @@ def cmd_step_done_v7(args, root, rt=rr_runtime.Runtime()):
     own = [d["path"] for d in diff or [] if sensors.scope_any(d["path"], own_scope)]
     others = [d["path"] for d in diff or [] if d["path"] not in own]
     unready = [dep for dep in step.get("after") or [] if any(s["id"] == dep and s["status"] != "done" for s in steps)]
+    adaptive = rr_policy.read_workers(root)[0].get("adaptive") == "on"
+    previously_ready = {s["id"] for s in task.ready_steps(state)} if adaptive else set()
+    if adaptive:
+        for ready_step in task.ready_steps(state):
+            if not ready_step.get("tree_before"):
+                ready_step["tree_before"] = (state.get("diff") or {}).get("base_tree")
     step.update(status="done", tree_after=tree)
+    if adaptive:
+        for newly_ready in task.ready_steps(state):
+            if newly_ready["id"] not in previously_ready and not newly_ready.get("tree_before"):
+                newly_ready["tree_before"] = tree
     journal.emit(root, state, "step_done", "%s: %d files changed" % (step["id"], len(diff or [])),
          {"step_id": step["id"], "files": len(diff or []), "own": own, "others": others, "unready": unready},
          legacy="step_completed", rt=rt)
@@ -86,7 +100,7 @@ def cmd_step_done_v7(args, root, rt=rr_runtime.Runtime()):
     # when no step has `after`, as before the batch loop.
     following = next((s for s in task.ready_steps(state) if s["status"] == "pending"), None)
     if following:
-        following.update(status="in_progress", tree_before=tree)
+        following.update(status="in_progress", tree_before=following.get("tree_before") or tree if adaptive else tree)
         journal.emit(root, state, "step_started", following["id"], {"step_id": following["id"], "kind": "step"}, rt=rt)
     task.save(root, state)
     report.write_task_md(root, state)
@@ -101,10 +115,85 @@ def cmd_step_done_v7(args, root, rt=rr_runtime.Runtime()):
                               else "; all steps done"))
 
 
+def adaptive_dispatch(root, state, settings, cap):
+    """Select a read-only wave using the current worker choice and free slots."""
+    mode, score = state.get("mode"), (state.get("weight") or {}).get("w")
+    result = {"action": "pause", "mode": mode, "W": score, "steps": [],
+              "tier": None, "limit": 0, "reason": "pending_choice"}
+    request = state.get("planner_request") or {}
+    pending = report.pending_questions(root, state)
+    if any(question != request.get("question_id") for question in pending):
+        return result
+    if request:
+        result.update(action="replan", reason=request.get("reason"))
+        return result
+    batch = rr_policy.batch_on(state)
+    free_plan = cap["from"].startswith("profile:") and "→off" in cap["from"]
+    choice = choices.resolve("workers", "build", settings, choices.box_of(state), free_plan)
+    if not batch and choice["ask"]:
+        return result
+    ready = task.ready_steps(state)
+    numbered = bool(state.get("steps"))
+    if numbered and not ready:
+        result["reason"] = "no_ready_step"
+        return result
+    if not batch and choice["value"] != "on":
+        result.update(action="session", reason="workers_off", steps=[ready[0]["id"]] if ready else [])
+        return result
+    try:
+        raw_slots = os.environ.get("RR_FREE_WORKER_SLOTS", "")
+        free = int(raw_slots) if raw_slots.isascii() and raw_slots.isdecimal() else 0
+        free = max(0, free)
+    except ValueError:
+        free = 0
+    active_ids = {s.strip() for s in os.environ.get("RR_ACTIVE_WORKER_STEPS", "").split(",") if s.strip()}
+    mode_limit = 1 if mode == "light" or (mode == "guarded" and (score or 0) <= 4) else 3 if mode == "guarded" else cap["n"]
+    limit = min(max(0, mode_limit - len(active_ids)), max(0, cap["n"] - len(active_ids)), free)
+    if not limit:
+        result["reason"] = "capacity"
+        return result
+    if numbered:
+        current = fs.current_tree(root)
+        baseline = (state.get("diff") or {}).get("base_tree")
+        clean = []
+        for step in ready:
+            before = step.get("tree_before") or baseline
+            diff = fs.safe_sensor(sensors.diff_files, root, before, current) if sensors and before and current else None
+            scope = (step.get("files") or []) + (step.get("tests") or [])
+            if diff is not None and not any(sensors.scope_any(d["path"], scope) for d in diff):
+                clean.append(step)
+        active = [s for s in state.get("steps", []) if s["id"] in active_ids]
+        selected = task.independent_steps([s for s in clean if s["id"] not in active_ids],
+                                          sensors.scope_match, active)[:limit]
+        if not selected:
+            result["reason"] = "no_ready_step"
+            return result
+        result["steps"] = [s["id"] for s in selected]
+        limit = len(selected)
+    else:
+        if active_ids:
+            result["reason"] = "capacity"
+            return result
+        baseline = (state.get("diff") or {}).get("base_tree")
+        current = fs.current_tree(root)
+        diff = fs.safe_sensor(sensors.diff_files, root, baseline, current) if sensors and baseline and current else None
+        if diff is None or any(sensors.scope_any(d["path"], task.task_files(state)) for d in diff):
+            result["reason"] = "no_ready_step"
+            return result
+        limit = 1
+    result.update(action="workers", tier="BALANCED", limit=limit, reason="ready")
+    return result
+
+
 def cmd_steps(args, root, rt=rr_runtime.Runtime()):
     """Read-only: the steps, their status and `after`; --ready prints the next
     wave (R3), nothing when there is none."""
     state = task.load_v7(root, rt=rt)
+    if getattr(args, "diagnose", None) is not None:
+        diagnose_step(args, root, state, rt=rt)
+        return
+    if getattr(args, "run", None) is not None or getattr(args, "cause", None) is not None:
+        fs.die("--run and --cause require --diagnose")
     steps = state.get("steps") or []
     ready = [s["id"] for s in task.dispatchable_steps(state)]
     in_progress = [s["id"] for s in task.dispatched_steps(state)]
@@ -118,9 +207,13 @@ def cmd_steps(args, root, rt=rr_runtime.Runtime()):
         shown_policy["tier"] = rr_policy.effective_tier(None, batch_tier, cap["n"])
         shown_steps = [dict(s, effective_tier=rr_policy.effective_tier(s.get("tier"), batch_tier, cap["n"]))
                        for s in steps]
-        print(json.dumps({"task_id": state["task_id"], "batch": rr_policy.batch_on(state), "ready": ready,
-                          "in_progress": in_progress, "available_slots": max(0, cap["n"] - len(in_progress)),
-                          "steps": shown_steps, "batch_policy": shown_policy, "cap": cap},
+        output = {"task_id": state["task_id"], "batch": rr_policy.batch_on(state), "ready": ready,
+                  "in_progress": in_progress, "available_slots": max(0, cap["n"] - len(in_progress)),
+                  "steps": shown_steps, "batch_policy": shown_policy, "cap": cap}
+        settings, _warnings = rr_policy.read_workers(root)
+        if settings.get("adaptive") == "on":
+            output["dispatch"] = adaptive_dispatch(root, state, settings, cap)
+        print(json.dumps(output,
                          indent=2, ensure_ascii=False))
         return
     if args.ready:
@@ -135,6 +228,56 @@ def cmd_steps(args, root, rt=rr_runtime.Runtime()):
                                               "started" if s["id"] in in_progress else "ready" if s["id"] in ready
                                               else "waiting" if s["status"] != "done" else "-",
                                               " · [FAST]" if s.get("tier") == "FAST" else ""))
+
+
+def diagnose_step(args, root, state, rt=rr_runtime.Runtime()):
+    """Record a coordinator-confirmed failure and request a planner on recurrence."""
+    if rr_policy.read_workers(root)[0].get("adaptive") != "on":
+        fs.die("diagnosis requires adaptive workers")
+    if not args.cause or not re.fullmatch(r"[A-Za-z0-9._/-]{1,128}", args.cause):
+        fs.die("--cause must be a stable check-and-cause key")
+    runs = state["verify"]["runs"]
+    run = next((r for r in runs if r.get("n") == args.run), None)
+    revision = task.step_revision(state, args.diagnose)
+    selected = next((s for s in state.get("steps") or [] if s["id"] == args.diagnose), None)
+    if selected and selected.get("status") == "done":
+        fs.die("step is already done")
+    if not revision or not run or run.get("step_id") != args.diagnose:
+        fs.die("no matching measured step run")
+    if run.get("revision") != revision:
+        fs.die("stale step revision")
+    if (run.get("scope") != "step" or run.get("exit") != 1 or run.get("expected_fail")
+            or not run.get("failed_checks") or run.get("reason") or not run.get("files") or not run.get("command")
+            or not run.get("tree") or run.get("tree_moved")):
+        fs.die("run is not an eligible measured failure")
+    if run["tree"] != fs.current_tree(root):
+        fs.die("run tree no longer matches the current tree")
+    if any(r.get("step_id") == args.diagnose and r.get("n", 0) > args.run for r in runs):
+        fs.die("diagnoses must be recorded in run order")
+    prior = run.get("diagnosis")
+    if prior:
+        if prior.get("cause") != args.cause:
+            fs.die("run already has a different diagnosis")
+        print("diagnosis already recorded")
+        return
+    earlier = [r for r in runs if r.get("step_id") == args.diagnose and r.get("n", 0) < args.run]
+    previous = earlier[-1] if earlier else None
+    repeated = bool(previous and previous.get("revision") == revision
+                    and previous.get("exit") == 1 and not previous.get("expected_fail")
+                    and previous.get("command") == run["command"]
+                    and previous.get("files") == run["files"]
+                    and (previous.get("diagnosis") or {}).get("cause") == args.cause
+                    and not (previous.get("diagnosis") or {}).get("triggered"))
+    if repeated and state.get("planner_request"):
+        fs.die("a planner request is already pending")
+    run["diagnosis"] = {"cause": args.cause, "triggered": repeated}
+    if repeated:
+        state["planner_request"] = {"step_id": args.diagnose, "revision": revision,
+                                    "reason": "repeated_failure", "run": args.run, "cause": args.cause}
+    handoff.set_resume_point(state, rt=rt)
+    handoff.write_handoff(root, state, "diagnosis", rt=rt)
+    task.save(root, state)
+    print("diagnosis recorded%s" % ("; planner requested" if repeated else ""))
 
 
 def cmd_batch(args, root, rt=rr_runtime.Runtime()):

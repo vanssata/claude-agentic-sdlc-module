@@ -20,6 +20,17 @@ Notable changes to RiskRails (npm package `riskrails`). Format: [Keep a Changelo
 ### Fixed
 - The refusal for a missing test command, the instruction-file blocks, the worker rules and `/rr-build` named `.ai/policies/testing.md` as the place for the test commands; they are read only from `.ai/policies/verification.md`, and the texts now say so.
 
+## [4.9.0] — 2026-12-16
+
+### Added
+- [Adaptive dispatch](docs/workflows.md#who-implements) is opt-in. Between tasks, run `setup.py workers --set adaptive=on` to let the coordinator choose how many permitted workers to launch. The task mode, configured cap, free slots and independent steps limit concurrency. A pending question pauses dispatch.
+
+### Changed
+- Codex Pro profiles use Astra 6.3 at high effort for the session and Luna for FAST agents. Plus uses Sol at medium effort and Terra for FAST agents.
+- Eligible Claude Max, Ultra and Team Max installations use Fable 5.2 for the session and EXPERT tier when enabled. Choose `--fable no` to use Opus. The runtime gate can reroute eligible child launches to Opus while the parent session stays on its current model.
+- The installer keeps a previously selected Pro tier when the login reports only `pro`. If it cannot determine the plan, it asks for one or stops before writing in `--yes` mode. Pass `--codex-plan` to choose explicitly.
+- **Upgrade** with `npx riskrails@4.9.0` to update installed profiles. Run `/rr-setup --update` for project templates. On Codex, trust changed hooks again in `/hooks`.
+
 ## [4.8.0] — 2026-12-14
 
 This release includes the changes since 4.6.0. The 4.7.0 release did not reach npm.
@@ -259,6 +270,8 @@ Project schema 10 → 11: run `/rr-setup --update` after upgrading.
 - Risk tiers replaced by the weight and three modes (light, guarded, full); `/ai-*` and `/sdlc-*` become `/rr-*` (old names kept as aliases).
 - Guards in one Python process; task state in `.ai/state/state.json`. See "Upgrade to 3.0" in the README.
 
+[4.9.0]: https://github.com/vanssata/claude-agentic-sdlc-module/compare/v4.8.0...v4.9.0
+[4.8.0]: https://github.com/vanssata/claude-agentic-sdlc-module/compare/v4.6.0...v4.8.0
 [4.6.0]: https://github.com/vanssata/claude-agentic-sdlc-module/compare/v4.5.0...v4.6.0
 [4.5.0]: https://github.com/vanssata/claude-agentic-sdlc-module/compare/v4.4.0...v4.5.0
 [4.4.0]: https://github.com/vanssata/claude-agentic-sdlc-module/compare/v4.3.0...v4.4.0

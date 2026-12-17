@@ -1,5 +1,9 @@
 # The hooks
 
+Runtime availability hooks can reroute eligible child launches; they do not
+switch the parent session. After a parent limit, switch to an available model
+or wait for reset and resume the same task. See [routing](routing.md).
+
 Every rule the hooks enforce, where each one runs, and how a project tunes it.
 The hooks are what makes a rule a rule: an instruction file asks, a hook
 refuses.
@@ -326,8 +330,8 @@ around the statusline: `runtime-gate.py statusline --context --line` by default
   `<home>/riskrails/profile.json`; a running-agent entry expires after 30
   minutes (`AI_RUNTIME_GATE_AGENT_TTL`) if its `SubagentStop` was lost.
 - **Quota.** The statusline payload (Claude) and the newest rollout (Codex)
-  record the weekly usage; from `WEEKLY_PCT` 90 (`AI_RUNTIME_GATE_WEEKLY_PCT`)
-  every Fable launch goes to Opus until the reset. `runtime-gate.py status`
+  record weekly usage; the overall reading cannot establish the remaining
+  Fable allowance. `runtime-gate.py status`
   shows the gate, `clear` re-enables the top model early and empties the agent
   count, `quota --json` prints the record with its `stale` and `resets_at`
   fields.

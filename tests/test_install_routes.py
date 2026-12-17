@@ -136,6 +136,8 @@ def npx_run(home, runtime, *args):
     """`npx riskrails --target runtime` into the scratch home: (exit code, output)."""
     if runtime == "claude" and "--plan" not in args:
         args = ("--plan", "pro") + args
+    if runtime == "codex" and "--codex-plan" not in args:
+        args = ("--codex-plan", "pro-200") + args
     env = env_with(HOME=home, CLAUDE_DIR=os.path.join(home, ".claude"), CODEX_DIR=os.path.join(home, ".codex"))
     return install("--target", runtime, *args, env=env)
 
@@ -225,8 +227,10 @@ class InstallRoutes(ScratchCase):
                 out = self.npx(home, runtime)
                 self.assertIn("removed: the hook entries the riskrails plugin now runs", out)
                 self.assertNoDuplicate(home, runtime, plugin_dir)
-                day = datetime.date.today().isoformat()
-                self.assertTrue(os.path.isdir(os.path.join(home, "." + runtime, "backups", day, "skills", "rr-build")),
+                backup_root = os.path.join(home, "." + runtime, "backups")
+                stamp = sorted(os.listdir(backup_root))[-1]
+                self.assertNotEqual(stamp, datetime.date.today().isoformat())
+                self.assertTrue(os.path.isdir(os.path.join(backup_root, stamp, "skills", "rr-build")),
                                 "the skills an earlier npx installed are retired into backups/")
                 self.assertFalse(os.path.exists(os.path.join(home, "." + runtime, "skills", "rr-build", "SKILL.md")))
                 self.assertSkillsResolve(home, runtime)

@@ -145,7 +145,7 @@ class TestRouting(unittest.TestCase):
         tiers = ("FAST", "BALANCED", "STRONG", "EXPERT")
         efforts = ("low", "medium", "high", "xhigh")
         for home, plan, models in ((self.env["CLAUDE_CONFIG_DIR"], "team-max", ("haiku", "sonnet", "opus", "fable")),
-                                   (self.env["CODEX_HOME"], "pro-100", ("terra", "sol", "sol", "astra"))):
+                                   (self.env["CODEX_HOME"], "pro-100", ("gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-sol", "gpt-6.3-astra"))):
             self.write_profile(home, json.dumps({"plan": plan, "tiers": {
                 tier: {"model": model, "effort": effort} for tier, model, effort in zip(tiers, models, efforts)
             }}))
@@ -153,7 +153,7 @@ class TestRouting(unittest.TestCase):
         self.assertEqual(self.read_routing(), [
             ("Runtime", "Plan", *tiers),
             ("Claude Code", "team-max", "haiku (low)", "sonnet (medium)", "opus (high)", "fable (xhigh)"),
-            ("Codex", "pro-100", "terra (low)", "sol (medium)", "sol (high)", "astra (xhigh)"),
+            ("Codex", "pro-100", "gpt-6-luna (low)", "gpt-6.1-terra (medium)", "gpt-6.2-sol (high)", "gpt-6.3-astra (xhigh)"),
         ])
         self.assertEqual({p: p.read_bytes() for p in self.tmp.rglob("*") if p.is_file()}, before)
         self.assertEqual(list((self.root / ".ai").iterdir()), [])

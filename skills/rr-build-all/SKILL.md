@@ -82,6 +82,10 @@ blocking question is not started.
 
 Read `"$AI_HOME/riskrails/ai-path" workers.md`, section **Waves**, and follow it. Nothing ready and
 nothing in progress: §4.
+When adaptive dispatch is enabled, consume its `dispatch` decision before each
+launch and after a failure; this command grants the existing batch worker permission.
+For `replan`, follow **Waves** to resolve the recorded failure or premise, then
+recheck scope, approvals, budget, unfinished edits and readiness before launch.
 
 ## 4. Tests once, failures fixed as one parallel batch
 

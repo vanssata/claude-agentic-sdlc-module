@@ -1,6 +1,20 @@
 ##### claude --yes
 ##### exit 0
 ##### stdout
+== claude plan source: explicit selection; changed paths: settings.json, agents/Explore.md, agents/ai-discovery.md, agents/ai-reviewer.md, agents/architect.md, agents/log-reader.md, CLAUDE.md; conflicts: none
+   model: null -> "opusplan"
+   availableModels: null -> ["opusplan","opus","sonnet","haiku"]
+   fallbackModel: null -> ["sonnet"]
+   effortLevel: null -> "medium"
+   modelSettings.claude-opus-5.effortLevel: null -> "medium"
+   modelSettings.claude-sonnet-5.effortLevel: null -> "medium"
+   modelSettings.claude-haiku-4-5-20251001.effortLevel: null -> "high"
+   FAST: haiku / low
+   BALANCED: sonnet / medium
+   STRONG: opus / high
+   EXPERT: opus / high
+   architect: opus / high
+   STRONG architect: opus / high
 installed: agents/Explore.md
 installed: agents/ai-discovery.md
 installed: agents/ai-reviewer.md
@@ -77,6 +91,7 @@ installed: skills/rr-spec
 installed: skills/rr-status
 installed: skills/usage-report
 merged: settings.json
+backup: settings.json -> backups/<DATE>/settings.json
 statusline: added the plugin's statusline (the model, effort and context line and the prompt line), which also records the quota
 CLAUDE.md: appended
 installed: riskrails/routing.md
@@ -111,6 +126,20 @@ Restart Claude Code, then:
 ##### claude --yes --dry-run
 ##### exit 0
 ##### stdout
+== claude plan source: explicit selection; changed paths: settings.json, agents/Explore.md, agents/ai-discovery.md, agents/ai-reviewer.md, agents/architect.md, agents/log-reader.md, CLAUDE.md; conflicts: none
+   model: null -> "opusplan"
+   availableModels: null -> ["opusplan","opus","sonnet","haiku"]
+   fallbackModel: null -> ["sonnet"]
+   effortLevel: null -> "medium"
+   modelSettings.claude-opus-5.effortLevel: null -> "medium"
+   modelSettings.claude-sonnet-5.effortLevel: null -> "medium"
+   modelSettings.claude-haiku-4-5-20251001.effortLevel: null -> "high"
+   FAST: haiku / low
+   BALANCED: sonnet / medium
+   STRONG: opus / high
+   EXPERT: opus / high
+   architect: opus / high
+   STRONG architect: opus / high
 == claude: plan=pro (Pro, pro profile) fable=no fable-gate=off runtime-gate=on (dry run, nothing written)
 == claude: target directory <HOME>/.claude
 == statusline: would have added the plugin's statusline (the model, effort and context line and the prompt line), which also records the quota
@@ -451,6 +480,50 @@ Facts are collected cheaply; thinking is paid for. Session model Opus 5 in plan 
   "set_by": {
     "via": "installer",
     "at": "<TIME>"
+  },
+  "managed": {
+    "settings": {
+      "model": "opusplan",
+      "availableModels": [
+        "opusplan",
+        "opus",
+        "sonnet",
+        "haiku"
+      ],
+      "fallbackModel": [
+        "sonnet"
+      ],
+      "effortLevel": "medium",
+      "modelSettings": {
+        "claude-opus-5": {
+          "effortLevel": "medium"
+        },
+        "claude-sonnet-5": {
+          "effortLevel": "medium"
+        },
+        "claude-haiku-4-5-20251001": {
+          "effortLevel": "high"
+        }
+      }
+    },
+    "agents": {
+      "Explore.md": {
+        "sha256": "53088c2505ccce229a7cbab5f37cb281828ce4b86c965f8ed1ac1d0dbf9a500d"
+      },
+      "ai-discovery.md": {
+        "sha256": "537119a7a2ec498ecfc6e6073fd4e6180fd9dc36355c5efa49f4970b0a0e6f82"
+      },
+      "ai-reviewer.md": {
+        "sha256": "fcda7e16d61dbc312a1a66d5028af5c23e679f83744f4eed067db21535bbf51d"
+      },
+      "architect.md": {
+        "sha256": "50b6b5ce246cbe771d494739148d8fd878cfbbdac085cdc8cd8065ea38fd5819"
+      },
+      "log-reader.md": {
+        "sha256": "d2102c4fcf54554f3df67b506d880981b64e16a1edbf764fc1ad7919dd47a08a"
+      }
+    },
+    "block_sha256": "1f6a07d2dd64d8db78c13b3280fb5f56095197c8813584db15bd53c081836dd7"
   }
 }
 == would install:
@@ -467,6 +540,20 @@ Facts are collected cheaply; thinking is paid for. Session model Opus 5 in plan 
 ##### claude, no --yes, no terminal
 ##### exit 0
 ##### stdout
+== claude plan source: explicit selection; changed paths: settings.json, agents/Explore.md, agents/ai-discovery.md, agents/ai-reviewer.md, agents/architect.md, agents/log-reader.md, CLAUDE.md; conflicts: none
+   model: null -> "opusplan"
+   availableModels: null -> ["opusplan","opus","sonnet","haiku"]
+   fallbackModel: null -> ["sonnet"]
+   effortLevel: null -> "medium"
+   modelSettings.claude-opus-5.effortLevel: null -> "medium"
+   modelSettings.claude-sonnet-5.effortLevel: null -> "medium"
+   modelSettings.claude-haiku-4-5-20251001.effortLevel: null -> "high"
+   FAST: haiku / low
+   BALANCED: sonnet / medium
+   STRONG: opus / high
+   EXPERT: opus / high
+   architect: opus / high
+   STRONG architect: opus / high
 installed: agents/Explore.md
 installed: agents/ai-discovery.md
 installed: agents/ai-reviewer.md
@@ -543,6 +630,7 @@ installed: skills/rr-spec
 installed: skills/rr-status
 installed: skills/usage-report
 merged: settings.json
+backup: settings.json -> backups/<DATE>/settings.json
 statusline: added the plugin's statusline (the model, effort and context line and the prompt line), which also records the quota
 CLAUDE.md: appended
 installed: riskrails/routing.md
@@ -580,114 +668,7 @@ Restart Claude Code, then:
 ##### stderr
 Could not detect plan; pass --plan pro|team-pro|team-max|max|ultra
 ##### codex --yes
-##### exit 0
+##### exit 1
 ##### stdout
-installed: agents/Explore.toml
-installed: agents/ai-discovery.toml
-installed: agents/ai-reviewer.toml
-installed: agents/architect.toml
-installed: agents/log-reader.toml
-installed: hooks/ai-guard.py
-installed: hooks/runtime-gate.py
-installed: hooks/context-guard.py
-installed: hooks/dialog-gate.py
-installed: hooks/update_notice.py
-installed: hooks/notes_context.py
-installed: hooks/guard/__init__.py
-installed: hooks/guard/common.py
-installed: hooks/guard/decision.py
-installed: hooks/guard/dialog.py
-installed: hooks/guard/ere.py
-installed: hooks/guard/git.py
-installed: hooks/guard/paths.py
-installed: hooks/guard/paths_base.py
-installed: hooks/guard/paths_bash.py
-installed: hooks/guard/paths_classify.py
-installed: hooks/guard/paths_fs.py
-installed: hooks/guard/paths_human.py
-installed: hooks/guard/paths_interp.py
-installed: hooks/guard/paths_movers.py
-installed: hooks/guard/paths_shell.py
-installed: hooks/guard/runtime_budget.py
-installed: hooks/guard/runtime_claude.py
-installed: hooks/guard/runtime_codex.py
-installed: hooks/guard/runtime_conf.py
-installed: hooks/guard/runtime_line.py
-installed: hooks/guard/runtime_quota.py
-installed: hooks/guard/runtime_store.py
-installed: hooks/guard/runtime_task.py
-installed: hooks/guard/scope.py
-installed: hooks/guard/step_bind.py
-installed: hooks/guard/unattended.py
-installed: hooks/lib/ai-hook-common.sh
-installed: hooks/ai-path-guard-defaults.json
-installed: hooks/ai-git-guard-defaults.json
-installed: hooks/ai-git-guard.json (edit this one; it is never overwritten)
-installed: riskrails/ai (27 files)
-installed: riskrails/ai-path
-installed: riskrails/profiles/balanced-max.json
-installed: riskrails/profiles/codex-balanced-max.json
-installed: riskrails/profiles/codex-business.json
-installed: riskrails/profiles/codex-free.json
-installed: riskrails/profiles/codex-go.json
-installed: riskrails/profiles/codex-models.json
-installed: riskrails/profiles/codex-plus.json
-installed: riskrails/profiles/codex-pro-100.json
-installed: riskrails/profiles/codex-pro-200.json
-installed: riskrails/profiles/codex-pro-500.json
-installed: riskrails/profiles/max.json
-installed: riskrails/profiles/pro.json
-installed: riskrails/profiles/ultra.json
-installed: riskrails/scripts/resolve-profile.py
-installed: skills/ai-audit
-installed: skills/ai-init
-installed: skills/ai-task
-installed: skills/project-init
-installed: skills/project-update
-installed: skills/rr-build
-installed: skills/rr-build-all
-installed: skills/rr-plan
-installed: skills/rr-review
-installed: skills/rr-setup
-installed: skills/rr-ship
-installed: skills/rr-spec
-installed: skills/rr-status
-installed: skills/usage-report
-merged: hooks.json
-codex config: left [tui] status_line alone (not set: Codex's default items; add model-with-reasoning and context-used to show them)
-codex config: added model = "gpt-6.2-sol"
-codex config: added model_reasoning_effort = "high"
-codex config: added [agents]
-codex config: added enabled = true
-codex config: added default_subagent_model = "gpt-6.1-terra"
-codex config: added default_subagent_reasoning_effort = "medium"
-codex config: added max_concurrent_threads_per_session = 6
-AGENTS.md: appended
-installed: riskrails/routing.md
-AGENTS.md: managed block 2 234 B (budget 2 560), file 2 235 B — the rest is yours
-
-Done (Codex).
-  target          <HOME>/.codex
-  plan            pro-200  (Pro 200)
-  session model   gpt-6.2-sol at effort high
-  subagent default gpt-6.1-terra at medium, at most 6 threads at once
-  FAST tier       gpt-6.1-terra at low (Explore, log-reader)
-  BALANCED tier   gpt-6.1-terra at medium (ai-discovery at low)
-  STRONG tier     gpt-6.2-sol at high (ai-reviewer, architect)
-  EXPERT tier     gpt-6.2-astra at xhigh (no agent pins it)
-  runtime gate    sends EXPERT work to gpt-6.2-sol while gpt-6.2-astra is rate-limited or
-                  unavailable, explains an EXPERT launch past the plan's budget, reads the quota
-                  from the session rollouts; 'runtime-gate.py status' / 'quota' show it
-  agents          Explore ai-discovery ai-reviewer architect log-reader
-  hooks           ai-guard (git checks global; path and scope checks where .ai/ exists),
-                  runtime-gate, context-guard. No cap-large-read: Codex has no hookable Read tool.
-  skills          AGENTS.md CLAUDE.md ai-audit ai-init ai-task project-init project-update rr-build rr-build-all rr-plan rr-review rr-setup rr-ship rr-spec rr-status usage-report
-
-Restart Codex, then:
-  /hooks         review and trust the guard, gate and context hooks — until you do, Codex skips them
-  /skills        lists rr-setup, rr-spec, rr-plan, rr-build, rr-build-all, rr-review, rr-ship, rr-status
-  /rr-setup      in a project, to survey it and build .ai/
-
-Your previous default model was replaced. backups/<DATE>/config.toml holds the old one.
 ##### stderr
-could not detect the ChatGPT plan; using the pro-200 profile (the tables of the former pro) — pass --codex-plan to pick another: free, go, plus, pro-100, pro-200, pro-500, business, balanced-max
+Could not resolve the Codex plan; pass --codex-plan free|go|plus|pro-100|pro-200|pro-500|business|balanced-max

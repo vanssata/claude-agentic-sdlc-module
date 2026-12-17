@@ -415,6 +415,18 @@ class TestRuntimeGateFable(unittest.TestCase):  # pylint: disable=too-many-publi
         self.assertTrue(out == "" and not os.path.exists(self.state),
                         "statusline mode prints nothing and tolerates missing rate_limits")
 
+    def test_08b_attributed_quota_only_for_new_profiles(self):
+        profile = os.path.join(self.cfg, "riskrails", "profile.json")
+        write_json(profile, {"fable": True, "routing_version": 2})
+        try:
+            self.reset_state()
+            reset_at = now() + 7200
+            self.gate("statusline", stdin={"rate_limits": {"seven_day": {"used_percentage": 99, "resets_at": reset_at}}})
+            self.assertFalse(self.marker_active())
+        finally:
+            os.remove(profile)
+            self.reset_state()
+
     def test_09_fails_open(self):
         for bad in ('not json', '[]', '{"hook_event_name":"PreToolUse","tool_name":"Agent","tool_input":"string"}', ''):
             rc, out = self.gate_rc(stdin=bad)

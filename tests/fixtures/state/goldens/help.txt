@@ -57,7 +57,7 @@ options:
 $ state.py ask --help
 exit 0
 --- stdout
-usage: state.py ask [-h] [--option OPTION] [--recommend RECOMMEND] [--context CONTEXT] [--gate GATE] [--batch BATCH] [--topic TOPIC] [--by BY] [question]
+usage: state.py ask [-h] [--option OPTION] [--recommend RECOMMEND] [--context CONTEXT] [--gate GATE] [--batch BATCH] [--topic TOPIC] [--by BY] [--premise-step PREMISE_STEP] [question]
 
 positional arguments:
   question
@@ -71,6 +71,7 @@ options:
   --batch BATCH
   --topic TOPIC
   --by BY
+  --premise-step PREMISE_STEP
 --- stderr
 
 $ state.py answer --help
@@ -294,11 +295,14 @@ options:
 $ state.py steps --help
 exit 0
 --- stdout
-usage: state.py steps [-h] [--ready] [--json]
+usage: state.py steps [-h] [--ready] [--diagnose DIAGNOSE] [--run RUN] [--cause CAUSE] [--json]
 
 options:
-  -h, --help  show this help message and exit
+  -h, --help           show this help message and exit
   --ready
+  --diagnose DIAGNOSE
+  --run RUN
+  --cause CAUSE
   --json
 --- stderr
 
@@ -330,11 +334,12 @@ options:
 $ state.py verify --help
 exit 0
 --- stdout
-usage: state.py verify [-h] --scope {step,suite,e2e,all} [--files FILES] [--expect {fail}] [--e2e not-applicable WHY] [--after-fix AFTER_FIX] [--by BY]
+usage: state.py verify [-h] --scope {step,suite,e2e,all} [--step STEP] [--files FILES] [--expect {fail}] [--e2e not-applicable WHY] [--after-fix AFTER_FIX] [--by BY]
 
 options:
   -h, --help            show this help message and exit
   --scope {step,suite,e2e,all}
+  --step STEP
   --files FILES
   --expect {fail}
   --e2e not-applicable WHY

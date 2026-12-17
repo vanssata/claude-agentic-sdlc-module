@@ -1,7 +1,7 @@
 {
   "_comment": "Codex routing profile. The Claude profiles (pro.json, max.json) are Claude Code settings.json fragments; this one is not — Codex is configured through ~/.codex/config.toml, so this file is the machine-readable source of truth that scripts/merge-codex-config.py and scripts/render-codex-agents.py both read. Keep the tier names identical to CLAUDE.snippet.md and AGENTS.snippet.md: the two runtimes run the same pipeline on two equivalent model ladders.",
   "session": {
-    "model": "gpt-6.2-sol",
+    "model": "gpt-6.3-astra",
     "model_reasoning_effort": "high"
   },
   "agents": {
@@ -12,7 +12,7 @@
   },
   "tiers": {
     "FAST": {
-      "model": "gpt-6.1-terra",
+      "model": "gpt-6-luna",
       "effort": "low"
     },
     "BALANCED": {
@@ -24,14 +24,15 @@
       "effort": "high"
     },
     "EXPERT": {
-      "model": "gpt-6.2-astra",
+      "model": "gpt-6.3-astra",
       "effort": "xhigh"
     }
   },
   "labels": {
+    "gpt-6-luna": "Luna",
     "gpt-6.1-terra": "Terra",
     "gpt-6.2-sol": "Sol",
-    "gpt-6.2-astra": "Astra"
+    "gpt-6.3-astra": "Astra"
   },
   "_roles_comment": "One entry per rendered custom agent. `source` is the shared prompt body in agents/; when it is absent the agent is a rendered variant of another agent's body (see `variant_of`). `sandbox_mode` mirrors the Claude definition's tool surface: every agent that disallows Edit/Write is read-only.",
   "roles": {

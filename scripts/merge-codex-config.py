@@ -241,6 +241,8 @@ def main():
     parser.add_argument("config")
     parser.add_argument("--profile", required=True)
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--inspect", action="store_true")
+    parser.add_argument("--output")
     parser.add_argument("--no-backup", action="store_true")
     parser.add_argument("--status-context", choices=("yes", "no"), default="no")
     args = parser.parse_args()
@@ -265,9 +267,21 @@ def main():
     else:
         original = ""
     try:
-        before = flatten(tomllib.loads(original))
+        parsed = tomllib.loads(original)
+        before = flatten(parsed)
     except tomllib.TOMLDecodeError as exc:
         die(f"{args.config} is not valid TOML ({exc}); left alone")
+
+    if args.inspect:
+        current = {key: parsed[key] for key in MANAGED_TOP if key in parsed}
+        if isinstance(parsed.get("agents"), dict):
+            current["agents"] = {key: parsed["agents"][key] for key in MANAGED_AGENTS
+                                 if key in parsed["agents"]}
+        print(json.dumps({"current": current, "proposed": {
+            "model": wanted["model"], "model_reasoning_effort": wanted["model_reasoning_effort"],
+            "agents": {key: agents[key] for key in MANAGED_AGENTS if key in agents},
+        }}))
+        return 0
 
     lines = original.split("\n")
     trailing_newline = original.endswith("\n") or original == ""
@@ -335,6 +349,10 @@ def main():
 
     for note in notes:
         print("codex config: %s" % note)
+    if args.output:
+        with open(args.output, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        return 0
     if not changes:
         print("codex config: already set (model=%s, effort=%s)" % (wanted["model"], wanted["model_reasoning_effort"]))
         return 0

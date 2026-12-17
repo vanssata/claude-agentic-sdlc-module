@@ -33,6 +33,9 @@ def set_resume_point(state, rt=rr_runtime.Runtime()):
         "at": fs.now(),
         "runtime": rt.name if rt.name in rr_runtime.RUNTIMES else state.get("owner_runtime"),
     }
+    request = state.get("planner_request")
+    if request:
+        state["resume_point"]["planner_reason"] = request.get("reason")
 
 
 def recent_notes(root, state, limit=3):
@@ -83,6 +86,16 @@ def handoff_lines(root, state, reason, rt=rr_runtime.Runtime()):
             fs.one_line(resume["step_id"], 40),
             fs.one_line(", ".join(str(f) for f in (allowed[0].get("allowed_files") or [])[:2]), 120))
     out.append("Next: %s%s" % (fs.one_line(state.get("next_action"), 200) or "none recorded", where))
+    request = state.get("planner_request")
+    if request:
+        policy = rr_policy.weight_policy(root)
+        suites_left = max(0, rr_policy.budget(policy, state, "max_suite_runs")[0] - (state.get("verify") or {}).get("suite_runs", 0))
+        reviews_left = max(0, rr_policy.budget(policy, state, "review_rounds_max")[0] - (state.get("review") or {}).get("passes", 0))
+        out.append("Planner: %s · step %s · evidence %s · assumption %s · remaining suite %s, review %s" % (
+            fs.one_line(request.get("reason")), fs.one_line(request.get("step_id")),
+            fs.one_line(request.get("evidence") or ("run %s: %s" % (request.get("run"), request.get("cause")))),
+            fs.one_line(request.get("assumption") or "not recorded"),
+            suites_left, reviews_left))
 
     path = fs.questions_path(root, state, None)
     pending = [q["id"] for q in questions.parse_questions(path)[1] if questions.is_pending(q)]

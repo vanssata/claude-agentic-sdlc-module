@@ -13,6 +13,24 @@ agents never run above BALANCED.
 
 ## Waves
 
+When adaptive dispatch is enabled, obtain the runtime's current free worker slots
+and pass the count and comma-separated active step IDs only for this invocation:
+`RR_FREE_WORKER_SLOTS=<count> RR_ACTIVE_WORKER_STEPS=<ids> $STATE steps --json`.
+For a single scope use `task` as its active ID. Use `dispatch.steps` in order and its BALANCED tier and limit.
+Recheck free slots and the decision before each launch, after every `step-done`
+and after a failure. `pause` waits for its reason; `session` keeps implementation
+in the coordinator; `replan` returns to planning with the recorded reason, evidence
+and remaining budget. Confirm a worker's failure with `verify --scope step --step
+<id> --files <declared-tests>` and attach a stable check-and-cause key using
+`steps --diagnose <id> --run <n> --cause <key>`; two distinct matching measured
+failures request a planner. Record a disproved premise with `ask --premise-step
+<id>`, the assumption as the question and its evidence in `--context`. Resolve
+through the existing answer or amendment path, then recheck scope, approvals,
+budget, unfinished edits and readiness before launch. Use `task` for a single
+scope. Check dirty files on
+resume before assigning work. Give each worker its files, dependencies and tests.
+If the object is absent, use the existing wave instructions below.
+
 ```bash
 $STATE steps --json                # "ready", "in_progress", "available_slots", "cap", each step's "effective_tier", "started_at"
 $STATE steps --ready               # the ready ids, one per line (a started step is not listed)

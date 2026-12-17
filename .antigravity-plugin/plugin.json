@@ -1,6 +1,6 @@
 {
   "name": "riskrails",
-  "version": "4.8.0",
+  "version": "4.9.0",
   "description": "RiskRails: a weight-based engineering pipeline for Claude Code, Codex, and Antigravity — scoped steps, enforcement hooks, adversarial review, model routing.",
   "author": {
     "name": "Ivan Kakurov"

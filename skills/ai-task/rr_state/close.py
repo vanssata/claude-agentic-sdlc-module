@@ -97,6 +97,8 @@ def cmd_close_v7(args, root, rt=rr_runtime.Runtime()):
         if not archive_v7(root, state, fs.current_tree(root), "abandoned", rt=rt):
             memory_after_close(root, state["task_id"])
         return
+    if state.get("planner_request"):
+        fs.die("planner request unresolved — resolve it before closing, or use 'state.py close --abandon'.")
     policy = rr_policy.weight_policy(root)
     tree = fs.current_tree(root)
     if state["human_approval"].get("rejected_at"):

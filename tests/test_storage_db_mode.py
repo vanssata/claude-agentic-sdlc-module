@@ -174,6 +174,21 @@ class TestR7NoFiles(Case):
         self.assertIn("## Questions", p.ok("storage", "export", "--task", row[2], "--what", "task.md").stdout)
         self.assertEqual(p.files_under(".ai/reports"), [])
 
+    def test_planner_request_survives_database_replay(self):
+        p = self.project(DB_LOCAL, command="python3 {files}")
+        p.write("t", "import unittest\nclass Red(unittest.TestCase):\n"
+                "    def test_red(self): self.fail('red')\nunittest.main()\n")
+        p.write(".ai/policies/workers.json", '{"version":1,"adaptive":"on"}')
+        p.ok("start", "--goal", "g", "--workflow", "feature", "--files", "src/a.py", "--tests", "t", *ZERO)
+        verify = ("verify", "--scope", "step", "--step", "task", "--files", "t")
+        self.assertEqual(p.state(*verify).returncode, 1)
+        p.ok("steps", "--diagnose", "task", "--run", "1", "--cause", "test/red")
+        self.assertEqual(p.state(*verify).returncode, 1)
+        p.ok("steps", "--diagnose", "task", "--run", "2", "--cause", "test/red")
+        p.ok("steps", "--diagnose", "task", "--run", "2", "--cause", "test/red")
+        body = p.db().execute("SELECT body FROM hot WHERE slot = 'state'").fetchone()[0]
+        self.assertEqual(json.loads(bytes(body))["planner_request"]["run"], 2)
+
     def test_step_done_updates_the_state_row(self):
         p = self.project(DB_LOCAL)
         p.write("src/b.py", "y = 1\n")

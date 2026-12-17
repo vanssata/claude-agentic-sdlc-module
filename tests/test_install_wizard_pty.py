@@ -5,7 +5,10 @@ installer, a terminal for stdin, stdout and stderr, a scratch HOME with both run
 it. Each key is sent once the screen it answers has been drawn, never after a fixed sleep.
 Stdlib only; the cases skip where no pseudo-terminal opens.
 """
+import codecs
+import hashlib
 import os
+import json
 import re
 import select
 import shlex
@@ -13,6 +16,7 @@ import subprocess
 import sys
 import time
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from install_harness import INSTALLER, ScratchCase, env_with, install, read  # noqa: E402  pylint: disable=wrong-import-position
@@ -38,6 +42,7 @@ class Term:
             raise unittest.SkipTest("no pseudo-terminal: %s" % exc) from exc
         self.proc = subprocess.Popen([*INSTALLER, *args], stdin=slave, stdout=slave, stderr=slave, env=env)  # pylint: disable=consider-using-with
         os.close(slave)
+        self.decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
         self.text, self.mark, self.timeout = "", 0, timeout
 
     def _read(self, wait):
@@ -47,7 +52,7 @@ class Term:
             chunk = os.read(self.master, 65536)
         except OSError:
             return False
-        self.text += chunk.decode("utf-8", "replace")
+        self.text += self.decoder.decode(chunk)
         return bool(chunk)
 
     def expect(self, want):
@@ -69,6 +74,7 @@ class Term:
             pass
         code = self.proc.wait(timeout=self.timeout)
         os.close(self.master)
+        self.text += self.decoder.decode(b"", final=True)
         return code, plain(self.text)
 
 
@@ -101,6 +107,15 @@ class Wizard(ScratchCase):
                 path = os.path.join(root, name)
                 rel = os.path.relpath(path, home)
                 text = read(path) if not os.path.islink(path) else "-> " + os.readlink(path)
+                if name == "manifest.json" and "/backups/" in path:
+                    manifest = json.loads(text)
+                    runtime_home = os.path.dirname(os.path.dirname(os.path.dirname(path)))
+                    for target, entry in manifest["writes"].items():
+                        if entry["completed"]:
+                            with open(os.path.join(runtime_home, target), "rb") as fh:
+                                self.assertEqual(hashlib.sha256(fh.read()).hexdigest(), entry["sha256"], target)
+                        entry["sha256"] = "<sha256>"
+                    text = json.dumps(manifest, sort_keys=True)
                 found[rel] = STAMP.sub("<time>", text.replace(home, "<HOME>"))
         return found
 
@@ -120,6 +135,20 @@ class Wizard(ScratchCase):
 class TestWizard(Wizard):
     """R15, R16, R17."""
 
+    def test_fable_flag_alone_preserves_recorded_plan_in_wizard(self):
+        home = self.home("fable-record")
+        record = os.path.join(home, ".claude", "riskrails")
+        os.makedirs(record)
+        with open(os.path.join(record, "profile.json"), "w", encoding="utf-8") as fh:
+            json.dump({"runtime": "claude", "plan": "max", "fable": False}, fh)
+        term = self.start(home, ["--target", "claude", "--fable", "no"])
+        term.expect("step 1 of")
+        term.send(ENTER)
+        term.expect("❯ 4. max")
+        term.send(ESC)
+        code, screen = term.finish()
+        self.assertEqual(code, 130, screen)
+
     def test_enter_through_every_step_is_the_yes_install(self):
         """R15: Enter on every step, then Install, writes the tree `--yes` writes; R17: the final box."""
         wiz, yes = self.home("wiz"), self.home("yes")
@@ -128,7 +157,7 @@ class TestWizard(Wizard):
         term.send(ENTER)
         code, screen = term.finish()
         self.assertEqual(code, 0, screen)
-        self.assertEqual(install(*self.ARGS, "--plan", "pro", "--codex-plan", "pro-200", "--context", "default", "--yes",
+        self.assertEqual(install(*self.ARGS, "--plan", "pro", "--codex-plan", "free", "--context", "default", "--yes",
                                  env=self.env(yes, RISKRAILS_MENU="off"))[0], 0)
         self.assertGreater(len(self.tree(wiz)), 50)
         self.assertEqual(self.tree(wiz), self.tree(yes))
@@ -137,7 +166,7 @@ class TestWizard(Wizard):
         commands = [ln.strip("│ ") for ln in screen.splitlines() if "same as: " in ln]
         self.assertEqual(len(commands), 2, screen)   # the review's, then the final box's
         self.assertEqual(commands[0], commands[1])
-        self.assertIn("--target both --plan pro --statusline riskrails --codex-plan pro-200 --context default --yes", commands[0])
+        self.assertIn("--target both --plan pro --statusline riskrails --codex-plan free --context default --yes", commands[0])
 
     def test_review_shows_the_dry_run_and_cancel_writes_nothing(self):
         """R16: the header, the dry run's text and `same as:`; Cancel exits 130 and the home has no file.
@@ -181,7 +210,11 @@ class TestWizard(Wizard):
         """The runtimes step: Space unchecks Claude Code, and the steps that follow are Codex's alone."""
         home = self.home("space")
         term = self.start(home)
-        term.expect("[x] 1. claude")
+        # Force the UTF-8 menu marker across PTY reads, even on a quiet runner.
+        read_chunk = os.read
+        with patch("os.read", lambda fd, size: read_chunk(fd, 1)):
+            term.expect("[x] 1. claude")
+        first_frame = plain(term.text)
         term.send(SPACE)
         term.expect("[ ] 1. claude")
         term.send(ENTER)
@@ -189,6 +222,7 @@ class TestWizard(Wizard):
         term.send(ESC)
         code, screen = term.finish()
         self.assertEqual(code, 130, screen)
+        self.assertIn("❯ [x] 1. claude", first_frame)
         self.assertNotIn("› plan ›", screen.split("step 2 of 4")[-1].splitlines()[0])
         self.assertEqual(self.tree(home), {})
 
