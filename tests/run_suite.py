@@ -2,7 +2,7 @@
 """Run every tests/test_*.py in its own `python3 -I` process, concurrently.
 
     python3 -I tests/run_suite.py [FILE...] [--start DIR=tests] [--pattern GLOB=test_*.py]
-                                  [--jobs N=cpu_count] [--timeout S=600] [--serial ID]...
+                                  [--jobs N=cpu_count/2] [--timeout S=600] [--serial ID]...
                                   [--collect]
 
 Each file is loaded exactly as `unittest discover -s DIR -p FILE` loads it, so the test ids
@@ -15,6 +15,11 @@ Fail-safe: exit 1 for a failure, an error, an import error, an unexpected succes
 or a missing or unreadable result, a timeout, an interruption. No fail-fast. Exit 2 is
 usage. Nothing is written in the repository: the results and logs live in a temporary
 directory that is removed at exit. The environment reaches the children unchanged.
+
+`--jobs` defaults to half the cores (at least 1, at most the number of files); the
+environment variable RUN_SUITE_JOBS sets it without the flag, and the flag wins over it. On
+POSIX the parallel children run at a lower priority (nice +10), so the machine stays usable;
+the serial phase keeps the normal priority, because its tests measure wall-clock time.
 """
 import argparse
 import concurrent.futures
@@ -85,6 +90,8 @@ def plural(n, word):
 
 
 def run_child(args):
+    if args.nice:
+        lower_priority()
     suite = unittest.TestLoader().discover(args.start, pattern=os.path.basename(args.child),
                                            top_level_dir=args.start)
     tests = list(flatten(suite))
@@ -155,7 +162,7 @@ def read_log(path):
         return ""
 
 
-def child_job(children, tmp, key, start, name, timeout, exclude=(), only=()):
+def child_job(children, tmp, key, start, name, timeout, exclude=(), only=(), nice=False):
     """Run one child to its end and judge it. Returns the verdict dict (never raises)."""
     out = {"name": name, "file": os.path.basename(name), "status": "FAIL", "tests": 0, "failures": 0,
            "errors": 0, "skipped": 0, "unexpected": 0, "expected": 0, "seconds": 0.0,
@@ -167,6 +174,8 @@ def child_job(children, tmp, key, start, name, timeout, exclude=(), only=()):
         cmd += ["--exclude", item]
     for item in only:
         cmd += ["--only", item]
+    if nice:  # the parallel phase only: the serial tests measure wall-clock time
+        cmd += ["--nice"]
     t0 = time.monotonic()
     timed_out = False
     with open(log_path, "wb") as log:
@@ -263,6 +272,38 @@ def summarize(results, serial_results, elapsed=0.0):
 # the command line
 
 
+CHILD_NICE = 10
+JOBS_ENV = "RUN_SUITE_JOBS"
+
+
+def lower_priority():
+    """Nice +10 for this child and what it starts, on POSIX; elsewhere, silently nothing.
+    Done in the child, not by preexec_fn: the parent starts children from several threads."""
+    if not hasattr(os, "nice"):
+        return
+    try:
+        os.nice(CHILD_NICE)
+    except OSError:
+        pass
+
+
+def resolve_jobs(parser, flag, environ, cpus, files):
+    """--jobs > RUN_SUITE_JOBS > half the cores; never more than the files, never below 1."""
+    if flag is not None:  # main() has already refused a --jobs below 1
+        jobs = flag
+    elif environ.get(JOBS_ENV, "").strip():
+        raw = environ[JOBS_ENV].strip()
+        try:
+            jobs = int(raw)
+        except ValueError:
+            jobs = 0
+        if jobs < 1:
+            usage(parser, "%s must be at least 1, got %r" % (JOBS_ENV, raw))
+    else:
+        jobs = (cpus or 1) // 2
+    return max(1, min(jobs, files))
+
+
 def usage(parser, message):
     parser.error(message)  # prints the usage and exits 2
 
@@ -272,7 +313,7 @@ def build_parser():
     p.add_argument("files", nargs="*", metavar="FILE", help="test files in --start (default: all that match --pattern)")
     p.add_argument("--start", default="tests", help="directory of the test files (default: tests)")
     p.add_argument("--pattern", default="test_*.py", help="glob for test files (default: test_*.py)")
-    p.add_argument("--jobs", type=int, default=None, help="concurrent files (default: cpu count)")
+    p.add_argument("--jobs", type=int, default=None, help="concurrent files (default: %s, else half the cpu count)" % JOBS_ENV)
     p.add_argument("--timeout", type=int, default=600, help="seconds per file (default: 600)")
     p.add_argument("--serial", action="append", metavar="ID",
                    help="a test id run alone after the parallel phase (default: %s)" % DEFAULT_SERIAL)
@@ -282,6 +323,7 @@ def build_parser():
     p.add_argument("--result", help=argparse.SUPPRESS)
     p.add_argument("--exclude", action="append", default=[], help=argparse.SUPPRESS)
     p.add_argument("--only", action="append", default=[], help=argparse.SUPPRESS)
+    p.add_argument("--nice", action="store_true", help=argparse.SUPPRESS)
     return p
 
 
@@ -344,7 +386,7 @@ def main(argv=None):
         print("\n".join(sorted(ids)))
         return 0
     serial = check_serial(parser, args, start, names)
-    jobs = min(args.jobs or os.cpu_count() or 1, len(names))
+    jobs = resolve_jobs(parser, args.jobs, os.environ, os.cpu_count(), len(names))
     return run_all(start, names, serial, jobs, args.timeout)
 
 
@@ -370,7 +412,8 @@ def run_all(start, names, serial, jobs, timeout):
         results, serial_results = [], []
         with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
             pending = {pool.submit(child_job, children, tmp, "f%d" % i, start, name, timeout,
-                                   [s for s in serial if s.split(".")[0] + ".py" == name]): name
+                                   [s for s in serial if s.split(".")[0] + ".py" == name],
+                                   nice=True): name
                        for i, name in enumerate(order)}
             while pending:
                 done, _ = concurrent.futures.wait(pending, timeout=0.5,
