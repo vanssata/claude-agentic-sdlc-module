@@ -2,12 +2,12 @@
 
 <!-- Stage 1 of the SDLC flow. Say WHAT and WHY. Leave HOW to the spec. -->
 
-**Status: BLOCKED — next task after `docs/sdlc/specs/small-oop-modules.md` closes its last
-work package.** Written 2026-10-31 by the session (Fable) from the developer's prompt
+**Status — Phase one in design.** The prerequisite split shipped in `dae12d5` (WP6).
+Written 2026-10-31 by the session (Fable) from the developer's prompt
 "INTENT: Risk-Aware Multi-Agent ADLC Evolution" (same day), restructured against the
-repository as it is; the prompt's §13 deliverables 1–3 (capability assessment, gap analysis,
-risks and conflicts) are in this file, deliverables 4–10 belong to the spec and plan and are
-not written until the block lifts. It absorbs ROADMAP §1 "Agentic SDLC modes" (the
+repository as it is. The prompt's §13 deliverables 1–3 (capability assessment, gap analysis,
+risks and conflicts) are in this file. Deliverables 4–10 belong to the spec and plan.
+It absorbs ROADMAP §1 "Agentic SDLC modes" (the
 `agentic-sdlc-modes` brainstorm, Q1 = Hybrid) as its autonomy section. Decisions on record:
 `docs/sdlc/intent/small-oop-modules.questions.md` Q5 (order) and Q8 (this file, no spec yet).
 
@@ -33,9 +33,33 @@ not written until the block lifts. It absorbs ROADMAP §1 "Agentic SDLC modes" (
   the stated audience, and the audience least served by "more agents": they need the guard,
   the characterization test and the human gate to hold while more than one agent works.
 
+## First phase — adaptive orchestration
+
+The existing six-axis policy calculates weight automatically. The enforced mode determines
+review, verification and human approval. When the project opts in, the coordinator uses
+the mode and weight to assign work to the session or to lightweight workers. Parallel work
+requires permission, independent steps, disjoint files and room under the runtime limit.
+
+The executor returns control to the planner when failures recur or evidence contradicts
+an assumption behind the plan. The planner revises the affected step or asks the human
+for a decision. This follows the planning and execution cycle in
+[Google Antigravity](https://antigravity.google/docs/models/#orchestrator).
+The spec defines the evidence and threshold for this decision and tests scope, approvals
+and behaviour with the feature switched off.
+
+### Model selection for phase one
+
+The developer requested Astra for planning and coordination on Codex Pro 100, 200
+and 500. Sol handles demanding individual assignments and independent review, Terra
+writes code and tests, and Luna reads logs and runs mechanical checks. Use the same
+division of work on Claude Max, Team Max and Ultra, with Fable when enabled, Opus,
+Sonnet and Haiku respectively. With Fable disabled, Opus coordinates the session.
+The installed model defaults apply to these plans independently of the project's
+choice to enable adaptive scheduling. The task's risk determines its safeguards.
+
 ## Proposed outcome
 
-Observable once the module ships and is switched on; every one is false today.
+These candidates cover later phases of the module.
 
 - O1 Two implementers can run on steps that touch disjoint files without seeing each
   other's edits until integration, and an edit outside a step's files is refused per
@@ -90,11 +114,9 @@ Observable once the module ships and is switched on; every one is false today.
   does not exist (Prior art); the first benchmark is self-comparison — the same plan of this
   repository run the old way and through the module — with the numbers taken from the
   journal. Superiority claims wait for results, as the prompt itself demands.
-- **Blocked, by design.** The module is optional and lands after the large files are split;
-  building worktree isolation into a 5 256-line `state.py` is the kind of change the split
-  exists to make reviewable.
+- **Ordering resolved.** WP6 merged in `dae12d5`.
 
-## Reduced scope — what the spec should design (candidates, not decisions)
+## Deferred scope for later phases
 
 1. **Isolation as a step property.** `batch.isolation: none | worktree` in the policy; with
    `worktree`, an implementer gets `git worktree add` on a branch per step, and the scope
@@ -122,9 +144,8 @@ Observable once the module ships and is switched on; every one is false today.
 7. **Cross-vendor review route.** `review --tier EXPERT-cross` records the vendor in the
    journal; chosen by the weight only for domain = 2 or reversibility = 2, off by default.
 
-Everything is behind one switch, `orchestration.enabled` (or the `batch` section's key the
-spec prefers), default off; with it off the code paths are the 3.x paths and the goldens of
-`small-oop-modules` stay byte-identical.
+The first phase has one switch, off by default.
+Later candidates need their own scope and decisions.
 
 ## Prior art (research 2026-10-31, nine web searches, snippets and READMEs, not code)
 
@@ -177,7 +198,9 @@ they switch the key on; the schema may need one migration for the new policy key
 
 A new orchestration framework; a second state store; microservices; agents that duplicate
 `implementer`, `ai-reviewer`, `architect`; an observability stack; a LOCAL model tier; a
-sandbox (ROADMAP §4); competitive benchmarks before a fair harness exists; `bin/riskrails.js`.
+sandbox (ROADMAP §4) and competitive benchmarks before a fair harness exists.
+The December model request brings only the profile selection and corresponding
+messages in `bin/riskrails.js` into scope.
 
 ## Risks and architectural conflicts seen now
 
@@ -193,7 +216,7 @@ sandbox (ROADMAP §4); competitive benchmarks before a fair harness exists; `bin
   the tier and the step, not the mechanism.
 - Metrics from the journal are only as good as the vocabulary; a new event type is a change
   to `EVENT_TYPES`, which `memory_compact` and the goldens read.
-- Blocking everything until the split closes (Q5) delays this by six work packages.
+- The first phase must not silently expand to include the deferred candidates.
 
 ## Decisions taken
 
@@ -201,13 +224,20 @@ sandbox (ROADMAP §4); competitive benchmarks before a fair harness exists; `bin
   2026-10-29).
 - Order: after the risk burndown in flight and after `small-oop-modules` WP1–WP6 —
   `small-oop-modules` Q5 (developer instruction 2026-10-31).
-- Form now: intent only; spec and plan after the block lifts — `small-oop-modules` Q8.
+- The original intent preceded the split under `small-oop-modules` Q8.
+- On 2026-12-15 the developer selected adaptive orchestration for the first phase and
+  lightweight models for implementation. Recovery, history, metrics and worktrees follow later.
 - Optional module, one switch, default off — developer instruction 2026-10-31 ("опционален
   модул").
 
 ## Open questions (for the spec stage)
 
-- **(blocking)** Where a worktree's step finds its state: shared `.ai/state` through the main
+- What evidence and repeat threshold trigger handback, and how do runtime capability and
+  explicit user choices bound workers while preserving the enforced mode and gates?
+
+For deferred work:
+
+- Where a worktree's step finds its state: shared `.ai/state` through the main
   tree, or a per-worktree copy with one writer. Decides the guard change and its weight.
 - Whether `orchestration` is a new policy file or keys under `batch`; migration needed?
 - Which weight signals pick isolation and parallelism (scope ≥ 1 and files disjoint?).
@@ -218,7 +248,7 @@ sandbox (ROADMAP §4); competitive benchmarks before a fair harness exists; `bin
 - Proposed ADRs to write with the spec: ADR-0001 "one state machine; isolation is a step
   property", ADR-0002 "verification records carry the tree hash and fail closed".
 
-## How to pick it up (after the block)
+## How to pick it up
 
 ```bash
 /rr-spec docs/sdlc/intent/risk-aware-multi-agent-adlc.md
