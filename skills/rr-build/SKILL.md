@@ -132,7 +132,7 @@ $STATE verify --scope all
 $STATE verify --scope all --e2e not-applicable "<why the change reaches no e2e flow>"
 ```
 
-It runs `verify_command` from `.ai/policies/testing.md` with no fail-fast,
+It runs `verify_command` from `.ai/policies/verification.md` with no fail-fast,
 then — when the suite is green and the mode runs e2e — `e2e_command`, each to
 the end, with the log under `.ai/state/logs/<task>/`. Exit 0 is green and
 needs no agent to interpret. If the Verification block is empty, take the

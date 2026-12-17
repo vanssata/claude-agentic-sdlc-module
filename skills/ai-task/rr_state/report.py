@@ -196,11 +196,12 @@ def status_lines(root, state):
         ]
         if rr_policy.batch_on(state):
             # Before the truncation point, so the 20-line cap never cuts it.
-            lines.insert(3, "batch: on by %s · review %d/%d%s · suite %d/%d · ready %s" % (
+            lines.insert(3, "batch: on by %s · review %d/%d%s · suite %d/%d · ready %s%s" % (
                 fs.one_line(state["batch"].get("by"), 40), review["passes"],
                 rr_policy.budget(policy, state, "review_rounds_max")[0], rr_policy.lifted_note(state), ver["suite_runs"],
                 rr_policy.budget(policy, state, "max_suite_runs")[0],
-                ", ".join(s["id"] for s in task.ready_steps(state)) or "none"))
+                ", ".join(s["id"] for s in task.dispatchable_steps(state)) or "none",
+                task.dispatched_note(state)))
         if rr_policy.choices_note(state):
             lines.insert(3, "choices: %s" % rr_policy.choices_note(state))
     lines += ["questions: %d pending%s" % (len(pending), " — %s" % ", ".join(map(str, pending[:4])) if pending else ""),

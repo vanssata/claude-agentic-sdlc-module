@@ -13,6 +13,7 @@ project-update: <ROOT> (applied)
   regenerate .ai/rules/README.md               unchanged since it was installed
   regenerate .ai/state/README.md               unchanged since it was installed
   regenerate .ai/policies/weight.md            rendered from the weight table
+  regenerate CLAUDE.md                         managed block replaced (unchanged since it was installed)
   regenerate .gitignore                        entries appended: .ai/memory/, .ai/reports/
   delete    .ai/policies/weight.json          [split] superseded by .ai/policies/weight.project.json; the plugin's table is read from the plugin
   regenerate .ai/VERSION                       schema 12
@@ -22,12 +23,12 @@ project-update: <ROOT> (applied)
   hint      .ai/policies/verification.md: e2e_command is empty — e2e runs once at the end of a task; write 'none' if there is no suite
   hint      .ai/policies/verification.md: lint_command is empty — a sensor reads it; read the project's config files for it, and write 'none' if there is none
   hint      .ai/policies/verification.md: typecheck_command is empty — a sensor reads it; read the project's config files for it, and write 'none' if there is none
-13 automatic
+14 automatic
 --- stderr
 
 ##### files of the project tree after the run
 fa0cb370b024e1a30e1355912032657b08f609e47773a603c193b1e609b0f997  - .gitignore
-401256979228051792f2d7186e4075e457b990304229c2c034008a03df07affe  - CLAUDE.md
+186e0130d7510248632ad585a9608478d01b6d6769f55865b41f488f66cdfd18  - CLAUDE.md
 7bae90789625d6fb9071ecb412d14a8d1eb0bc5659d8d284c4eaf213e1b5de56  - .ai/AGENTS.md
 a1fb50e6c86fae1679ef3351296fd6713411a08cf8dd1790a4fd05fae8688164  - .ai/VERSION
 dac90781793b8a1c8e5f3e0307665b6394d922140c3831c5508d019f79e1ed0a  - .ai/policies/coding.md
@@ -92,7 +93,7 @@ project-update: <ROOT> (applied)
   regenerate .ai/rules/README.md                             unchanged since it was installed
   regenerate .ai/state/README.md                             unchanged since it was installed
   regenerate .ai/policies/weight.md                          rendered from the weight table
-  regenerate CLAUDE.md                                       managed block edited here: 1 line(s) of yours are not in the plugin's version (`- our own line inside the block`); original kept at .ai/reports/project-update-<DATE>/original/CLAUDE.md
+  regenerate CLAUDE.md                                       managed block edited here: 2 line(s) of yours are not in the plugin's version (`- Verify before reporting done: `verify_command`…`; `- our own line inside the block`); original kept at .ai/reports/project-update-<DATE>/original/CLAUDE.md
   regenerate .gitignore                                      entries appended: .claude/settings.local.json, .claude/memory/local/, .codex/memory/local/, .ai/memory/, .ai/reports/
   delete    .ai/policies/weight.json                        [split] superseded by .ai/policies/weight.project.json; the plugin's table is read from the plugin
   delete    .ai/policies/tooling.md                         [shared] identical to a shipped version
@@ -109,7 +110,7 @@ project-update: <ROOT> (applied)
 
 ##### files of the project tree after the run
 01ee2368e771d10c01b26583e0cadd03a43b267e785854497b419ed77b559243  - .gitignore
-852ee2139e5cdffb81d03ba97d3fbe947d2925945c89c88138c0f338841499cf  - CLAUDE.md
+da52110dfa4542c814948b5f3c911c049d200fc41e0b85c969520611cc2fb6e4  - CLAUDE.md
 7bae90789625d6fb9071ecb412d14a8d1eb0bc5659d8d284c4eaf213e1b5de56  - .ai/AGENTS.md
 a1fb50e6c86fae1679ef3351296fd6713411a08cf8dd1790a4fd05fae8688164  - .ai/VERSION
 8da9942c50c3ea5bb538c9753a21ac09e50ba9324ba9c22858370d59a7784921  - .ai/local/memory/config.json
@@ -187,6 +188,8 @@ project-update: <ROOT> (applied)
   regenerate .ai/rules/README.md               unchanged since it was installed
   regenerate .ai/state/README.md               unchanged since it was installed
   regenerate .ai/policies/weight.md            rendered from the weight table
+  regenerate CLAUDE.md                         managed block replaced (unchanged since it was installed)
+  regenerate AGENTS.md                         managed block replaced (unchanged since it was installed)
   regenerate .gitignore                        entries appended: .ai/memory/, .ai/reports/
   delete    .ai/policies/weight.json          [split] superseded by .ai/policies/weight.project.json; the plugin's table is read from the plugin
   regenerate .ai/VERSION                       schema 12
@@ -196,13 +199,13 @@ project-update: <ROOT> (applied)
   hint      .ai/policies/verification.md: e2e_command is empty — e2e runs once at the end of a task; write 'none' if there is no suite
   hint      .ai/policies/verification.md: lint_command is empty — a sensor reads it; read the project's config files for it, and write 'none' if there is none
   hint      .ai/policies/verification.md: typecheck_command is empty — a sensor reads it; read the project's config files for it, and write 'none' if there is none
-13 automatic
+15 automatic
 --- stderr
 
 ##### files of the project tree after the run
 fa0cb370b024e1a30e1355912032657b08f609e47773a603c193b1e609b0f997  - .gitignore
-caed02a7e1a0dd39b9d0f113cef2579270f5425fc314ce75ee3dd79f6b359bfe  - AGENTS.md
-483fb2bbc26f2d9656f416e3eb6c692c1ebd31fe631b3fb7d0323f2469bb5a3c  - CLAUDE.md
+fabff41cb41a710e51edf629e3dcefe6e021fe25c79e23a01cbe3b4b0afaa4e2  - AGENTS.md
+1ca256d3b3892a145941070096931c53d6c9c3d36b04167fc10b8b003e842580  - CLAUDE.md
 7bae90789625d6fb9071ecb412d14a8d1eb0bc5659d8d284c4eaf213e1b5de56  - .ai/AGENTS.md
 a1fb50e6c86fae1679ef3351296fd6713411a08cf8dd1790a4fd05fae8688164  - .ai/VERSION
 dac90781793b8a1c8e5f3e0307665b6394d922140c3831c5508d019f79e1ed0a  - .ai/policies/coding.md
@@ -260,7 +263,7 @@ project-update: <ROOT> (applied)
 
 ##### files of the project tree after the run
 a0407ffa0983094e8bae38c36e9e5a0c61dd8c66238a05945c4ceca1261ef67f  - .gitignore
-3e27c5426fbb1ef9b905cb416ee14e32c649e77149b126064b7b4de6c6021800  - CLAUDE.md
+b15ee7730d9b1aa76f08f9fd39eb393c5c54847a19b4d09c7cf6a48d8b3fe798  - CLAUDE.md
 7bae90789625d6fb9071ecb412d14a8d1eb0bc5659d8d284c4eaf213e1b5de56  - .ai/AGENTS.md
 a1fb50e6c86fae1679ef3351296fd6713411a08cf8dd1790a4fd05fae8688164  - .ai/VERSION
 8da9942c50c3ea5bb538c9753a21ac09e50ba9324ba9c22858370d59a7784921  - .ai/local/memory/config.json

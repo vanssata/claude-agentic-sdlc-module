@@ -101,7 +101,7 @@ def run_v7(root, state, scope, args, tcfg, rt=rr_runtime.Runtime()):
     """One scope's command, to the end, logged under .ai/state/logs/; returns the run."""
     command = fs.safe_sensor(sensors.command_for, root, scope) or ""
     if not command:
-        fs.die("no command for scope '%s' in .ai/policies/testing.md — write it down first" % scope)
+        fs.die("no command for scope '%s' in .ai/policies/verification.md — write it down first" % scope)
     files = fs._split_files(args.files)
     step_id = getattr(args, "step", None) if scope == "step" else None
     revision = task.step_revision(state, step_id) if step_id else None
@@ -216,7 +216,7 @@ def e2e_na(root, state, why, rt=rr_runtime.Runtime()):
     print("e2e: not applicable — %s" % fs.one_line(why, 200))
 
 
-E2E_NONE = "e2e_command: none in .ai/policies/testing.md"
+E2E_NONE = "e2e_command: none in .ai/policies/verification.md"
 
 
 def e2e_none(root):

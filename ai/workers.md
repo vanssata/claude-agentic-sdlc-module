@@ -32,63 +32,80 @@ resume before assigning work. Give each worker its files, dependencies and tests
 If the object is absent, use the existing wave instructions below.
 
 ```bash
-$STATE steps --ready               # the next wave: the steps whose dependencies are done, one id per line
-$STATE steps --json                # "cap": how many at once; batch_policy.tier: the implementers' tier
+$STATE steps --json                # "ready", "in_progress", "available_slots", "cap", each step's "effective_tier", "started_at"
+$STATE steps --ready               # the ready ids, one per line (a started step is not listed)
+$STATE step-start <id>             # a ready step, before its worker is spawned
 $STATE profile --tier <that tier>  # the tier's model in this runtime (BALANCED as shipped)
 ```
 
-**Resuming mid-wave** (after a compaction or a stop): before dispatching, compare
-`git status --short` with each ready step's files. A ready step whose files already changed
-was dispatched before and never recorded — do not send it again blind: brief its implementer
-with that partial diff to finish, or `step-done` it if its tests pass.
+The window slides. `steps --json` → `step-start <id>` for a ready step → spawn its worker;
+whenever any worker finishes, `step-done <id>` and fill up again to `available_slots`. Never wait for
+the slowest worker of a wave. `step-start <id>` comes before the spawn; it refuses an unknown, done
+or started step and an unfinished `after` (exit 1), and exits 4 on a pending question.
+A step that `start` or `step-done` opened by itself has no `started_at`: it stays ready, takes no slot.
+
+Sending a started step again always goes through `step-start <id> --reset`: a lost worker,
+the retry on the higher tier, a step sent again after `SCOPE_CHANGE_REQUIRED`. It keeps the first
+`tree_before`, so `step-done` still sees the partial edits.
+
+**Resuming mid-wave** (after a compaction or a stop): read `in_progress` and `started_at`, not
+`git status`. A started step whose worker is lost: `step-done` it if its tests pass, else reset it
+and brief a new implementer with the partial diff to finish.
 
 Before dispatching, show the number of agents the batch will start: implementers per wave,
 the fixers, one reviewer.
 
-`steps --ready` is a safe wave: `start` puts a step that omits `after` behind the step before it
+`ready` is a safe set: `start` puts a step that omits `after` behind the step before it
 (without the batch loop) and orders steps that share a file, so only independent, file-disjoint
 steps are ready together.
 
-Dispatch one subagent per ready step, at most `cap.n` of `steps --json` at once (that output prints where the number comes from and
-what clamped it; it already holds the project's `batch.parallel`) — under
-Claude Code a `general-purpose` agent with `model:` set to that tier's model; under Codex a
-spawn with no agent named, on that model. Its brief is the implementer contract,
-`agents/implementer.md` in the shared tree, filled in:
+Dispatch one subagent per ready step, at most `available_slots` of `steps --json` at once (`cap` there is the
+total, where it comes from and what clamped it; it already holds the project's `batch.parallel`) — under
+Claude Code a `general-purpose` agent with `model:` set to the model of that step's `effective_tier`; under Codex a
+spawn with no agent named, on that model. Use FAST for mechanical steps (a plan step marked `"tier": "FAST"`). The session sends only the step id and the
+row's goal, nothing else; the brief is not written by hand:
 
-- **Goal** — the row's text from the plan. **Allowed files** — the step's files, nothing else.
-  **Forbidden files** — every other step's files, "another implementer holds them".
-  **Required behaviour / behaviour that must not change** — from the row and the spec.
-  **Required tests** — the step's tests.
-- Its own tests, run directly: `step_test_command` from `.ai/policies/testing.md` with the
-  step's tests in place of `{files}`. **A subagent never calls `state.py`** — one state file,
-  one writer, this session.
-- It names who reads each text the step writes and the `file:line` that text describes.
-- It lists the tests and goldens that pin what the step changes: "adapt them before the
-  first run".
-- A characterization golden recorded while another step of the same wave edits the code it
-  runs comes from `git archive HEAD`, unpacked into the implementer's own scratch directory.
-- It returns `## RESULT`, or `## SCOPE_CHANGE_REQUIRED`, or `## QUESTIONS_NEEDED`.
+- Claude Code: the first line of the prompt is `RR-STEP: <id>`, the goal follows.
+- Codex: `task_name` is `rr_step_<id>` (the id lower-cased, every other character `_`); the message is the goal.
+- The hook binds the worker to the step and adds the brief (`state.py worker-brief`) to its context: the
+  contract `agents/implementer.md` and the step's block. `step-start <id>` comes first.
+- A refused spawn ("spawn it again") is repeated. A worker whose brief could not be built, or that could not be bound to its step, returns `BLOCKED`;
+  repeat the spawn after the reason is fixed, with `step-start <id> --reset`.
+- With no step dispatched, a spawn that names a step passes unbound and gets no brief: never skip `step-start`.
+- Antigravity has no such hook: the session runs `$STATE worker-brief --step <id>` and pastes its output into
+  the prompt.
+- Required behaviour, behaviour that must not change, the tests and goldens that pin the change and who reads
+  each text are not in the brief: they come from the goal lines, which name them, or from the contract.
+- A worker runs its own tests directly and never calls `state.py`: one state file, one writer, this session.
+  It returns `## RESULT`, or `## SCOPE_CHANGE_REQUIRED`, or `## QUESTIONS_NEEDED`.
 
-After the wave, in this session:
+A fixer has no step, so its brief is still written by hand (§5).
+
+As each worker returns, in this session:
 
 - `RESULT` → `$STATE step-done <id>` for each step, then one row in the lessons file. Exit 6
   names a file outside the task: `$STATE start --amend --files "+<path>" --why "…"`, then
   `step-done` again. To widen one step not yet done:
   `start --amend --step <id> [--files "+a"] [--tests "+t"] [--after "+s9"] --why "…"`. A step in
   progress that gains an unfinished `after` gets a `note:`, not a stop — the session decides.
-- Sort every `observations` entry of the wave into a follow-up, a `memory risk add` or none.
-- `SCOPE_CHANGE_REQUIRED` → amend as above and send the same step again. A file that belongs
+- Sort every `observations` entry into a follow-up, a `memory risk add` or none.
+- `SCOPE_CHANGE_REQUIRED` → amend as above, reset and send the same step again. A file that belongs
   to another change goes into `.ai/project/known-risks.md`, not into the task.
-- `QUESTIONS_NEEDED` → `$STATE ask --batch /path/questions.json`, show the questions, **stop**;
-  the human answers, and `/rr-build-all --resume` goes on from the handoff.
+- `QUESTIONS_NEEDED` → `$STATE ask --batch /path/questions.json`, show the questions, **stop**:
+  running workers finish, nothing new is dispatched; the human answers, and
+  `/rr-build-all --resume` goes on from the handoff.
 
-When more than a third of a wave's steps come back failed (`BLOCKED`, `SCOPE_CHANGE_REQUIRED`
+A FAST step that fails with `BLOCKED`, `NEEDS_CONTEXT` or red tests is sent again once on
+BALANCED, and only a failure of that retry counts toward the third. A BALANCED failure is never
+retried lower.
+
+When more than a third of the steps finished so far come back failed (`BLOCKED`, `SCOPE_CHANGE_REQUIRED`
 or red tests), stop fanning out: the fault is the brief, not the headcount. The session decides
-before the next wave, with a better brief, not more agents.
+before the next dispatch, with a better brief, not more agents.
 
-Then `steps --ready` again. Nothing ready and nothing pending: §4. Keep this session small:
+Then `steps --json` again. Nothing ready, nothing in progress: §4. Keep this session small:
 read `## RESULT` blocks, never a subagent's diff; `git status --short` is the only view of the
-tree you need between waves.
+tree you need while the window runs.
 
 ## Fixers
 

@@ -1,6 +1,6 @@
 """task: the task record — its schema, defaults, load and save, the task id, the steps and their order, and the old-surface routing.
 
-core: TASK_COMMANDS, apply_defaults, TASK_ID_RE, open_gate, SCHEMA, is_v7, apply_defaults_v7, task_files, _overlap, order_shared_files, ready_steps, old_surface_refusal
+core: STEP_TIERS, TASK_COMMANDS, apply_defaults, TASK_ID_RE, open_gate, SCHEMA, is_v7, apply_defaults_v7, task_files, _overlap, order_shared_files, ready_steps, dispatchable_steps, dispatched_steps, dispatched_note, old_surface_refusal
 shell: load, claim_runtime, save, sealed_task_ids, next_task_id, valid_task_id, load_v7, parse_steps, check_steps, amend_step, abandon_old, route_surface, in_flight
 """
 # pylint: disable=protected-access  # parse_steps calls fs._split_files, which partition.json assigns to fs
@@ -21,10 +21,13 @@ except ImportError:
     weight = None
 
 
+# The tiers a plan-file step may name for its worker.
+STEP_TIERS = ("FAST", "BALANCED")
+
 # The commands that work on the task in flight; a task the old surface started
 # refuses them all but close --abandon (route_surface).
-TASK_COMMANDS = {"step-done", "ask", "answer", "questions", "approve", "reject", "close", "verify",
-                 "review", "steps", "batch", "choice"}
+TASK_COMMANDS = {"step-done", "step-start", "ask", "answer", "questions", "approve", "reject", "close", "verify",
+                 "review", "steps", "batch", "choice", "worker-brief"}
 
 
 def apply_defaults(state):
@@ -219,6 +222,8 @@ def apply_defaults_v7(state):
     for step in state["steps"]:
         if not isinstance(step.get("after"), list):
             step["after"] = []                # a step from before the batch loop depends on nothing
+        step.setdefault("tier", None)         # a step from before the worker tier has none
+        step.setdefault("started_at", None)   # a step from before step-start was never dispatched
     if not isinstance(state.get("batch"), dict):
         state["batch"] = {"on": False, "by": None, "why": None, "since": None}
     if not isinstance(state.get("plan_doc"), dict):
@@ -294,8 +299,9 @@ def resolve_planner_request(state):
 
 
 def parse_steps(text, plan_file, chain=False):
-    """--steps "id:a,b:t;id2:c" or --plan-file F.json ([{id, files, tests, after}]);
-    `after` (plan-file only) names the steps this one waits for (R2). With `chain`
+    """--steps "id:a,b:t;id2:c" or --plan-file F.json ([{id, files, tests, after, tier}]);
+    `after` (plan-file only) names the steps this one waits for (R2); `tier` (plan-file
+    only) is the worker tier, FAST or BALANCED, stored upper-case, else None. With `chain`
     (a task without the batch loop) a step that omits `after` waits for the step
     before it; an explicit `"after": []` or list is kept as written."""
     raw = []
@@ -306,18 +312,23 @@ def parse_steps(text, plan_file, chain=False):
         except (OSError, ValueError, RecursionError) as exc:
             fs.die("--plan-file %s: %s" % (plan_file, exc))
         if not isinstance(raw, list) or not all(isinstance(s, dict) for s in raw):
-            fs.die("--plan-file holds a JSON list of {\"id\", \"files\", \"tests\", \"after\"}")
+            fs.die("--plan-file holds a JSON list of {\"id\", \"files\", \"tests\", \"after\", \"tier\"}")
         for s in raw:
             after = s.get("after") or []
             if not isinstance(after, list) or not all(isinstance(a, str) and a.strip() for a in after):
                 fs.die("step %s: \"after\" is a JSON list of step ids" % (s.get("id") or "?"))
+            tier = s.get("tier")
+            if tier is not None and (not isinstance(tier, str) or tier.strip().upper() not in STEP_TIERS):
+                fs.die("step %s: \"tier\" is %s, not %s" % (s.get("id") or "?", " or ".join(STEP_TIERS), json.dumps(tier)))
+            s["tier"] = None if tier is None else tier.strip().upper()
         raw = [(str(s.get("id") or ""), ",".join(s.get("files") or []), ",".join(s.get("tests") or []),
-                None if "after" not in s else [fs.one_line(a, 40) for a in s.get("after") or []]) for s in raw]
+                None if "after" not in s else [fs.one_line(a, 40) for a in s.get("after") or []], s["tier"])
+               for s in raw]
     for chunk in [c for c in (text or "").split(";") if c.strip()]:
         parts = chunk.split(":")
-        raw.append((parts[0], parts[1] if len(parts) > 1 else "", parts[2] if len(parts) > 2 else "", None))
+        raw.append((parts[0], parts[1] if len(parts) > 1 else "", parts[2] if len(parts) > 2 else "", None, None))
     steps = []
-    for step_id, files, tests, after in raw:
+    for step_id, files, tests, after, tier in raw:
         step_id = fs.one_line(step_id, 40)
         if not step_id or not fs._split_files(files):
             fs.die("a step is id:files[:tests], with at least one file: %r" % ":".join((step_id, files, tests)))
@@ -326,8 +337,8 @@ def parse_steps(text, plan_file, chain=False):
         if after is None:
             after = [steps[-1]["id"]] if chain and steps else []
         steps.append({"id": step_id, "files": fs._split_files(files), "tests": fs._split_files(tests),
-                      "after": list(dict.fromkeys(after)), "status": "pending", "tree_before": None,
-                      "tree_after": None})
+                      "after": list(dict.fromkeys(after)), "tier": tier, "status": "pending", "tree_before": None,
+                      "tree_after": None, "started_at": None})
     return steps
 
 
@@ -445,6 +456,22 @@ def ready_steps(state):
     steps = state.get("steps") or []
     done = {s["id"] for s in steps if s.get("status") == "done"}
     return [s for s in steps if s.get("status") != "done" and all(d in done for d in s.get("after") or [])]
+
+
+def dispatchable_steps(state):
+    """ready_steps without those step-start handed to a worker: what `steps --ready` lists."""
+    return [s for s in ready_steps(state) if not s.get("started_at")]
+
+
+def dispatched_steps(state):
+    """The steps step-start handed to a worker that are not done: they hold the worker slots."""
+    return [s for s in state.get("steps") or [] if s.get("status") != "done" and s.get("started_at")]
+
+
+def dispatched_note(state):
+    """What the batch line of `status` and the handoff adds after `ready`; empty when nothing is dispatched."""
+    ids = [fs.one_line(s["id"], 40) for s in dispatched_steps(state)]
+    return " · dispatched %s" % ", ".join(ids) if ids else ""
 
 
 def independent_steps(steps, scope_match=None, active=()):

@@ -1,6 +1,6 @@
 """policy: the weight table's reads, the modes and the budgets they set, the documents rule and the weighing, the suite facts, and the next action each state asks for.
 
-core: MODES, MODE_TIER, VERDICT_STATUS, mode_for, higher_mode, mode_setting, BATCH_DEFAULTS, BATCH_TIERS, batch_on, WORKERS_DEFAULTS, WORKERS_CHOICES, WORKERS_LEVELS, CLAUDE_AGENT_LIMIT, one_line_text, next_action_for, full_suite, suite_green, NEVER_DOCUMENTS, is_document, DOCUMENTS_ZEROED, weigh, review_next_action
+core: MODES, MODE_TIER, VERDICT_STATUS, mode_for, higher_mode, mode_setting, BATCH_DEFAULTS, BATCH_TIERS, batch_on, WORKERS_DEFAULTS, WORKERS_CHOICES, WORKERS_LEVELS, CLAUDE_AGENT_LIMIT, effective_tier, one_line_text, next_action_for, full_suite, suite_green, NEVER_DOCUMENTS, is_document, DOCUMENTS_ZEROED, weigh, review_next_action
 shell: weight_policy, batch_policy, read_workers, overlay_parallel, codex_threads, runtime_limit, workers_cap, budget, lifted_note, stage_picks, choices_note, added_lines, rescore_weight, rescore_v7, documents_cover
 """
 import copy
@@ -210,6 +210,13 @@ def runtime_limit(runtime, profile, codex_home=None):
     if raw.isdigit() and int(raw) >= 1:
         return int(raw), "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS %s" % raw
     return CLAUDE_AGENT_LIMIT, "Claude Code's parallel-agent limit %d" % CLAUDE_AGENT_LIMIT
+
+
+def effective_tier(step_tier, batch_tier, cap_n):
+    """The tier a step's worker runs on: the step's own, else the batch's; STRONG and
+    EXPERT drop to BALANCED once three or more workers run at once; FAST stays FAST."""
+    tier = step_tier or batch_tier
+    return "BALANCED" if cap_n >= 3 and tier in ("STRONG", "EXPERT") else tier
 
 
 def workers_cap(root, batch=False, profile=None, runtime="claude", codex_home=None):

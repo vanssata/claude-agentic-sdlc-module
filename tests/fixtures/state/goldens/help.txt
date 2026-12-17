@@ -1,14 +1,18 @@
 $ state.py --help
 exit 0
 --- stdout
-usage: state.py [-h] [--root ROOT] [--runtime {claude,codex,antigravity}] {step-done,ask,answer,choice,questions,handoff,profile,weight,event,approve,reject,close,start,steps,batch,verify,review,status,decision,consent,recall,memory,note,storage} ...
+usage: state.py [-h] [--root ROOT] [--runtime {claude,codex,antigravity}] {step-start,step-done,ask,answer,choice,questions,handoff,profile,weight,event,approve,reject,close,start,steps,worker-brief,batch,verify,review,status,decision,consent,recall,memory,note,storage} ...
 
 Task state for /rr-build — the small, machine-readable record of one task.
 
 positional arguments:
-  {step-done,ask,answer,choice,questions,handoff,profile,weight,event,approve,reject,close,start,steps,batch,verify,review,status,decision,consent,recall,memory,note,storage}
+  {step-start,step-done,ask,answer,choice,questions,handoff,profile,weight,event,approve,reject,close,start,steps,worker-brief,batch,verify,review,status,decision,consent,recall,memory,note,storage}
+    step-start          mark a step as handed to a worker: it leaves 'steps
+                        --ready'
     choice              the workers, research, simplify and architect picks
                         (docs/sdlc/specs/parallel-light-workers.md)
+    worker-brief        a worker's brief: the prefix every step shares, then
+                        this step's suffix
     recall              what the record holds about these files, within a
                         token budget
     memory              the compact project record (docs/local-memory.md)
@@ -21,6 +25,20 @@ options:
   --root ROOT           project directory (default: search upwards for .ai/)
   --runtime {claude,codex,antigravity}
                         overrides AI_RUNTIME and detection for this call
+--- stderr
+
+$ state.py step-start --help
+exit 0
+--- stdout
+usage: state.py step-start [-h] [--reset] step_id
+
+positional arguments:
+  step_id
+
+options:
+  -h, --help  show this help message and exit
+  --reset     start a step already dispatched again (its worker fell); the
+              first tree_before is kept
 --- stderr
 
 $ state.py step-done --help
@@ -285,6 +303,17 @@ options:
   --diagnose DIAGNOSE
   --run RUN
   --cause CAUSE
+  --json
+--- stderr
+
+$ state.py worker-brief --help
+exit 0
+--- stdout
+usage: state.py worker-brief [-h] --step STEP_ID [--json]
+
+options:
+  -h, --help      show this help message and exit
+  --step STEP_ID
   --json
 --- stderr
 

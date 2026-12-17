@@ -5,18 +5,18 @@ shell: BLOCKING_COMMANDS, MUTATING_COMMANDS, DIALOG_SYNC_COMMANDS, memory_parser
 import argparse
 import os
 
-from rr_state import close, dialog, dialog_cmd, fs, gate, gate_cmd, memory_cmd, note_cmd, policy, questions_cmd
+from rr_state import brief, close, dialog, dialog_cmd, fs, gate, gate_cmd, memory_cmd, note_cmd, policy, questions_cmd
 from rr_state import report_cmd, review, start, steps, storage_cmd, task, verify
 from rr_state import runtime as rr_runtime
 
 # A pending question stops a stage from moving; it never stops a command that
 # records, reads or answers (R3). close --abandon is exempt: abandoning a task is
 # how an unanswerable question is closed.
-BLOCKING_COMMANDS = {"step-done", "approve", "close", "verify"}
+BLOCKING_COMMANDS = {"step-start", "step-done", "approve", "close", "verify"}
 
 # The commands that change the task. Only these take ownership of it: reading a
 # task from the other runtime, or writing a note about it, is not a handoff.
-MUTATING_COMMANDS = {"step-done", "ask", "answer", "close", "start", "verify", "review", "batch", "choice"}
+MUTATING_COMMANDS = {"step-start", "step-done", "ask", "answer", "close", "start", "verify", "review", "batch", "choice"}
 # What prunes decision.json and mirrors consent.jsonl first (R36.14, R36.24):
 # every command that changes something; status and consent stay read-only.
 DIALOG_SYNC_COMMANDS = MUTATING_COMMANDS | {"approve", "reject", "decision"}
@@ -157,6 +157,12 @@ def main():
                         help="overrides AI_RUNTIME and detection for this call")
     sub = parser.add_subparsers(dest="command", required=True)
 
+    p = sub.add_parser("step-start", help="mark a step as handed to a worker: it leaves 'steps --ready'")
+    p.add_argument("step_id")
+    p.add_argument("--reset", action="store_true",
+                   help="start a step already dispatched again (its worker fell); the first tree_before is kept")
+    p.set_defaults(func=steps.cmd_step_start)
+
     p = sub.add_parser("step-done"); p.add_argument("step_id")
     p.add_argument("--force", action="store_true",
                    help="accepted for older callers; it forces nothing")
@@ -260,6 +266,10 @@ def main():
     p = sub.add_parser("steps"); p.add_argument("--ready", action="store_true")
     p.add_argument("--diagnose"); p.add_argument("--run", type=int); p.add_argument("--cause")
     p.add_argument("--json", action="store_true"); p.set_defaults(func=steps.cmd_steps)
+
+    p = sub.add_parser("worker-brief", help="a worker's brief: the prefix every step shares, then this step's suffix")
+    p.add_argument("--step", required=True, dest="step_id"); p.add_argument("--json", action="store_true")
+    p.set_defaults(func=brief.cmd_worker_brief)
 
     p = sub.add_parser("batch"); p.add_argument("action", choices=["on", "off"])
     p.add_argument("--by", default=""); p.add_argument("--why", default="")

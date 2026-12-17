@@ -5,7 +5,9 @@ A false green here is BLOCKER-class: each way a file can go wrong (failure, erro
 error, crash without a result, unexpected success, timeout, garbled result) is pinned by a
 case that the runner must report red with exit 1.
 """
+import contextlib
 import importlib.util
+import io
 import os
 import shutil
 import signal
@@ -45,6 +47,7 @@ class Base(unittest.TestCase):
     def env(self):
         env = dict(os.environ)
         env["RUN_SUITE_ALIVE_DIR"] = self.alive
+        env.pop("RUN_SUITE_JOBS", None)  # the caller's choice must not reach these runs
         env["TMPDIR"] = self.tmp
         return env
 
@@ -232,6 +235,98 @@ class TestUsage(Base):
     def test_a_path_in_the_start_directory_is_accepted(self):
         rc, out = self.run_suite(os.path.join(FIX, "test_green.py"))
         self.assertEqual(rc, 0, out)
+
+
+class TestJobs(Base):
+    """--jobs > RUN_SUITE_JOBS > half the cores, never more than the files."""
+
+    def setUp(self):
+        super().setUp()
+        self.runner = load_runner()
+        self.parser = self.runner.build_parser()
+
+    def jobs(self, flag=None, env=None, cpus=20, files=100):
+        return self.runner.resolve_jobs(self.parser, flag, env or {}, cpus, files)
+
+    def test_default_is_half_the_cores(self):
+        self.assertEqual(self.jobs(cpus=20), 10)
+        self.assertEqual(self.jobs(cpus=7), 3)
+        self.assertEqual(self.jobs(cpus=1), 1)
+        self.assertEqual(self.jobs(cpus=None), 1)
+
+    def test_default_is_capped_by_the_files(self):
+        self.assertEqual(self.jobs(cpus=20, files=4), 4)
+
+    def test_env_sets_the_jobs(self):
+        self.assertEqual(self.jobs(env={"RUN_SUITE_JOBS": "3"}), 3)
+        self.assertEqual(self.jobs(env={"RUN_SUITE_JOBS": "50"}, files=5), 5)
+        self.assertEqual(self.jobs(env={"RUN_SUITE_JOBS": ""}), 10)
+
+    def test_flag_wins_over_env(self):
+        self.assertEqual(self.jobs(flag=2, env={"RUN_SUITE_JOBS": "7"}), 2)
+
+    def test_bad_env_is_usage(self):
+        for raw in ("0", "-1", "two", "1.5"):
+            with self.subTest(raw=raw), contextlib.redirect_stderr(io.StringIO()) as err:
+                with self.assertRaises(SystemExit) as cm:
+                    self.jobs(env={"RUN_SUITE_JOBS": raw})
+            self.assertEqual(cm.exception.code, 2)
+            self.assertIn("RUN_SUITE_JOBS must be at least 1", err.getvalue())
+
+    def test_env_reaches_the_runner(self):
+        env = self.env()
+        env["RUN_SUITE_JOBS"] = "1"
+        r = subprocess.run(self.args("test_green.py", "test_skip.py"), cwd=ROOT, env=env,
+                           capture_output=True, text=True, timeout=120, check=False)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("2 files, 1 job", r.stdout)
+
+    @unittest.skipUnless(os.name == "posix" and hasattr(os, "nice"), "POSIX only")
+    def test_children_run_at_lower_priority(self):
+        base = os.nice(0)
+        code = ("import importlib.util as u, os\n"
+                "spec = u.spec_from_file_location('rs', %r)\n"
+                "mod = u.module_from_spec(spec); spec.loader.exec_module(mod)\n"
+                "mod.lower_priority(); print(os.nice(0))" % RUNNER)
+        r = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True,
+                           timeout=60, check=True)
+        self.assertEqual(int(r.stdout.strip()), min(19, base + self.runner.CHILD_NICE))
+
+    def child_priority_calls(self, *extra):
+        calls = []
+        self.runner.lower_priority = lambda: calls.append(1)
+        result = os.path.join(self.scratch, "child.json")
+        args = self.parser.parse_args(["--child", "test_green.py", "--result", result,
+                                       "--start", os.path.join(ROOT, FIX), *extra])
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(self.runner.run_child(args), 0)
+        return len(calls)
+
+    def test_child_lowers_priority_only_with_nice(self):
+        self.assertEqual(self.child_priority_calls("--nice"), 1)
+        self.assertEqual(self.child_priority_calls("--only", "test_green.TestGreen"), 0)
+
+    def child_cmd(self, **kw):
+        seen = []
+
+        class Proc:
+            pid, returncode = 0, 1
+
+            def __init__(self, cmd, **_):
+                seen.append(cmd)
+
+            def wait(self, timeout=None):
+                return 1
+
+        self.runner.subprocess.Popen, real = Proc, self.runner.subprocess.Popen
+        self.addCleanup(setattr, self.runner.subprocess, "Popen", real)
+        self.runner.child_job(self.runner.Children(), self.scratch, "k", os.path.join(ROOT, FIX),
+                              "test_green.py", 5, **kw)
+        return seen[0]
+
+    def test_only_parallel_children_get_nice(self):
+        self.assertIn("--nice", self.child_cmd(nice=True))
+        self.assertNotIn("--nice", self.child_cmd(only=["test_green.TestGreen"]))
 
 
 class TestEnvironmentAndRepository(Base):

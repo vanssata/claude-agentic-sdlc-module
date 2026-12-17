@@ -44,6 +44,9 @@ open_questions:
 - `allowed_files` is the contract the implementer is held to. Too wide and the
   guard is useless; too narrow and every step stalls. Name the files you
   actually expect to change, plus their tests.
+- S0, contract first: when two or more steps share interfaces, types or fixtures, those go in
+  a step `s0` with `"after": []`, and the steps that use them get `"after": ["s0"]`, so they
+  run in parallel. Nothing shared, no `s0`.
 - Legacy behaviour that is not covered by a test gets a characterization test as
   its own earlier step. Never combine a refactoring and a feature change in one
   step.

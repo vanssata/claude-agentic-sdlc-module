@@ -20,6 +20,7 @@ Usage:
                   [--mode M --by WHO [--why TEXT]] [--steps "id:a,b:t;..." | --plan-file F.json]
                   [--batch --by WHO | --no-batch]  the batch loop of /rr-build-all (weight.json batch.*);
                                          a plan-file step may name "after": ["s1", ...]
+                                         and "tier": "FAST|BALANCED" (its worker's tier)
                   [--plan-doc PATH|-]  copy the written plan to .ai/reports/<task-id>/plan.md, state plan_doc
                   [--from-topic SLUG] [--choice workers=on|off|every]... [--choice research=on|off]...
                                          [--choice architect=on|off]...
@@ -37,8 +38,10 @@ Usage:
                   --report -|FILE [--focus security] [--by WHO]  |  review --closes "H1,M2"
   state.py review --unlimited --by WHO   past the budget: no review limit for this task — the human's
   state.py close  [--abandon]            two facts, the mode table, the gate, the archive
+  state.py step-start <id> [--reset]     mark a step as handed to a worker; it leaves 'steps --ready'
   state.py step-done <id>                a multi-step guarded or full task
   state.py steps  [--ready] [--json]     the steps, their status and after; --ready prints the next wave
+  state.py worker-brief --step ID [--json]  a worker's brief, at most 8000 bytes: shared prefix, then the step's suffix
   state.py batch  on|off --by WHO [--why TEXT]   off: the standard loop and budgets from here (anyone);
                                          on: lowers the rigor — the human's, in their own terminal
   state.py status [--json]               what /rr-status prints

@@ -206,6 +206,23 @@ class TestR7NoFiles(Case):
         self.assertEqual(p.files_under(".ai/state"), [".ai/state/README.md"])
         self.assertEqual(p.files_under(".ai/reports"), [])
 
+    def test_step_start_marks_the_step_and_close_removes_the_agent_files(self):
+        for mode in (DB_LOCAL, None):
+            with self.subTest(mode=mode):
+                p = self.project(mode)
+                p.write("src/b.py", "y = 1\n")
+                p.git("add", "-A")
+                p.git("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "b")
+                p.ok("start", "--goal", "g", "--workflow", "feature", "--files", "src/a.py,src/b.py", "--tests", "t",
+                     "--steps", "s1:src/a.py:t;s2:src/b.py:t", "--mode", "guarded", "--by", "me", *ZERO)
+                p.ok("step-done", "s1")
+                self.assertEqual(p.ok("step-start", "s2").stdout.strip(), "step s2 started")
+                self.assertEqual(json.loads(p.ok("steps", "--json").stdout)["in_progress"], ["s2"])
+                self.assertEqual(p.ok("steps", "--ready").stdout.split(), [])
+                p.write(".ai/state/agent-s2.json", "{}")
+                p.ok("close", "--abandon")
+                self.assertEqual([f for f in p.files_under(".ai/state") if "/agent-" in f], [])
+
     def test_handoff_is_a_hot_row(self):
         p = self.project(DB_LOCAL)
         p.ok("start", "--goal", "g", "--workflow", "feature", "--files", "src/a.py", "--tests", "t", *ZERO)
@@ -269,6 +286,27 @@ def normalise(text, project, ids):
     text = text.replace(os.path.realpath(project.root), "<ROOT>").replace(project.root, "<ROOT>")
     text = text.replace(project.tmp, "<TMP>")
     return TREE.sub("<HASH>", ISO.sub("<TS>", text))
+
+
+class TestWorkerBriefInBothStores(Case):
+    """worker-brief reads plan.md from the file in both modes (R2): the two stores give the same bytes."""
+
+    def brief(self, project):
+        steps = [{"id": "s1", "files": ["src/a.py"], "tests": [], "after": []},
+                 {"id": "s2", "files": ["src/b.py"], "tests": [], "after": []}]
+        project.write("plan.json", json.dumps(steps))
+        project.write("plan.md", "# Plan\n\n## Global constraints\n\nKeep it small.\n")
+        project.ok("start", "--goal", "tweak", "--workflow", "feature", "--files", "src/a.py,src/b.py", "--tests", "t",
+                   "--plan-file", os.path.join(project.root, "plan.json"), "--plan-doc",
+                   os.path.join(project.root, "plan.md"), *ZERO)
+        out = project.ok("worker-brief", "--step", "s1").stdout
+        return normalise(out, project, [re.search(r"^task: (\S+)", out, re.M).group(1)])
+
+    def test_global_constraints_and_the_bytes_are_equal(self):
+        files, db = self.brief(self.project()), self.brief(self.project(DB_LOCAL))
+        self.assertIn("Keep it small.", files)
+        self.assertIn("Keep it small.", db)
+        self.assertEqual(db, files)
 
 
 class TestR20SameBytesInBothStores(Case):

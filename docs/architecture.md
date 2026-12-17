@@ -116,7 +116,7 @@ tools/state-partition.py`):
 | 4 | `dialog`, `report`, `choices` | the dialog, its picks and the authority checks; the two facts and the `task.md` lines; the workers, research, simplify and architect picks |
 | 5 | `gate`, `profile`, `memory_cmd` | the approval gate, which names the dialog in its refusal; the resolved plan and its advice; `recall` and `memory`; `note`, whose `bind` and `unbind` take a terminal or the exact picked command `note bind\|unbind <name> --sha <12 hex>` (the dialog's label rule, in `labels.py` and `hooks/guard/dialog.py`) |
 | 6 | `handoff` | `handoff.md` and the resume point |
-| 7 | `questions_cmd`, `gate_cmd`, `report_cmd`, `steps`, `start`, `verify`, `review`, `close` | one module per command group |
+| 7 | `questions_cmd`, `gate_cmd`, `report_cmd`, `steps`, `start`, `brief`, `verify`, `review`, `close` | one module per command group |
 | 8 | `dialog_cmd` | `decision` and `consent` |
 | 9 | `cli` | the parser and `main` |
 
@@ -205,7 +205,9 @@ and `main`, sets `CFG.ENTRY` and calls `configure()`. Its rules live in eight
 modules `hooks/guard/runtime_*.py`, by layer: `runtime_conf` (layer 0);
 `runtime_store` and `runtime_task` (layer 1); `runtime_quota` and `runtime_line`
 (layer 2); `runtime_claude` and `runtime_codex` (layer 3); `runtime_budget`
-(layer 4). The values `configure()` binds for one runtime live on one object,
+(layer 4). The step binding lives apart in `hooks/guard/step_bind.py`: the gate's
+`PreToolUse` and `SubagentStart` call it, and it uses `runtime_conf`,
+`runtime_store`, `runtime_task` and `runtime_codex`. The values `configure()` binds for one runtime live on one object,
 `CFG` in `runtime_conf`, so every module reads `CFG.<NAME>` and the suites
 still set it in one place. Codex trust in `/hooks` hashes the `hooks.json`
 entry, not the script, so the split needs no re-trust (probed 2026-12-04,
@@ -229,7 +231,7 @@ to git only in a project that shares its record (`state.py memory enable
 `state.py storage migrate --to <mode> --apply`).
 
 The commands, by group: `start` (with `--amend`, `--mode --by`, `--plan-file`,
-`--batch`), `step-done`, `steps`, `batch`, `verify`, `review`, `close`;
+`--batch`), `step-start` (records that a worker got the step; `--reset` renews it), `step-done`, `steps`, `worker-brief --step <id>` (prints the worker's brief, at most 8000 bytes: the implementer contract, then the step's block), `batch`, `verify`, `review`, `close`;
 `approve`, `reject`; `weight`, `status`, `handoff`; `ask`, `answer`,
 `questions`, `decision`, `consent`; `event` (the hooks' channel, which refuses
 the forgeable types); `profile`; `recall` and `memory`. A task started by an

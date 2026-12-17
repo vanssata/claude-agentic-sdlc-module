@@ -537,7 +537,7 @@ process.stdout.write(JSON.stringify(planModelUpdate({current: {availableModels: 
                   "hooks/guard/paths_bash.py",
                   "hooks/guard/runtime_budget.py", "hooks/guard/runtime_claude.py", "hooks/guard/runtime_codex.py",
                   "hooks/guard/runtime_conf.py", "hooks/guard/runtime_line.py", "hooks/guard/runtime_quota.py",
-                  "hooks/guard/runtime_store.py", "hooks/guard/runtime_task.py"]:
+                  "hooks/guard/runtime_store.py", "hooks/guard/runtime_task.py", "hooks/guard/step_bind.py"]:
             self.ok("$f installed", os.path.exists(os.path.join(d, f)), f + " missing", {"$f": f})
         self.ok("hooks are executable", is_x(os.path.join(d, "hooks", "ai-guard.py")), "hooks should be executable")
         # The installed hooks/ai-guard.py and its guard/ package must run, not only

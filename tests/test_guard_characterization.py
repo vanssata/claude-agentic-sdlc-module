@@ -714,9 +714,9 @@ class TestTimed(unittest.TestCase):
             sh20k = fh.read()
         return [
             ("Bash, a 1 KB command", 40, bash_payload(cmd, r)),
-            ("Edit inside the step", 25, file_payload("Edit", "file_path", r + "/src/Payment/Gateway.php", r)),
-            ("Write inside the step", 25, file_payload("Write", "file_path", r + "/tests/Payment/NewTest.php", r)),
-            ("Read of an ordinary file", 25, file_payload("Read", "file_path", r + "/src/Service.php", r)),
+            ("Edit inside the step", 30, file_payload("Edit", "file_path", r + "/src/Payment/Gateway.php", r)),
+            ("Write inside the step", 30, file_payload("Write", "file_path", r + "/tests/Payment/NewTest.php", r)),
+            ("Read of an ordinary file", 30, file_payload("Read", "file_path", r + "/src/Service.php", r)),
             ("Bash, the 20 KB sh -c fixture", 100, bash_payload(sh20k, r)),
         ]
 

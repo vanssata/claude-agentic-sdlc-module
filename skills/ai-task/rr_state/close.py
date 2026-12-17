@@ -1,8 +1,10 @@
 """close: the `close` command -- what the mode table still owes, the gate, and the archive of a closed task.
 
 core: close_owed, COVERAGE_LINE_RE, NOT_PROVEN_MAX, coverage_findings, not_proven_lines
-shell: print_close_facts, cmd_close_v7, archive_v7, is_shared, sync_after_close, memory_after_close, memory_in_close_txn
+shell: print_close_facts, cmd_close_v7, archive_v7, remove_agent_files, is_shared, sync_after_close, memory_after_close, memory_in_close_txn
 """
+import contextlib
+import glob
 import os
 import re
 
@@ -200,12 +202,20 @@ def archive_v7(root, state, tree, result, facts=None, rt=rr_runtime.Runtime()):
             fs.dbx(root, "outbox_add", "export", state["task_id"])
             if is_shared(root):
                 fs.dbx(root, "outbox_add", "push", state["task_id"])
+    remove_agent_files(root)
     print("%s %s (%s): %s" % (state["task_id"], result, state["mode"],
                               os.path.relpath(fs.task_md_path(root, state), root)))
     print("state: %s" % os.path.relpath(target, root))
     if in_db and is_shared(root):
         sync_after_close(root)
     return in_db
+
+
+def remove_agent_files(root):
+    """The per-agent files in .ai/state/ belong to the task that closed; a missing directory or an OS error is no failure."""
+    for path in glob.glob(os.path.join(glob.escape(root), ".ai", "state", "agent-*.json")):
+        with contextlib.suppress(OSError):
+            os.remove(path)
 
 
 def is_shared(root):

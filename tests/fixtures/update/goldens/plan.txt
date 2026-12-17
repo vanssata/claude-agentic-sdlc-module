@@ -33,6 +33,7 @@ project-update: <ROOT> (dry run, nothing written; --apply to write)
   regenerate .ai/rules/README.md               unchanged since it was installed
   regenerate .ai/state/README.md               unchanged since it was installed
   regenerate .ai/policies/weight.md            rendered from the weight table
+  regenerate CLAUDE.md                         managed block replaced (unchanged since it was installed)
   regenerate .gitignore                        entries appended: .ai/memory/, .ai/reports/
   delete?   .ai/policies/weight.json          [split] superseded by .ai/policies/weight.project.json; the plugin's table is read from the plugin; needs --apply --confirm-delete NAME
   regenerate .ai/VERSION                       schema 12
@@ -42,13 +43,13 @@ project-update: <ROOT> (dry run, nothing written; --apply to write)
   hint      .ai/policies/verification.md: e2e_command is empty — e2e runs once at the end of a task; write 'none' if there is no suite
   hint      .ai/policies/verification.md: lint_command is empty — a sensor reads it; read the project's config files for it, and write 'none' if there is none
   hint      .ai/policies/verification.md: typecheck_command is empty — a sensor reads it; read the project's config files for it, and write 'none' if there is none
-12 automatic, 1 change(s) awaiting --confirm-delete
+13 automatic, 1 change(s) awaiting --confirm-delete
 --- stderr
 
 $ update.py <ROOT> --check
 exit 1
 --- stdout
-project is behind the installed plugin: 12 file(s) to update, 1 change(s) a human must confirm — run /rr-setup --update
+project is behind the installed plugin: 13 file(s) to update, 1 change(s) a human must confirm — run /rr-setup --update
 --- stderr
 
 $ update.py <ROOT> --check --budget
@@ -74,7 +75,7 @@ project-update: <ROOT> (dry run, nothing written; --apply to write)
   regenerate .ai/rules/README.md                             unchanged since it was installed
   regenerate .ai/state/README.md                             unchanged since it was installed
   regenerate .ai/policies/weight.md                          rendered from the weight table
-  regenerate? CLAUDE.md                                       managed block edited here: 1 line(s) of yours are not in the plugin's version (`- our own line inside the block`); original kept at .ai/reports/project-update-<DATE>/original/CLAUDE.md; needs --apply --confirm-delete NAME
+  regenerate? CLAUDE.md                                       managed block edited here: 2 line(s) of yours are not in the plugin's version (`- Verify before reporting done: `verify_command`…`; `- our own line inside the block`); original kept at .ai/reports/project-update-<DATE>/original/CLAUDE.md; needs --apply --confirm-delete NAME
   create    src/CLAUDE.md                                   rule block php-style from .ai/rules/php-style.md
   regenerate .gitignore                                      entries appended: .claude/settings.local.json, .claude/memory/local/, .codex/memory/local/, .ai/memory/, .ai/reports/
   delete?   .ai/policies/weight.json                        [split] superseded by .ai/policies/weight.project.json; the plugin's table is read from the plugin; needs --apply --confirm-delete NAME
@@ -116,6 +117,8 @@ project-update: <ROOT> (dry run, nothing written; --apply to write)
   regenerate .ai/rules/README.md               unchanged since it was installed
   regenerate .ai/state/README.md               unchanged since it was installed
   regenerate .ai/policies/weight.md            rendered from the weight table
+  regenerate CLAUDE.md                         managed block replaced (unchanged since it was installed)
+  regenerate AGENTS.md                         managed block replaced (unchanged since it was installed)
   regenerate .gitignore                        entries appended: .ai/memory/, .ai/reports/
   delete?   .ai/policies/weight.json          [split] superseded by .ai/policies/weight.project.json; the plugin's table is read from the plugin; needs --apply --confirm-delete NAME
   regenerate .ai/VERSION                       schema 12
@@ -125,13 +128,13 @@ project-update: <ROOT> (dry run, nothing written; --apply to write)
   hint      .ai/policies/verification.md: e2e_command is empty — e2e runs once at the end of a task; write 'none' if there is no suite
   hint      .ai/policies/verification.md: lint_command is empty — a sensor reads it; read the project's config files for it, and write 'none' if there is none
   hint      .ai/policies/verification.md: typecheck_command is empty — a sensor reads it; read the project's config files for it, and write 'none' if there is none
-12 automatic, 1 change(s) awaiting --confirm-delete
+14 automatic, 1 change(s) awaiting --confirm-delete
 --- stderr
 
 $ update.py <ROOT> --check
 exit 1
 --- stdout
-project is behind the installed plugin: 12 file(s) to update, 1 change(s) a human must confirm — run /rr-setup --update
+project is behind the installed plugin: 14 file(s) to update, 1 change(s) a human must confirm — run /rr-setup --update
 --- stderr
 
 $ update.py <ROOT> --check --budget

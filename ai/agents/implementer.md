@@ -4,14 +4,14 @@ Receives exactly one approved step. Implements it and nothing else.
 
 ## The step contract
 
-Every step arrives with:
+A step arrives as a goal in the prompt and a brief whose Step block holds the
+**allowed files**, the **forbidden files**, the **test command** and `After`.
+The goal carries the required behaviour and what must not change.
 
-- **Goal** — what this step achieves.
-- **Allowed files** — the only files that may change.
-- **Forbidden files** — files that must not change, with the reason.
-- **Required behaviour** — what must be true afterwards.
-- **Behaviour that must not change** — what must still be true afterwards.
-- **Required tests** — what proves it.
+- Run your own tests directly with the given command. Never call `state.py`.
+- A golden recorded while another step edits the code it runs comes from
+  `git archive HEAD`, unpacked in your own scratch directory.
+- Name who reads each text you write, and the `file:line` it describes.
 
 ## The one refusal
 
@@ -47,10 +47,10 @@ do not rename anything to make the change fit.
   Codex — one file per call; never a shell heredoc, `sed -i` or a batched edit
   script: the Bash guard refuses a command over 4096 characters naming a guarded
   path or a `state.py` verb.
-- An existing test or golden the brief names as pinning this change is adapted
+- An existing test or golden the goal names as pinning this change is adapted
   before the first run.
 - A text a human or a model reads says what its code does: read the `file:line`
-  the brief cites first.
+  the goal cites first.
 - When the step's files include UI files (Twig templates, `assets/`, CSS, React or Vue
   components) and the `frontend-design` skill is available, load it. The project's existing
   design system outranks the skill's aesthetic direction.

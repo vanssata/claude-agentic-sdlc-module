@@ -4,6 +4,22 @@ Notable changes to RiskRails (npm package `riskrails`). Format: [Keep a Changelo
 
 ## [Unreleased]
 
+### Added
+- A step of the plan file may carry `"tier": "FAST"` for mechanical work or `"BALANCED"` (any case); `state.py steps` shows each step's `effective_tier` and marks an explicit FAST with `[FAST]`, and `start` refuses any other value (`step <id>: "tier" is FAST or BALANCED, not <value>`). Workers run on that tier; a FAST step that returns `BLOCKED`, `NEEDS_CONTEXT` or red tests is sent again once on BALANCED before it counts toward the one-third wave stop, and a BALANCED failure is never retried lower.
+
+- `state.py step-start <id> [--reset]` records that a step was given to a worker (`in_progress`, `started_at`). It refuses an unknown step, a done step, an unfinished `after` and a step already started (exit 1; `--reset` renews `started_at` and keeps the first `tree_before`), and exits 4 while a question is pending. `steps --json` adds `in_progress`, `available_slots` and each step's `started_at`; the `steps` table prints `started`; the batch line of `status` and the handoff adds `· dispatched <ids>`.
+- The planner and `/rr-plan` rule S0, contract first: interfaces, types or fixtures shared by two or more steps go in a step `s0` with `"after": []`, and the steps that use them wait on `["s0"]`, so they run in parallel.
+- `state.py worker-brief --step <id>` prints the brief of one step's worker, at most 8000 bytes: the project's `.ai/agents/implementer.md` (else the installed copy), the project rules and constitution clauses, then the step's allowed files, test command, `after` and the other steps' files as forbidden. It changes no file and prints the same bytes twice.
+- The runtime gate binds a worker to its step. While a step is dispatched, a spawn that names it (Claude Code: first prompt line `RR-STEP: <id>`; Codex: `task_name` `rr_step_<id>`) is recorded in `.ai/state/agent-pending.json`; when the worker starts, `.ai/state/agent-<agent_id>.json` is written and the step's brief is added to its context. A spawn is denied when the named step is unknown, done or not dispatched, when two dispatched steps map to one Codex task name, or while another spawn is still being bound (`spawn it again`; a pending file older than 30 s is replaced). A worker whose brief could not be built is told to return `BLOCKED`. A spawn that names no step is denied only while an agent of the same type is still being bound. Spawns with no step dispatched and `AI_RUNTIME_GATE=off` are unchanged, and an internal error lets the spawn through. The binding is only recorded for now: edits outside the step are not refused yet, and `Bash` writes are not fenced.
+
+### Changed
+- The session no longer writes a worker's brief. It sends the step id (Claude Code: `RR-STEP: <id>` on the first line of the prompt; Codex: `task_name` `rr_step_<id>`) and the row's goal; the hook adds the brief. Antigravity has no hook: the session pastes the output of `state.py worker-brief --step <id>` into the prompt. The rules for a worker (run its own tests directly, never call `state.py`, record a golden from `git archive HEAD`, name the readers of each text) moved from `ai/workers.md` into `ai/agents/implementer.md`. Fixers still get a hand-written brief.
+- Workers run in a sliding window: the session calls `step-start` before it spawns a worker, and when any worker finishes it records `step-done` and fills up to `available_slots` instead of waiting for the slowest worker of a wave. `steps --ready` and `ready` no longer list a started step. Resuming reads `in_progress` and `started_at` instead of `git status`; a lost worker, the FAST to BALANCED retry and a step sent again after `SCOPE_CHANGE_REQUIRED` go through `step-start <id> --reset`. `close` and `close --abandon` delete `.ai/state/agent-*.json`.
+- The timed guard test allows 30 ms instead of 25 ms for an `Edit`, `Write` or `Read` inside the step. The guards did not change.
+
+### Fixed
+- The refusal for a missing test command, the instruction-file blocks, the worker rules and `/rr-build` named `.ai/policies/testing.md` as the place for the test commands; they are read only from `.ai/policies/verification.md`, and the texts now say so.
+
 ## [4.9.0] — 2026-12-16
 
 ### Added
