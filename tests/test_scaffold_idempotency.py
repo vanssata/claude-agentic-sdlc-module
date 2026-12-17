@@ -16,8 +16,6 @@ import subprocess
 import tempfile
 import unittest
 
-TWIN_OF = "test-scaffold-idempotency.sh"
-
 TESTS = os.path.dirname(os.path.abspath(__file__))
 PLUGIN_ROOT = os.path.dirname(TESTS)
 SCAFFOLD = os.path.join(PLUGIN_ROOT, "skills", "ai-init", "scaffold-ai.sh")
@@ -78,6 +76,7 @@ class ScaffoldIdempotencyTest(unittest.TestCase):
                          "every template file but the shipped weight table was copied ($ACTUAL)")
         self.assertFalse(os.path.exists(os.path.join(root, ".ai", "policies", "weight.json")),
                          "A2: the shipped weight table is read from the plugin, never copied into a project")
+        # H1: both split policy files must be present on a fresh scaffold.
         for f in ("AGENTS.md", "policies/weight.project.json", "policies/verification.md",
                   "policies/safety.md", "policies/security.md", "project/overview.md", "state/README.md", "rules/README.md", "VERSION"):
             with self.subTest(".ai/$f exists", f=f):
@@ -117,13 +116,6 @@ class ScaffoldIdempotencyTest(unittest.TestCase):
         self.assertIn("my own notes", read(os.path.join(root, ".ai", "project", "overview.md")),
                       "a hand-edited template is not overwritten")
         self.assertIn("custom", read(os.path.join(root, "CLAUDE.md")), "hand-edited CLAUDE.md content survives")
-
-    def test_fresh_scaffold_creates_both_split_targets(self):
-        """H1: the update's second guard must not cost a fresh tree its templates."""
-        fresh = self.project("fresh")
-        run(SCAFFOLD, fresh)
-        for f in ("policies/verification.md", "policies/weight.project.json"):
-            self.assertTrue(os.path.isfile(os.path.join(fresh, ".ai", f)), f)
 
     def test_ignore_snippet_covers_the_state_ledgers(self):
         # register #33: the dialog's consent.jsonl was matched by no line of the snippet.
