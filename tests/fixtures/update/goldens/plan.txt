@@ -71,7 +71,7 @@ project-update: <ROOT> (dry run, nothing written; --apply to write)
   regenerate? .ai/policies/path-guard.json                    edited here: 8 line(s) of yours are not in the plugin's version (`"_comment": "ours",`; `"deny_patterns": [`; `"\\.vault$",`); drops 3 deny/allow pattern(s); original kept at .ai/reports/project-update-<DATE>/original/.ai/policies/path-guard.json; needs --apply --confirm-delete NAME
   regenerate .ai/policies/safety.md                          unchanged since it was installed
   regenerate .ai/policies/security.md                        unchanged since it was installed
-  regenerate? .ai/policies/testing.md                         edited here: 12 line(s) of yours are not in the plugin's version (`verify_command:      python3 -m unittest discove…`; `step_test_command:   python3 -m unittest {files}`; `# continuation line kept with its field`); original kept at .ai/reports/project-update-<DATE>/original/.ai/policies/testing.md; needs --apply --confirm-delete NAME
+  regenerate? .ai/policies/testing.md                         edited here: 14 line(s) of yours are not in the plugin's version (`verify_command:      python3 -m unittest discove…`; `step_test_command:   python3 -m unittest {files}`; `# continuation line kept with its field`); original kept at .ai/reports/project-update-<DATE>/original/.ai/policies/testing.md; needs --apply --confirm-delete NAME
   regenerate .ai/rules/README.md                             unchanged since it was installed
   regenerate .ai/state/README.md                             unchanged since it was installed
   regenerate .ai/policies/weight.md                          rendered from the weight table

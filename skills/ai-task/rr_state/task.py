@@ -27,7 +27,7 @@ STEP_TIERS = ("FAST", "BALANCED")
 # The commands that work on the task in flight; a task the old surface started
 # refuses them all but close --abandon (route_surface).
 TASK_COMMANDS = {"step-done", "step-start", "ask", "answer", "questions", "approve", "reject", "close", "verify",
-                 "review", "steps", "batch", "choice", "worker-brief"}
+                 "review", "steps", "batch", "choice", "worker-brief", "pre-review", "review-diff"}
 
 
 def apply_defaults(state):

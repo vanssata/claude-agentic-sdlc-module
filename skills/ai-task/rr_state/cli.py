@@ -6,7 +6,7 @@ import argparse
 import os
 
 from rr_state import brief, close, dialog, dialog_cmd, fs, gate, gate_cmd, memory_cmd, note_cmd, policy, questions_cmd
-from rr_state import report_cmd, review, start, steps, storage_cmd, task, verify
+from rr_state import prereview, report_cmd, review, start, steps, storage_cmd, task, verify
 from rr_state import runtime as rr_runtime
 
 # A pending question stops a stage from moving; it never stops a command that
@@ -16,7 +16,8 @@ BLOCKING_COMMANDS = {"step-start", "step-done", "approve", "close", "verify"}
 
 # The commands that change the task. Only these take ownership of it: reading a
 # task from the other runtime, or writing a note about it, is not a handoff.
-MUTATING_COMMANDS = {"step-start", "step-done", "ask", "answer", "close", "start", "verify", "review", "batch", "choice"}
+MUTATING_COMMANDS = {"step-start", "step-done", "ask", "answer", "close", "start", "verify", "review", "batch", "choice",
+                     "pre-review"}
 # What prunes decision.json and mirrors consent.jsonl first (R36.14, R36.24):
 # every command that changes something; status and consent stay read-only.
 DIALOG_SYNC_COMMANDS = MUTATING_COMMANDS | {"approve", "reject", "decision"}
@@ -270,6 +271,13 @@ def main():
     p = sub.add_parser("worker-brief", help="a worker's brief: the prefix every step shares, then this step's suffix")
     p.add_argument("--step", required=True, dest="step_id"); p.add_argument("--json", action="store_true")
     p.set_defaults(func=brief.cmd_worker_brief)
+
+    p = sub.add_parser("pre-review", help="0-token checks before a reviewer: lint, typecheck, scope, weakened tests, skill cap")
+    p.add_argument("--json", action="store_true"); p.set_defaults(func=prereview.cmd_pre_review)
+
+    p = sub.add_parser("review-diff", help="read-only: the diff since the last review pass, incremental or full")
+    p.add_argument("--json", action="store_true"); p.add_argument("--max-bytes", dest="max_bytes")
+    p.set_defaults(func=prereview.cmd_review_diff)
 
     p = sub.add_parser("batch"); p.add_argument("action", choices=["on", "off"])
     p.add_argument("--by", default=""); p.add_argument("--why", default="")

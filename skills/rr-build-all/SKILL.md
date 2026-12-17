@@ -95,7 +95,9 @@ After the last wave, `$STATE step-done <id> && $STATE verify --scope all`. Then 
 
 ## 5. Review, findings fixed as one parallel batch, again until it passes
 
-One `ai-reviewer` at the mode's tier, briefed as `/rr-review` §2 says: the whole diff since the
+`$STATE pre-review` first: exit 2, fix the RED items inside the diff once, run it again; EXISTING
+and WARNING lines go into the brief. Then one `ai-reviewer` at the mode's tier (guarded: 2-3
+parallel by dimension, merged by the session into one pass), briefed as `/rr-review` §2 says: the whole diff since the
 task's base, the task's files, the tests, the last verify log; unbounded "look for" in full
 mode, the security focus when the domain axis is 2. Record it verbatim:
 
@@ -113,7 +115,8 @@ EOF
   BLOCKER, a HIGH or a regression buys an `--after-fix` run.
 - **blockers_open** → every in-scope BLOCKER and HIGH, grouped by file, one fixer per group in
   parallel; `$STATE verify --scope all --after-fix "B1,H1: …"` (red: §4's batch); then
-  **§5 again, a full pass** — a fix batch across many files is a new change, not a scoped one.
+  **§5 again**: `$STATE review-diff` decides a scoped (incremental) or a full pass — a fix batch
+  across many files is usually a new change, which it reports as full.
 
 The fixer brief makes "test first" numbered steps: (1) write the test that pins the finding;
 (2) run it, put its failing line in RESULT as `failing_before:`; (3) fix the code; (4) run it

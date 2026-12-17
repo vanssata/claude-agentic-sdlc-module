@@ -41,12 +41,20 @@ for this task only (`review --unlimited`): the human's pick, or their terminal,
 never yours and never unattended. After it a pass is an ordinary one, with its
 FINDINGS block; without it, never a third pass. A batch task
 (`/rr-build-all`) has its own budget, `batch.review_rounds_max` full passes
-(shipped three): after a `blockers_open` fix batch the next pass is a full one,
+(shipped three): after a `blockers_open` fix batch `review-diff` decides the next pass,
 and the pass past the budget is the human's the same way.
 
-## 2. Brief one `ai-reviewer`
+## 2. Brief the reviewers, pre-review first
 
-Spawn exactly one `ai-reviewer` at the tier above — under Claude Code with
+Before you brief any reviewer, run `$STATE pre-review`: lint, types, scope, weakened tests and
+the SKILL.md line cap, once, for no model tokens. Exit 2 means a RED item inside the diff: fix
+those, at most once per pass, then run it again. EXISTING and WARNING lines go into the brief.
+
+Guarded (and light on a red fact): 2-3 parallel BALANCED `ai-reviewer`s split by dimension
+(`review-economy.md` section 4) in one message; you merge their findings into ONE `$STATE review`
+pass and write their ledger rows once. Full and full_irreversible: one STRONG pass, no scouts.
+
+Spawn each `ai-reviewer` at the tier above — under Claude Code with
 `model: $($STATE profile --tier <TIER>)`; under Codex its agent file's model is
 the tier, so name the tier in the brief. Give it paths, not pasted text:
 
@@ -116,9 +124,10 @@ verdict, each MEDIUM and LOW is one `$STATE memory risk add`
   tree the fix changed — no second review. MEDIUM and LOW: `memory risk add`
   as above; only a BLOCKER, a HIGH or a regression buys an `--after-fix` run.
 - **blockers_open:** fix every BLOCKER and HIGH together, `verify --scope all
-  --after-fix "…"`, then **one scoped re-review** (`/rr-review B1,H1`): brief a fresh `ai-reviewer`
-  with the named findings and the fix's diff only — do they close, and what did
-  the fix introduce — and record it as above. Never one finding, one fix, one
+  --after-fix "…"`, then **one re-review** (`/rr-review B1,H1`); `$STATE review-diff` decides
+  it: mode `incremental` is a scoped one, anything else a full one. Brief a fresh `ai-reviewer`
+  with the named findings and that diff — do they close, and what did the fix introduce — and
+  record it as above. Never one finding, one fix, one
   re-review at a time.
 
 A fixer may answer `DISPUTED: <evidence>` instead of a fix. A disputed finding goes to the

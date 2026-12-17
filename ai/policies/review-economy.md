@@ -45,7 +45,8 @@ where you stopped instead of starting where you started.
 
 ## 2. The evidence ledger
 
-`.ai/reports/<task-id>/review-ledger.md` is append-only and is read by every
+`.ai/reports/<task-id>/review-ledger.md` is append-only, the one exception being
+`state.py pre-review`, which replaces its own `pre-review` rows of the same tree, and is read by every
 review agent before it plans its own work.
 
 ```
@@ -138,7 +139,8 @@ the whole system:
 - the record — does every claim in the plan, the docs and the risk register
   resolve and hold.
 
-Give each the ledger and its own dimension only. Merge the findings yourself.
+Give each the ledger and its own dimension only. The session merges the findings into one
+`state.py review` pass and writes the reviewers' ledger rows once; a reviewer returns its rows.
 This is cheaper *and* better: a reviewer with one job goes deeper into it than a
 reviewer asked to cover everything.
 

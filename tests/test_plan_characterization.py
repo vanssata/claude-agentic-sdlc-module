@@ -116,8 +116,11 @@ class ReleaseBaseline(unittest.TestCase):
                 start, end = b"<!-- riskrails:start -->", b"<!-- riskrails:end -->"
                 block = block[block.index(start):block.index(end) + len(end)]
                 self.assertEqual(digest(block), old["block_sha256"], plan)
+                # An agent's text may change after the release; its model and effort may not.
                 for name, record in old["agents"].items():
-                    self.assertEqual(digest((target / "agents" / name).read_bytes()), record["sha256"], (plan, name))
+                    fields = tomllib.loads((target / "agents" / name).read_text())
+                    defaults = {k: fields[k] for k in ("model", "model_reasoning_effort") if k in fields}
+                    self.assertEqual(defaults, record["defaults"], (plan, name))
                 installed_profile = target / "riskrails/profile.json"
                 installed = json.loads(installed_profile.read_text())
                 installed["plugin_version"] = baseline["release"]
@@ -144,7 +147,11 @@ class ReleaseBaseline(unittest.TestCase):
                                  {"model": "fable[1m]" if fable == "yes" else "opus", "effort": "high"}, key)
                 continue
             if key.split("/")[0:2] not in [["codex", p] for p in ("pro-100", "pro-200", "pro-500")]:
-                self.assertEqual(old, new, key)
+                # An agent's text may change after the release, so its file hash is not compared.
+                def without_hashes(entry):
+                    return dict(entry, agents={n: {k: v for k, v in a.items() if k != "sha256"}
+                                               for n, a in entry["agents"].items()})
+                self.assertEqual(without_hashes(old), without_hashes(new), key)
                 continue
             self.assertEqual(old["settings"]["model"], "gpt-6.2-sol", key)
             self.assertEqual(new["settings"]["model"], "gpt-6.3-astra", key)

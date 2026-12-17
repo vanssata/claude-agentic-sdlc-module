@@ -35,6 +35,8 @@ EVENT_TYPES = [
     "review_budget_lifted",
     # a workers, research or simplify pick, from any answer route or `choice set`.
     "choice_set",
+    # `pre-review`: the checks that run before a reviewer, with their counts.
+    "pre_review",
 ]
 # The types `event` will not write: each is the record of an authorization or a
 # lifecycle decision, and is emitted by the transition that made it. `event` is

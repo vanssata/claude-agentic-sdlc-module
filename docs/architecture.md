@@ -231,7 +231,7 @@ to git only in a project that shares its record (`state.py memory enable
 `state.py storage migrate --to <mode> --apply`).
 
 The commands, by group: `start` (with `--amend`, `--mode --by`, `--plan-file`,
-`--batch`), `step-start` (records that a worker got the step; `--reset` renews it), `step-done`, `steps`, `worker-brief --step <id>` (prints the worker's brief, at most 8000 bytes: the implementer contract, then the step's block), `batch`, `verify`, `review`, `close`;
+`--batch`), `step-start` (records that a worker got the step; `--reset` renews it), `step-done`, `steps`, `worker-brief --step <id>` (prints the worker's brief, at most 8000 bytes: the implementer contract, then the step's block), `batch`, `verify`, `pre-review` (lint, types, scope, weakened tests before a reviewer is briefed; replaces its own ledger rows), `review`, `review-diff` (read-only: whether a re-review covers the incremental diff or the whole one), `close`;
 `approve`, `reject`; `weight`, `status`, `handoff`; `ask`, `answer`,
 `questions`, `decision`, `consent`; `event` (the hooks' channel, which refuses
 the forgeable types); `profile`; `recall` and `memory`. A task started by an

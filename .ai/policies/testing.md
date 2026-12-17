@@ -115,8 +115,12 @@ prints a warning. With no `ran_pattern`, or a log the pattern does not match, th
 measured and nothing changes. Only the log's tail is read.
 
 `lint_command` and `typecheck_command` are read by the deterministic sensors,
-never by a model. They decide, together with the test run, whether a light-mode change
-can skip its model review (`state.py close` measures them). A **missing** line is
+never by a model: `state.py pre-review` runs them before a review, and they decide,
+together with the test run, whether a light-mode change can skip its model review
+(`state.py close` measures them). `lint_command` may hold `{files}` or `{files:<glob>}`,
+replaced by the task's changed files (no match: not applicable); without it the command
+runs whole. `typecheck_command` always runs whole. Only a failure naming a file of the
+task's diff blocks; the others are recorded as one existing risk. A **missing** line is
 `unavailable` and keeps the review; only the literal `none`, written by a human,
 says the project has no such tool. Read the exact line from the project's
 config files (`package.json`, `composer.json`, `pyproject.toml`, `Makefile`), and

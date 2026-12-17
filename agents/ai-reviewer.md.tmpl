@@ -32,8 +32,15 @@ Spend what you save on the parts nobody has probed yet.
 
 In a database storage mode these files are not on disk: read the ledger with
 `state.py storage doc show --task <task-id> --name review-ledger.md`, the task with
-`state.py storage export --task <task-id> --what task.md`, and write your ledger rows back
+`state.py storage export --task <task-id> --what task.md`, and a lone reviewer writes its ledger rows back
 with `state.py storage doc put --task <task-id> --name review-ledger.md --from -`.
+One of several parallel reviewers does not write the ledger: it returns its rows in its report
+under `## LEDGER ROWS`, and the session writes them once (a parallel put of the whole document
+loses rows).
+
+On a re-review run `state.py review-diff --json` yourself, as you run `state.py storage doc`:
+mode `incremental` means review its `diff` only, any other mode the whole diff. The ledger rows
+and the session's probes still bind you.
 
 Rows written by `sensors.py` are measurements, not opinions, and each names the
 tree it was taken on: the suite's result, the linter and type checker, the diff

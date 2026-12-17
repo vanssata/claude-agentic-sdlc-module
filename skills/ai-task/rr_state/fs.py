@@ -1,6 +1,6 @@
 """The store: where the state, the session, the journal and the logs live, and the clock, the root search and the one subprocess runner.
 
-shell: ENTRY, read_task_doc, read_inside, now, now_ms, find_root, find_root_quiet, die, state_path, remove_state, read_session, safe_sensor, find_docs_root, questions_path, read_lines, run_text, read_text, current_tree, ensure_logs, log_path, store_handoff, remove_handoff, db_for, dbx, txn, doc_target, task_in_db, put_doc, state_exists, read_state, write_state
+shell: ENTRY, read_task_doc, write_task_doc, read_inside, now, now_ms, find_root, find_root_quiet, die, state_path, remove_state, read_session, safe_sensor, find_docs_root, questions_path, read_lines, run_text, read_text, current_tree, ensure_logs, log_path, store_handoff, remove_handoff, db_for, dbx, txn, doc_target, task_in_db, put_doc, state_exists, read_state, write_state
 core: session_path, journal_path, _split_files, SLUG_RE, one_line, handoff_path, decision_path, ledger_path, logs_dir, task_md_path
 """
 
@@ -322,6 +322,23 @@ def read_task_doc(root, task_id, name):
         if data is not None:
             return data.decode("utf-8", "replace")
     return read_inside(root, os.path.join(".ai", "reports", task_id, name))[0]
+
+
+def write_task_doc(root, task_id, name, text):
+    """Store a task document: the database's docs table when the project is in a db mode, else the file
+    .ai/reports/<task_id>/<name>; a path that resolves outside the project is refused (read_inside's rule)."""
+    data = text.encode("utf-8")
+    if db_for(root) is not None:
+        dbx(root, "doc_put", task_id, name, data)
+        return
+    path = os.path.join(root, ".ai", "reports", task_id, name)
+    if not os.path.realpath(path).startswith(os.path.realpath(root) + os.sep):
+        die("%s resolves outside the project: not written" % os.path.join(".ai", "reports", task_id, name))
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = "%s.%d.tmp" % (path, os.getpid())
+    with open(tmp, "wb") as fh:
+        fh.write(data)
+    os.replace(tmp, path)
 
 
 def read_inside(root, rel):

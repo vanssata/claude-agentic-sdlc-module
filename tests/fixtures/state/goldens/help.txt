@@ -1,18 +1,22 @@
 $ state.py --help
 exit 0
 --- stdout
-usage: state.py [-h] [--root ROOT] [--runtime {claude,codex,antigravity}] {step-start,step-done,ask,answer,choice,questions,handoff,profile,weight,event,approve,reject,close,start,steps,worker-brief,batch,verify,review,status,decision,consent,recall,memory,note,storage} ...
+usage: state.py [-h] [--root ROOT] [--runtime {claude,codex,antigravity}] {step-start,step-done,ask,answer,choice,questions,handoff,profile,weight,event,approve,reject,close,start,steps,worker-brief,pre-review,review-diff,batch,verify,review,status,decision,consent,recall,memory,note,storage} ...
 
 Task state for /rr-build — the small, machine-readable record of one task.
 
 positional arguments:
-  {step-start,step-done,ask,answer,choice,questions,handoff,profile,weight,event,approve,reject,close,start,steps,worker-brief,batch,verify,review,status,decision,consent,recall,memory,note,storage}
+  {step-start,step-done,ask,answer,choice,questions,handoff,profile,weight,event,approve,reject,close,start,steps,worker-brief,pre-review,review-diff,batch,verify,review,status,decision,consent,recall,memory,note,storage}
     step-start          mark a step as handed to a worker: it leaves 'steps
                         --ready'
     choice              the workers, research, simplify and architect picks
                         (docs/sdlc/specs/parallel-light-workers.md)
     worker-brief        a worker's brief: the prefix every step shares, then
                         this step's suffix
+    pre-review          0-token checks before a reviewer: lint, typecheck,
+                        scope, weakened tests, skill cap
+    review-diff         read-only: the diff since the last review pass,
+                        incremental or full
     recall              what the record holds about these files, within a
                         token budget
     memory              the compact project record (docs/local-memory.md)
@@ -315,6 +319,27 @@ options:
   -h, --help      show this help message and exit
   --step STEP_ID
   --json
+--- stderr
+
+$ state.py pre-review --help
+exit 0
+--- stdout
+usage: state.py pre-review [-h] [--json]
+
+options:
+  -h, --help  show this help message and exit
+  --json
+--- stderr
+
+$ state.py review-diff --help
+exit 0
+--- stdout
+usage: state.py review-diff [-h] [--json] [--max-bytes MAX_BYTES]
+
+options:
+  -h, --help            show this help message and exit
+  --json
+  --max-bytes MAX_BYTES
 --- stderr
 
 $ state.py batch --help

@@ -42,6 +42,8 @@ Usage:
   state.py step-done <id>                a multi-step guarded or full task
   state.py steps  [--ready] [--json]     the steps, their status and after; --ready prints the next wave
   state.py worker-brief --step ID [--json]  a worker's brief, at most 8000 bytes: shared prefix, then the step's suffix
+  state.py pre-review [--json]        0-token checks before a reviewer; exit 2 on any RED, rows into review-ledger.md
+  state.py review-diff [--json] [--max-bytes N]  read-only: the diff since the last review pass, incremental or full
   state.py batch  on|off --by WHO [--why TEXT]   off: the standard loop and budgets from here (anyone);
                                          on: lowers the rigor — the human's, in their own terminal
   state.py status [--json]               what /rr-status prints

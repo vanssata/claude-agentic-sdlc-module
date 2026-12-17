@@ -36,6 +36,14 @@ usually a review that read the diff instead of the system.
   most, three findings at most, each titled `padding:` and naming what to
   delete.
 
+## Ledger and re-review
+
+One of several parallel reviewers does not write the ledger: it returns its rows in its report
+under `## LEDGER ROWS`, and the session writes them once (a parallel put of the whole document
+loses rows). On a re-review run `state.py review-diff --json` yourself: mode `incremental`
+means review its `diff` only, any other mode the whole diff. The ledger rows and the
+session's probes still bind you.
+
 ## Boundary
 
 In light and guarded mode — the mode the brief names — the review's inputs are
