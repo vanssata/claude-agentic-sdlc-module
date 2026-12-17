@@ -516,6 +516,30 @@ class TestRecorder(HookCase):  # pylint: disable=too-many-public-methods  # one 
         self.assertEqual((pick["at"], pick["expires_at"]), ("2026-10-28T12:00:00Z", "2026-10-28T12:02:00Z"))
         self.assertEqual(self.s.ledger(), [dict({"v": 1}, **line) for line in lines])
 
+    def test_desktop_single_select_shape(self):
+        """D62/D63 (2026-12-17, desktop app): a single-select answered as
+        {"questions": [...], "answers": {<question>: <label>}} records its pick,
+        an em-dash label and one cut at 100 characters alike. The lock that day
+        was the wrapped settle (TestDecisionGate.test_wrapped_way_out_allowed)."""
+        cut = ("A — keep the template edit; change both ReleaseBaseline tests to compare an agent's model and "
+               "effort, no")
+        for did, label in (("D63", "A — Simplify"), ("D62", cut)):
+            with self.subTest(decision=did):
+                options = [("choice", "Not now — leave it pending"), ("choice", label), ("choice", "B — Skip")]
+                made = dict(decision(did, "Simplify the change before close?", "Q2", options), kind="choice")
+                for option, text in zip(made["options"], ("nothing runs", "Simplify", "Skip")):
+                    option["description"] = text
+                self.s.decide(made)
+                sent = dialog.dialog_payload([made], "claude")
+                payload = json.loads(json.dumps(spike("claude/ask-single")))
+                payload["tool_use_id"] = "toolu_" + did
+                payload["tool_input"] = sent
+                payload["tool_response"] = {"questions": sent["questions"],
+                                            "answers": {sent["questions"][0]["question"]: label}}
+                picks = [line for line in dialog.record(self.s.root, "claude", payload, NOW)
+                         if line["type"] == "pick"]
+                self.assertEqual([(p["decision"], p["option"], p["label"]) for p in picks], [(did, 2, label)])
+
     def test_multi_select_picks_in_offered_order(self):
         self.multi_decision()
         payload = relabel(spike("claude/ask-multi"), {"A": SAFE, "B": "git commit -m x -- a.py", "C": PUSH},
@@ -971,6 +995,75 @@ class TestDecisionGate(HookCase):  # pylint: disable=too-many-public-methods  # 
         self.assertEqual(self.guard(tool="AskUserQuestion", tool_input=self.sent()), ("allow", ""))
         self.pick(COMMIT)
         self.assertEqual(self.guard(COMMIT), ("allow", ""))
+
+    def test_wrapped_way_out_allowed(self):
+        """D62/D63: the session ran `cd <root>; <state.py> decision settle --id D62 2>&1 | tail -3` and was
+        denied with the text that names settle as the way out. One leading `cd <dir>` (`;` or `&&`) and
+        trailing `2>&1` / `| tail|head [-n] N` are peeled; the rest of the rule is unchanged."""
+        self.open(COMMIT)
+        home = "python3 $HOME/.claude/skills/ai-task/state.py"
+        root = self.s.root
+        os.makedirs(os.path.join(root, "a b"))
+        os.makedirs(os.path.join(root, "nested", ".ai"))
+        for command in ("cd %s; %s decision settle --id D62 2>&1 | tail -3" % (root, home),
+                        "cd %s && %s decision settle --id D1" % (root, self.STATE),
+                        "cd 'a b' && %s decision show" % self.STATE,
+                        "cd . && %s decision show" % self.STATE,
+                        "%s decision fallback --id D63 --why 'the dialog hook did not record it' 2>&1 | tail -6"
+                        % home,
+                        self.STATE + " decision settle --id D1 2>&1",
+                        self.STATE + " decision show | head -n 5",
+                        self.STATE + " decision show | head -n5",
+                        self.STATE + " decision show 2>&1 | tail -20",
+                        self.STATE + " decision show | tail"):
+            with self.subTest(command=command):
+                self.assertEqual(self.guard(command), ("allow", ""))
+        for command in ("cd x; %s decision show; ls" % self.STATE,
+                        "cd x; rm -rf a.py",
+                        "cd x && %s decision open --kind commit" % self.STATE,
+                        "cd x && cd y && %s decision show" % self.STATE,
+                        "cd x y; %s decision show" % self.STATE,
+                        "cd $(pwd); %s decision show" % self.STATE,
+                        "cd x || %s decision show" % self.STATE,
+                        "cd x & %s decision show" % self.STATE,
+                        self.STATE + " decision show | sh",
+                        self.STATE + " decision show | tail -3 a.py",
+                        self.STATE + " decision show | tail -f",
+                        self.STATE + " decision show > out.txt",
+                        self.STATE + " decision show 2>&1 | tail -3 | sh",
+                        self.STATE + " decision show 2>&1 2>&1",
+                        self.STATE + " decision show; cd x",
+                        "ls; " + self.STATE + " decision show",
+                        # Review M1: a cd that leaves the gate's root (another .ai/, outside, missing) is not peeled.
+                        "cd nested; %s decision show" % self.STATE,
+                        "cd nested/.ai && %s decision show" % self.STATE,
+                        "cd /; %s decision show" % self.STATE,
+                        "cd %s/missing; %s decision show" % (root, self.STATE),
+                        "cd ~; %s decision show" % self.STATE,
+                        "cd n*; %s decision show" % self.STATE,
+                        # Review L1: a bare number is tail's or head's file argument.
+                        self.STATE + " decision show | tail 3",
+                        self.STATE + " decision show | head 20"):
+            with self.subTest(command=command):
+                verdict, reason = self.guard(command)
+                # Review L2: the decision gate is what denies, not a later check.
+                self.assertEqual(verdict, "deny")
+                self.assertTrue(reason.startswith("DECISION_PENDING D1"), reason)
+                self.assertFalse(dialog.decision_command(command, root, root))
+
+    def test_wrapped_way_out_is_linear(self):
+        """The peel runs on every call while a decision is open: 200 KB of padding stays under 100 ms."""
+        pad = " " * 200000
+        for command in ("cd" + pad + "x;" + self.STATE + " decision show",
+                        "cd x" + pad + "&& " + self.STATE + " decision show",
+                        self.STATE + " decision show" + pad + "|" + pad + "tail" + pad + "-n" + pad + "3",
+                        self.STATE + " decision show" + " 2>&1" * 40000,
+                        self.STATE + " decision show" + "|" * 200000,
+                        "cd '" + "a" * 200000 + " &&" + self.STATE + " decision show"):
+            with self.subTest(size=len(command)):
+                t0 = time.monotonic()
+                dialog.decision_command(command, self.s.root, self.s.root)
+                self.assertLess(time.monotonic() - t0, 0.1)
 
     def test_dialog_input_must_match(self):
         self.open(COMMIT)

@@ -22,6 +22,7 @@ Notable changes to RiskRails (npm package `riskrails`). Format: [Keep a Changelo
 
 ### Fixed
 - The refusal for a missing test command, the instruction-file blocks, the worker rules and `/rr-build` named `.ai/policies/testing.md` as the place for the test commands; they are read only from `.ai/policies/verification.md`, and the texts now say so.
+- While a dialog decision was open, the decision gate let `state.py decision show|settle|fallback` through only as a bare command. An agent that ran it as `cd <dir>; … decision settle --id D<n> 2>&1 | tail -3` was denied with the text that names settle as the way out, and every tool stayed locked until the human settled it from their own terminal. The human's pick had been recorded. The gate now strips one leading `cd <dir>` (`;` or `&&`), a trailing `2>&1` and one trailing `| tail` or `| head` (`-N` or `-n N`) before it checks the command. The `cd` is stripped only when its target is in the same project, the one whose `.ai/` holds the open decision. Anything else beside the command is still denied.
 
 ## [4.9.0] — 2026-12-16
 

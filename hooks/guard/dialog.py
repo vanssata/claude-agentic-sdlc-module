@@ -45,6 +45,9 @@ LABEL_FORBIDDEN = (";", "&", "|", "\n", "\r", "`", "$(", "<", ">")
 # state.py's own patterns, ASCII only: a label the hook accepts state.py accepts.
 INTERPRETER_RE = re.compile(r"^python3?$")
 INTERPRETER_FLAG_RE = re.compile(r"^-[IS]+$")
+# decision_command's wrapping: one `cd <word>` before (a bare word or one single-quoted), a tail|head after.
+WRAP_CD_RE = re.compile(r"[ \t]*cd[ \t]+('[^'\n]*'|[^\s;&|'\"`$<>()\\*?\[\]{}~!#]+)[ \t]*(?:;|&&)[ \t]*")
+WRAP_PIPE_RE = re.compile(r"(?:tail|head)(?:[ \t]+(?:-n[ \t]*\d{1,6}|-\d{1,6}))?")
 PUSH_REF_RE = re.compile(r"^[A-Za-z0-9._/-]+$")
 NPX_PACKAGE_RE = re.compile(r"^riskrails@[0-9A-Za-z.+-]+$")
 BATCH_ON = {"--by": True, "--why": False}   # `batch on` options, each at most once; True = required. rr_state/labels.py keeps the same table
@@ -733,9 +736,43 @@ def guarded(command):
                 or (("state.py" in command or "STATE" in command) and HUMAN_VERB_RE.search(command)))
 
 
-def decision_command(command):
+def gate_root_of(target, cwd, root):
+    """True when `cd <target>` from cwd lands where the nearest .ai/ is root's: a cd
+    the next call carries over must not take the gate to another project (review M1)."""
+    try:
+        d = os.path.realpath(os.path.join(cwd or os.getcwd(), target))
+        if not os.path.isdir(d):
+            return False
+        while not os.path.isdir(os.path.join(d, ".ai")):
+            parent = os.path.dirname(d)
+            if parent == d:
+                return False
+            d = parent
+        return d == os.path.realpath(root)
+    except (OSError, ValueError):           # a NUL in the path, a vanished cwd
+        return False
+
+
+def decision_command(command, root, cwd):
     """`[python3 [-I…]] <…/state.py | $STATE> [--root X] decision show|settle|
-    fallback …` as one simple command: the third thing the gate lets through."""
+    fallback …` as one simple command: the third thing the gate lets through.
+    One leading `cd <dir> ;|&&` and a trailing `2>&1` and/or `| tail|head [-n] N`
+    are peeled first (D62/D63: an agent wraps its commands so); nothing else may
+    stand beside it. The cd only when it stays under the gate's root (gate_root_of)."""
+    if "decision" not in command:
+        return False
+    lead = WRAP_CD_RE.match(command)
+    if lead:
+        if not gate_root_of(lead.group(1).strip("'"), cwd, root):
+            return False
+        command = command[lead.end():]
+    # The trailing peel is by hand, linear: a regex searched to the end is quadratic on padding.
+    head, bar, pipe = command.rstrip().rpartition("|")
+    if bar and WRAP_PIPE_RE.fullmatch(pipe.strip()):
+        command = head
+    command = command.rstrip()
+    if command.endswith("2>&1") and command[-5:-4].isspace():
+        command = command[:-4]
     if any(c in command for c in LABEL_FORBIDDEN):
         return False
     try:

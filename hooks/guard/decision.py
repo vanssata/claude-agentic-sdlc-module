@@ -122,7 +122,7 @@ def gate(ctx, root):                        # pylint: disable=too-many-locals
     command = (b_bytes(ctx.payload.bash_command()).decode("utf-8", "replace").strip()
                if ctx.payload.tool == "Bash" else "")
     # The way out stays open even when the automatic fallback cannot run.
-    if command and dialog.decision_command(command):
+    if command and dialog.decision_command(command, root, raw.get("cwd")):
         raise Allow()
     offer = dialog.unanswered_offer(ledger, session, call, ids)
     if offer:
