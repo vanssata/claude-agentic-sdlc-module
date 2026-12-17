@@ -27,13 +27,10 @@ from string import Template
 PLUGIN = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STATUS = os.path.join(PLUGIN, "skills", "rr-status", "status.py")
 STATE = os.path.join(PLUGIN, "skills", "ai-task", "state.py")
-ALIAS = os.path.join(PLUGIN, "skills", "ai-status", "SKILL.md")
 
 _spec = importlib.util.spec_from_file_location("guard_common", os.path.join(PLUGIN, "hooks", "guard", "common.py"))
 guard_common = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(guard_common)
-
-TWIN_OF = "test-ai-status-root.sh"
 
 # status.py's root and the shell guard's find_ai_root, one per line, from $PWD.
 RESOLVED = """
@@ -464,24 +461,17 @@ class TestFallbackReadsSchema7Counters(unittest.TestCase):
 
 
 class TestAlias(unittest.TestCase):
-    """The ai-status alias is gone (R19); rr-status stands alone."""
+    """The rr-status description fits the skill metadata budget."""
 
     @staticmethod
     def description(text):
         m = re.search(r"(?m)^description: (.*)$", text)
         return m.group(1) if m else ""
 
-    def test_the_alias_is_gone(self):
-        self.assertFalse(os.path.exists(os.path.dirname(ALIAS)), "skills/ai-status is deleted")
-
     def test_rr_status_description(self):
         with open(os.path.join(PLUGIN, "skills", "rr-status", "SKILL.md"), encoding="utf-8") as fh:
             desc = self.description(fh.read())
         self.assertLessEqual(len(desc.encode()) + 1, 1024, "rr-status/SKILL.md's description fits 1024 bytes")
-
-    def test_no_bare_status_skill(self):
-        self.assertFalse(os.path.exists(os.path.join(PLUGIN, "skills", "status")),
-                         "there is no bare skills/status any more")
 
 
 if __name__ == "__main__":

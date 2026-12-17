@@ -31,6 +31,9 @@ Notable changes to RiskRails (npm package `riskrails`). Format: [Keep a Changelo
 - The installer keeps a previously selected Pro tier when the login reports only `pro`. If it cannot determine the plan, it asks for one or stops before writing in `--yes` mode. Pass `--codex-plan` to choose explicitly.
 - **Upgrade** with `npx riskrails@4.9.0` to update installed profiles. Run `/rr-setup --update` for project templates. On Codex, trust changed hooks again in `/hooks`.
 
+### Fixed
+- Installer tests now isolate Claude CLI detection from the host’s installed tools and decode UTF-8 menu markers across terminal reads. The wizard test reads one byte at a time to reproduce the split. Installer behavior is unchanged.
+
 ## [4.8.0] — 2026-12-14
 
 This release includes the changes since 4.6.0. The 4.7.0 release did not reach npm.
