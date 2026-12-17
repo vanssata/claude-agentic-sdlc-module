@@ -573,7 +573,7 @@ class TestRuntimeGate(unittest.TestCase):  # pylint: disable=too-many-public-met
         rc, _ = self.gate(self.g, "wibble")
         self.assertEqual(rc, 2, "an unknown command exits 2")
         with open(SRC_GATE, encoding="utf-8") as fh:
-            self.assertNotIn('"deny"', fh.read(), "the gate has no deny path")
+            self.assertNotIn('"deny"', fh.read(), "the entry has no deny path: step_bind.py holds the only one")
 
     def test_14_parallel_hooks_do_not_lose_each_others_writes(self):
         ls = self.tmp + "/lock-state.json"

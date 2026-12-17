@@ -9,7 +9,7 @@ refuses.
 | `ai-guard.py` | both | `PreToolUse` on every tool (Claude matcher `*`, Codex `.*`) | one process, four checks in order — **decision**, **git**, **paths**, **scope**; the first refusal wins |
 | `cap-large-read.py` | Claude | `PreToolUse:Read` | refuses an unbounded `Read` of a large file |
 | `context-guard.py` | both | `UserPromptSubmit`, `PreCompact`, `SessionStart` (`startup\|resume\|clear\|compact`); Claude also `Notification:auth_success` | measures the context, snapshots before a compaction, injects the handoff at session start, records the session, checks plan drift |
-| `runtime-gate.py` | both | `PreToolUse` / `PostToolUse` on `Agent` (Codex `^Agent$\|spawn_agent$`), `SubagentStart`, `SubagentStop`; Claude with Fable also `StopFailure`; the statusline | reroutes the top model during an outage, asks before an EXPERT launch or past the fan-out, records the quota |
+| `runtime-gate.py` | both | `PreToolUse` / `PostToolUse` on `Agent` (Codex `^Agent$\|spawn_agent$`), `SubagentStart`, `SubagentStop`; Claude with Fable also `StopFailure`; the statusline | reroutes the top model during an outage, asks before an EXPERT launch or past the fan-out, records the quota; binds a worker to its step and adds the step's brief |
 | `dialog-gate.py` | both | `PostToolUse:AskUserQuestion` (Codex `request_user_input`), `Stop` | records the human's picks from the runtime's own dialog; holds the turn while a decision is open |
 | `project-scaffold.sh` | Claude | `Setup:init` | creates `docs/sdlc/` and the runtime layout on `/init`; never overwrites |
 | `memory-pre-push.py` | both | a git `pre-push` hook, not a runtime hook | validates the compact record before it travels (`docs/local-memory.md`) |
@@ -288,7 +288,8 @@ in.
   and creates nothing. With no notes, or a missing, corrupt, oversized or
   newer-version file, nothing is added and the output is as before.
 - **`SubagentStart`** (`runtime-gate.py`, both runtimes): a subagent gets the
-  same rules without the pointer. On Codex the "model unavailable" message
+  same rules without the pointer, and a worker bound to a step also gets its
+  brief (see "Step binding" under runtime-gate). On Codex the "model unavailable" message
   and the rules are sent together.
 - **`Notification:auth_success`** (Claude): after a login, checks whether the
   account's plan drifted from the installed profile and opens the
@@ -330,6 +331,29 @@ around the statusline: `runtime-gate.py statusline --context --line` by default
   shows the gate, `clear` re-enables the top model early and empties the agent
   count, `quota --json` prints the record with its `stale` and `resets_at`
   fields.
+- **Step binding** (`hooks/guard/step_bind.py`), only while a step of the
+  task in flight is dispatched (`started_at` set, not done). The session names
+  the step in the spawn: on Claude Code the first line of the prompt is
+  `RR-STEP: <id>`; on Codex `task_name` is `rr_step_<id>` (the id lower-cased,
+  every other character `_`). `PreToolUse` of the spawn writes
+  `.ai/state/agent-pending.json` (`task_id`, `step_id`, `agent_type`, `at`);
+  `SubagentStart` turns it into `.ai/state/agent-<agent_id>.json` (`task_id`,
+  `step_id`) and adds the output of `state.py worker-brief --step <id>` to the
+  worker's context. If the brief cannot be built, the worker is told to reply
+  `BLOCKED` with the reason. If a pending binding of the task cannot be
+  claimed (another agent type, an unusable agent id, the step no longer
+  dispatched, the binding file not written), the starting agent gets a note:
+  if it was sent to do a step, it replies `BLOCKED`; otherwise it ignores it. A spawn is denied when: the named step is not a
+  step of the task; it is done or not dispatched; two dispatched steps map to
+  one Codex task name; another spawn is still being bound (a pending file
+  younger than 30 s: "spawn it again"); or the pending file cannot be created.
+  An older pending file is replaced. A spawn that names no step, or is made by
+  a subagent, is never bound; it is denied only while an agent of the same type
+  is still being bound. With no step dispatched every spawn passes, without a
+  brief. Any internal error fails open, and `AI_RUNTIME_GATE=off`
+  turns the binding off with the rest. The binding is only recorded for now:
+  the scope guard does not read the agent files yet, so a worker is not
+  refused an edit outside its step, and `Bash` writes are not fenced.
 - State lives in `<home>/state/runtime-gate.json`; `AI_RUNTIME_GATE=off`
   disables the hook. Only the `AI_RUNTIME_GATE*` names are read; the 3.x
   gate variables of the Fable and Codex hooks are ignored.

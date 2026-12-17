@@ -5,7 +5,7 @@ shell: BLOCKING_COMMANDS, MUTATING_COMMANDS, DIALOG_SYNC_COMMANDS, memory_parser
 import argparse
 import os
 
-from rr_state import close, dialog, dialog_cmd, fs, gate, gate_cmd, memory_cmd, note_cmd, policy, questions_cmd
+from rr_state import brief, close, dialog, dialog_cmd, fs, gate, gate_cmd, memory_cmd, note_cmd, policy, questions_cmd
 from rr_state import report_cmd, review, start, steps, storage_cmd, task, verify
 from rr_state import runtime as rr_runtime
 
@@ -264,6 +264,10 @@ def main():
 
     p = sub.add_parser("steps"); p.add_argument("--ready", action="store_true")
     p.add_argument("--json", action="store_true"); p.set_defaults(func=steps.cmd_steps)
+
+    p = sub.add_parser("worker-brief", help="a worker's brief: the prefix every step shares, then this step's suffix")
+    p.add_argument("--step", required=True, dest="step_id"); p.add_argument("--json", action="store_true")
+    p.set_defaults(func=brief.cmd_worker_brief)
 
     p = sub.add_parser("batch"); p.add_argument("action", choices=["on", "off"])
     p.add_argument("--by", default=""); p.add_argument("--why", default="")

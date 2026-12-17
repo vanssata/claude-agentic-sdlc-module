@@ -1,6 +1,6 @@
 """The store: where the state, the session, the journal and the logs live, and the clock, the root search and the one subprocess runner.
 
-shell: ENTRY, now, now_ms, find_root, find_root_quiet, die, state_path, remove_state, read_session, safe_sensor, find_docs_root, questions_path, read_lines, run_text, read_text, current_tree, ensure_logs, log_path, store_handoff, remove_handoff, db_for, dbx, txn, doc_target, task_in_db, put_doc, state_exists, read_state, write_state
+shell: ENTRY, read_task_doc, read_inside, now, now_ms, find_root, find_root_quiet, die, state_path, remove_state, read_session, safe_sensor, find_docs_root, questions_path, read_lines, run_text, read_text, current_tree, ensure_logs, log_path, store_handoff, remove_handoff, db_for, dbx, txn, doc_target, task_in_db, put_doc, state_exists, read_state, write_state
 core: session_path, journal_path, _split_files, SLUG_RE, one_line, handoff_path, decision_path, ledger_path, logs_dir, task_md_path
 """
 
@@ -311,6 +311,32 @@ def decision_path(root):
 
 def ledger_path(root):
     return os.path.join(root, ".ai", "state", "consent.jsonl")
+
+
+def read_task_doc(root, task_id, name):
+    """Text of a task document, or None. The database first when it holds the task, then the file
+    .ai/reports/<task_id>/<name> (plan.md is a file in both storage modes); a file that resolves
+    outside the project is not read."""
+    if db_for(root) is not None:
+        data = dbx(root, "doc_get", task_id, name)
+        if data is not None:
+            return data.decode("utf-8", "replace")
+    return read_inside(root, os.path.join(".ai", "reports", task_id, name))[0]
+
+
+def read_inside(root, rel):
+    """(text, skipped): the file's text, or None when it is absent; skipped is True for a file that
+    resolves outside the project, which is never read."""
+    path = os.path.join(root, rel)
+    if not os.path.lexists(path):
+        return None, False
+    if not os.path.realpath(path).startswith(os.path.realpath(root) + os.sep):
+        return None, True
+    try:
+        with open(path, "rb") as fh:
+            return fh.read(1 << 20).decode("utf-8", "replace"), False
+    except OSError:
+        return None, False
 
 
 def run_text(root, argv):

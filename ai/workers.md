@@ -44,22 +44,24 @@ steps are ready together.
 Dispatch one subagent per ready step, at most `available_slots` of `steps --json` at once (`cap` there is the
 total, where it comes from and what clamped it; it already holds the project's `batch.parallel`) — under
 Claude Code a `general-purpose` agent with `model:` set to the model of that step's `effective_tier`; under Codex a
-spawn with no agent named, on that model. FAST for mechanical steps (a plan step marked `"tier": "FAST"`). Its brief is the implementer contract,
-`agents/implementer.md` in the shared tree, filled in:
+spawn with no agent named, on that model. Use FAST for mechanical steps (a plan step marked `"tier": "FAST"`). The session sends only the step id and the
+row's goal, nothing else; the brief is not written by hand:
 
-- **Goal** — the row's text from the plan. **Allowed files** — the step's files, nothing else.
-  **Forbidden files** — every other step's files, "another implementer holds them".
-  **Required behaviour / behaviour that must not change** — from the row and the spec.
-  **Required tests** — the step's tests.
-- Its own tests, run directly: `step_test_command` from `.ai/policies/verification.md` with the
-  step's tests in place of `{files}`. **A subagent never calls `state.py`** — one state file,
-  one writer, this session.
-- It names who reads each text the step writes and the `file:line` that text describes.
-- It lists the tests and goldens that pin what the step changes: "adapt them before the
-  first run".
-- A characterization golden recorded while another step of the same wave edits the code it
-  runs comes from `git archive HEAD`, unpacked into the implementer's own scratch directory.
-- It returns `## RESULT`, or `## SCOPE_CHANGE_REQUIRED`, or `## QUESTIONS_NEEDED`.
+- Claude Code: the first line of the prompt is `RR-STEP: <id>`, the goal follows.
+- Codex: `task_name` is `rr_step_<id>` (the id lower-cased, every other character `_`); the message is the goal.
+- The hook binds the worker to the step and adds the brief (`state.py worker-brief`) to its context: the
+  contract `agents/implementer.md` and the step's block. `step-start <id>` comes first.
+- A refused spawn ("spawn it again") is repeated. A worker whose brief could not be built, or that could not be bound to its step, returns `BLOCKED`;
+  repeat the spawn after the reason is fixed, with `step-start <id> --reset`.
+- With no step dispatched, a spawn that names a step passes unbound and gets no brief: never skip `step-start`.
+- Antigravity has no such hook: the session runs `$STATE worker-brief --step <id>` and pastes its output into
+  the prompt.
+- Required behaviour, behaviour that must not change, the tests and goldens that pin the change and who reads
+  each text are not in the brief: they come from the goal lines, which name them, or from the contract.
+- A worker runs its own tests directly and never calls `state.py`: one state file, one writer, this session.
+  It returns `## RESULT`, or `## SCOPE_CHANGE_REQUIRED`, or `## QUESTIONS_NEEDED`.
+
+A fixer has no step, so its brief is still written by hand (§5).
 
 As each worker returns, in this session:
 

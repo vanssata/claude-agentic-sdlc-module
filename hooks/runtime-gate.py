@@ -39,8 +39,15 @@ Budgets (from <home>/riskrails/profile.json; no profile, no budget):
 A rewrite made while a task is in flight is journaled as `model_fallback`
 through that project's state.py.
 
-A record expires on its own. The gate never denies, always exits 0, and any
-error inside it fails open: the call goes through unchanged.
+Step binding (guard/step_bind.py; only while a step of the task in flight is dispatched):
+  PreToolUse:Agent   a spawn naming its step (prompt line `RR-STEP: <id>` on Claude Code, task_name
+                     `rr_step_<id>` on Codex) writes .ai/state/agent-pending.json; it is denied when the
+                     step is unknown, done or not dispatched, or another spawn is still being bound
+  SubagentStart      binds the agent: .ai/state/agent-<agent_id>.json, and adds the output of
+                     `state.py worker-brief --step <id>` to the worker's context
+
+A record expires on its own. The gate always exits 0, any error inside it fails open (the call
+goes through unchanged), and it denies only a spawn that breaks the step binding.
 
   runtime-gate.py status | quota [--json] | clear | set <seconds> [reason]
                   | statusline [--context] [--then <cmd>]
@@ -77,6 +84,7 @@ try:
     from guard.runtime_line import SL_RESET, context_line, emit, second_line
     from guard.runtime_quota import quota
     from guard.runtime_store import RESPONSE, active, hhmm, load, locked, mark, save, subagent_start
+    from guard.step_bind import bind_spawn, bind_start
 except ImportError:                             # a partial copy without guard/runtime_*.py: fail open
     if __name__ == "__main__":
         sys.exit(0)
@@ -86,7 +94,13 @@ CFG.ENTRY = os.path.abspath(__file__)
 
 
 def pre_tool_use(payload):
-    """The reroute first, then the budgets; each fails open on its own."""
+    """The step binding first (a denied spawn is neither rerouted nor counted), then the reroute and
+    the budgets; each fails open on its own."""
+    try:
+        if bind_spawn(payload):
+            return
+    except Exception:  # pylint: disable=broad-exception-caught
+        pass
     for step in (claude_pre_tool_use if CFG.RUNTIME == "claude" else codex_pre_tool_use, budget_pre_tool_use):
         try:
             step(payload)
@@ -94,12 +108,22 @@ def pre_tool_use(payload):
             pass
 
 
+def step_start(payload):
+    """The step binding on SubagentStart; subagent_start does not guard its handlers, and a failure
+    here must not stop the project rules from being added."""
+    try:
+        bind_start(payload)
+    except Exception:  # pylint: disable=broad-exception-caught
+        pass
+
+
 # ------------------------------------------------------------------ entry points
 HANDLERS = {
     "claude": {"PreToolUse": pre_tool_use, "PostToolUse": claude_post_tool_use,
-               "StopFailure": claude_stop_failure, "SubagentStart": subagent_start},
+               "StopFailure": claude_stop_failure,
+               "SubagentStart": lambda payload: subagent_start(payload, step_start)},
     "codex": {"PreToolUse": pre_tool_use, "PostToolUse": codex_post_tool_use,
-              "SubagentStart": lambda payload: subagent_start(payload, codex_missed_reroute),
+              "SubagentStart": lambda payload: subagent_start(payload, step_start, codex_missed_reroute),
               "SubagentStop": codex_subagent_stop},
 }
 

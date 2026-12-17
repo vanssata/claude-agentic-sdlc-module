@@ -273,6 +273,27 @@ def normalise(text, project, ids):
     return TREE.sub("<HASH>", ISO.sub("<TS>", text))
 
 
+class TestWorkerBriefInBothStores(Case):
+    """worker-brief reads plan.md from the file in both modes (R2): the two stores give the same bytes."""
+
+    def brief(self, project):
+        steps = [{"id": "s1", "files": ["src/a.py"], "tests": [], "after": []},
+                 {"id": "s2", "files": ["src/b.py"], "tests": [], "after": []}]
+        project.write("plan.json", json.dumps(steps))
+        project.write("plan.md", "# Plan\n\n## Global constraints\n\nKeep it small.\n")
+        project.ok("start", "--goal", "tweak", "--workflow", "feature", "--files", "src/a.py,src/b.py", "--tests", "t",
+                   "--plan-file", os.path.join(project.root, "plan.json"), "--plan-doc",
+                   os.path.join(project.root, "plan.md"), *ZERO)
+        out = project.ok("worker-brief", "--step", "s1").stdout
+        return normalise(out, project, [re.search(r"^task: (\S+)", out, re.M).group(1)])
+
+    def test_global_constraints_and_the_bytes_are_equal(self):
+        files, db = self.brief(self.project()), self.brief(self.project(DB_LOCAL))
+        self.assertIn("Keep it small.", files)
+        self.assertIn("Keep it small.", db)
+        self.assertEqual(db, files)
+
+
 class TestR20SameBytesInBothStores(Case):
     def collect(self, project):
         project.light_task()
