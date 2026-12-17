@@ -215,6 +215,22 @@ reason. Globs use extended-glob syntax. The answer is never to reword the
 write: widen the task in place with `state.py start --amend --files "+<path>"
 --why "…"`, which is journaled, or leave the file for its own task.
 
+Per step, by agent. While a step of the task is dispatched (`started_at` set,
+not done), an edit from a subagent (its payload carries `agent_id`) is checked
+against the agent's binding `.ai/state/agent-<agent_id>.json`, which the runtime
+gate writes when the worker starts (see Step binding). A bound worker may edit
+only its own step's `files` and `tests`. A file of another open step is refused
+with `owned by another step (<ids>)`; any other file is refused with
+`SCOPE_CHANGE_REQUIRED` and the step's list; a step with no files refuses every
+edit. It fails closed: an unbound subagent, an unusable agent id, an unreadable
+binding, a binding of another task, and an unknown or done step all give
+`SCOPE_CHANGE_REQUIRED`, which names the spawn form (`RR-STEP: <id>` as the
+first prompt line in Claude Code, `task_name` `rr_step_<id>` in Codex). The
+main session (no `agent_id`), Antigravity and a task with no dispatched step
+keep the task-wide scope above, unchanged, and no subprocess is added. Limits:
+`Bash` writes are not read by the scope check, and a worker in its own linked
+worktree is not fenced.
+
 ## The decision check — while a decision is open
 
 The first check `ai-guard.py` runs, on every tool, and only when the dialog
@@ -365,9 +381,8 @@ around the statusline: `runtime-gate.py statusline --context --line` by default
   a subagent, is never bound; it is denied only while an agent of the same type
   is still being bound. With no step dispatched every spawn passes, without a
   brief. Any internal error fails open, and `AI_RUNTIME_GATE=off`
-  turns the binding off with the rest. The binding is only recorded for now:
-  the scope guard does not read the agent files yet, so a worker is not
-  refused an edit outside its step, and `Bash` writes are not fenced.
+  turns the binding off with the rest. The scope check reads the binding
+  (see "The scope check"); `Bash` writes are not fenced.
 - State lives in `<home>/state/runtime-gate.json`; `AI_RUNTIME_GATE=off`
   disables the hook. Only the `AI_RUNTIME_GATE*` names are read; the 3.x
   gate variables of the Fable and Codex hooks are ignored.

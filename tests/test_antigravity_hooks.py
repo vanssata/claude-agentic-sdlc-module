@@ -178,6 +178,22 @@ class TestAntigravityAiGuard(unittest.TestCase):
                     tool_name, {key: os.path.join(self.root, "src", "allowed.py")}, cwd=self.root))
                 self.assertEqual((rc, out), (0, ""))
 
+    def test_a_dispatched_step_leaves_the_task_wide_scope(self):
+        state_path = os.path.join(self.root, ".ai", "state", "state.json")
+        with open(state_path, encoding="utf-8") as fh:
+            state = json.load(fh)
+        state["steps"] = [{"id": "s1", "files": ["src/other.py"], "tests": [], "status": "in_progress",
+                           "started_at": "t"}]
+        with open(state_path, "w", encoding="utf-8") as fh:
+            json.dump(state, fh)
+        for extra in ({}, {"agent_id": "ag1"}):
+            payload = ag_payload("write_file", {"Path": os.path.join(self.root, "src", "allowed.py")}, cwd=self.root)
+            payload.update(extra)
+            self.assertEqual(self.run_guard(payload), (0, ""))
+            payload = ag_payload("write_file", {"Path": os.path.join(self.root, "src", "other.py")}, cwd=self.root)
+            payload.update(extra)
+            self.assertEqual(ag_decision(self.run_guard(payload)[1])[0], "deny")
+
     def test_workspace_paths_fallback_when_cwd_absent(self):
         rc, out = self.run_guard(ag_payload(
             "edit_file", {"Path": "src/other.py"}, workspacePaths=[self.root]))

@@ -14,6 +14,7 @@ expanded against the process's working directory, a word that matches nothing
 staying as written.
 """
 import os
+import re
 
 from guard.common import (Deny, JqError, abs_path, b_bytes, bytes_b, chomp_all, find_ai_root,
                           herestring_lines, is_file, is_jq_string, jq_iter, jq_raw, jq_tostring,
@@ -326,6 +327,93 @@ def read_state(path, body=None):
     return step_id, task_id, chomp_all(allowed), chomp_all(forbidden), chomp_all(reason)
 
 
+# ------------------------------------------------------------------ per-step scope (WP2)
+
+_AGENT_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")      # the same shape guard/step_bind.py binds under
+_SCR = text_to_b("SCOPE_CHANGE_REQUIRED — ")
+
+
+def _to_b(value):
+    """A JSON value with every string as bstr, like the legacy reader."""
+    if isinstance(value, str):
+        return text_to_b(value)
+    if isinstance(value, list):
+        return [_to_b(v) for v in value]
+    if isinstance(value, dict):
+        return {k: _to_b(v) for k, v in value.items()}
+    return value
+
+
+def _state_doc(state, body):
+    """(task id, open steps) as bstr, from the file or the `state` slot's body; (None, []) when unreadable."""
+    loaded = load_json_file(state) if body is None else parse_stream(body.decode("utf-8", "replace"))
+    doc = next((d for d in (loaded[0] if loaded is not None else ()) if isinstance(d, dict)), {})
+    steps = doc.get("steps")
+    steps = [_to_b(s) for s in steps if isinstance(s, dict) and isinstance(s.get("id"), str)
+             and s.get("status") != "done"] if isinstance(steps, list) else []
+    return _to_b(doc.get("task_id")), steps
+
+
+def _step_files(step):
+    return [x for key in ("files", "tests") if isinstance(step.get(key), list)
+            for x in step[key] if isinstance(x, str) and x.strip()]
+
+
+def _bound_step(root, agent_id, task, steps, dispatched):
+    """The open step the agent is bound to by .ai/state/agent-<id>.json, or a Deny (R6: closed)."""
+    rel = ".ai/state/agent-%s.json" % agent_id
+    bound = None
+    if _AGENT_ID.fullmatch(agent_id):
+        loaded = load_json_file(root + "/" + rel)
+        if loaded is not None and loaded[1] and len(loaded[0]) == 1 and isinstance(loaded[0][0], dict):
+            bound = _to_b(loaded[0][0])
+    if bound is not None and bound.get("task_id") == task:
+        for step in steps:
+            if step["id"] == bound.get("step_id"):
+                return step
+    raise Deny(_SCR + "this agent is not bound to a step of task %s: %s is "
+               "missing, unreadable, names another task, or names a step that is unknown or done (dispatched: %s).\n\n"
+               "Start the agent for one step: first prompt line `RR-STEP: <id>` in Claude Code, `task_name` "
+               "`rr_step_<id>` in Codex. Do not edit until the agent is bound to a step."
+               % (task, rel, ", ".join(s["id"] for s in dispatched)))
+
+
+def _check_bound(ctx, root, state, body):
+    """Per-step scope for a subagent: True when handled (allowed), False to fall through to the
+    task-wide check (no dispatched step); raises Deny otherwise."""
+    p = ctx.payload
+    task, steps = _state_doc(state, body)
+    dispatched = [s for s in steps if s.get("started_at")]     # as guard/step_bind.py dispatched()
+    if not dispatched:
+        return False
+    step = _bound_step(root, p.agent_id, task, steps, dispatched)
+    allowed = _step_files(step)
+    glob = Glob(ctx.loc)
+
+    def hit(rel, patterns):
+        return any(glob.match(rel, x) or glob.match(rel, x.rstrip("/") + "/*") for x in patterns)
+
+    for f in p.target_paths():
+        if not f:
+            continue
+        a = abs_path(f, p.cwd)
+        rel = a[len(root) + 1:] if a.startswith(root + "/") else a
+        if hit(rel, allowed):
+            continue
+        owners = [s["id"] for s in steps if s is not step and hit(rel, _step_files(s))]
+        if owners:
+            raise Deny(_SCR + "%s is owned by another step (%s) of task %s, "
+                       "not by step %s that this agent is bound to.\n\nStop, report SCOPE_CHANGE_REQUIRED and let the "
+                       "planner move the file; do not edit another step's files."
+                       % (rel, ", ".join(owners), task, step["id"]))
+        listed = "".join("  - %s\n" % x for x in allowed) or "  (this step names no files)\n"
+        raise Deny(_SCR + "%s is outside step %s of task %s.\n\n"
+                   "Allowed for this step:\n%s\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this "
+                   "file is needed, and let the planner amend the step. See .ai/policies/safety.md."
+                   % (rel, step["id"], task, listed))
+    return True
+
+
 # ------------------------------------------------------------------ the check
 
 def linked_root(cwd, primary):
@@ -361,6 +449,8 @@ def check(ctx):
         return
     if p.is_antigravity and os.environ.get("AI_PROJECT_ROOT"):
         root = linked_root(p.cwd, root)
+    if p.agent_id and _check_bound(ctx, root, state, body):
+        return
     glob = Glob(ctx.loc)
 
     def match_glob(subject, patterns):

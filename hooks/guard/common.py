@@ -364,6 +364,7 @@ class Payload:
         self.is_antigravity = False
         self.command = ""
         self.command_ok = False
+        self.agent_id = ""
         v = self.values[0] if len(self.values) == 1 else None
         if _is_antigravity_payload(v):
             self._init_antigravity(v)
@@ -377,6 +378,9 @@ class Payload:
             elif isinstance(ti, dict) and _plain(ti.get("command")):
                 self.command = chomp_all(_sh(ti.get("command")))
                 self.command_ok = True
+            agent_id = v.get("agent_id")
+            if isinstance(agent_id, str):
+                self.agent_id = text_to_b(agent_id)
             # R36 (7d1): what binds a dialog pick to its session; empty when absent.
             for name in ("session_id", "transcript_path", "tool_use_id"):
                 setattr(self, name, chomp_all(_sh(v.get(name))))
