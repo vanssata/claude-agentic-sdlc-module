@@ -71,7 +71,8 @@ Rows a human owns, or small tasks a review left behind. Each names its record.
 | Memory M1, M9 | task (bugfix) | `memory_compact.py` loses or mis-attributes a journal line over 4 KB (`{"truncated": true}`); `export` skips the repair of a sealed key with a missing entry | `.ai/reports/T-2026-10-28-011/task.md`, review pass 2 |
 | Dialog OQs | spec | an API-key account: its own `profiles/api.json` or `unsupported`; plan drift is per user while the dialog switch is per project; `window_seconds` 120 against pre-commit hooks that run before the push | `docs/sdlc/specs/command-choice-dialog.md`, §Open questions |
 | Shared policy texts | task (docs) | `ai/policies/model-routing.md` and `ai/policies/review-economy.md` still describe tiers T0–T6, `pipeline_profile` and `risk-tiers.json`; the project files were rewritten by the redesign, the shared ones were not | this file, 2026-10-30 |
-| Routing hooks under the path guard | task | `runtime-gate.py` and `context-guard.py` are not protected by name the way the three guards' configuration is | README, Known risks; WP5 OQ3 |
+| Three hooks under the path guard | task | `context-guard.py`, `dialog-gate.py` and `cap-large-read.py` are not protected by name the way the three guards' configuration is | README, Known risks; WP5 OQ3 |
+| MCP tools under the guards | task | MCP tools pass the git, path and scope checks — only the decision check reads them | `docs/known-risks.md`, "MCP tools pass the git, path and scope checks" |
 
 ## 3. Open risks in the record
 
