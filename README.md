@@ -6,7 +6,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-d2f878?labelColor=101210)](LICENSE)
 
 **Let an AI agent work on your legacy production code without the agent
-widening its own scope, reading a production secret, force-pushing or
+widening its scope silently, reading a production secret, force-pushing or
 deploying.**
 
 **RiskRails** (`riskrails`) is a plugin for **Claude Code, Codex and Google Antigravity with Gemini**, built for

@@ -134,10 +134,13 @@ Write the body from `.ai/reports/<task-id>/task.md` — no new opinion:
 - open risks: the ones this task recorded or closed with `state.py memory risk
   add|close`, by rkey (`state.py memory risks` lists them).
 
-Suggest the commit command — `git add` of the task's files and its
-`.ai/reports/<task-id>/` (in packages mode also `.ai/memory/`, which holds the
-task's record — the pre-push check refuses a closed task without it), then
-`git commit` with that body — for the human to run. You never merge or deploy; you commit, push or
+Suggest the commit command for the human to run: `git add` of the task's files,
+plus `.ai/reports/<task-id>/` (in packages mode also `.ai/memory/`) only where git
+does not ignore it — `git check-ignore -q <path>`, one path at a time, exits 1.
+Both are ignored by default, and `git add` of an ignored path fails. They are
+shared in the `files-shared-full` storage mode or after `state.py memory enable
+--share git`; then, in packages mode, the pre-push check refuses a closed task
+without them. Then `git commit` with that body. You never merge or deploy; you commit, push or
 approve only as the command the human picked in the dialog (§2), verbatim, once.
 
 ## 4. Pending questions

@@ -21,9 +21,16 @@ refuses.
 All of them read the tool payload on stdin and print nothing when they allow.
 A refusal is a JSON decision on stdout with exit 0, so the runtime shows the
 reason and the agent can answer it. Every hook fails **open** on an internal
-error — a broken hook never locks a session — with two deliberate exceptions
-that fail closed: the git consent rule when the consent ledger cannot be read,
-and `state.py approve` from an agent. The hooks run with `python3 -I -S`, so a
+error — a broken hook never locks a session. These deliberate exceptions fail
+closed:
+
+- the git consent rule, when the consent ledger cannot be read;
+- `state.py approve` from an agent;
+- spawning a worker bound to a step, when its binding file cannot be created;
+- `memory-pre-push.py`, a git `pre-push` hook, not a runtime hook: it exits 3
+  and stops the push when the validator itself fails.
+
+The hooks run with `python3 -I -S`, so a
 module planted in the working directory is never imported.
 
 ## Two runtimes, one set of rules
@@ -50,7 +57,10 @@ matching tool call. That makes it defence-in-depth against an ordinary mistake:
 reading `.env` to check a value, editing one file too many, a `--force` typed
 out of habit. It is **not a security boundary**. A process that wants to get
 past it can build the command from variables, pipe through base64 or use a tool
-that is not on the hook path. The real backstops are server-side branch
+that is not on the hook path. An MCP tool is on the hook path, but the git,
+path and scope checks skip it; only the decision check reads it (see
+[known-risks.md](known-risks.md), "MCP tools pass the git, path and scope
+checks"). The real backstops are server-side branch
 protection, secrets kept off the developer machine and human review of every
 diff. Each accepted gap is written down in [known-risks.md](known-risks.md).
 

@@ -110,6 +110,27 @@ configuration.
 **Status.** Open; `ROADMAP.md` §2.
 **Source.** WP5 OQ3; `hooks/ai-path-guard-defaults.json`.
 
+## MCP tools pass the git, path and scope checks
+
+**Risk.** An MCP tool (any `mcp__…` tool a project connects) runs through
+`ai-guard.py`, but only the decision check reads it. The git consent rule, the
+path guard and the scope guard read the built-in tools only
+(`hooks/ai-guard.py:35-40`). An MCP server that can write files, run commands,
+merge or deploy is not stopped by them.
+**Why it stays.** The checks read the payload shape of the built-in tools (a
+command line, a file path); an MCP tool's arguments have no fixed shape, and a
+project chooses its own servers. The threat model is the one of the first
+entry, "The guards are a tripwire, not a sandbox" (`.ai/policies/safety.md`).
+**Limits.** `close` still measures every changed file against the task's files,
+so a file an MCP tool changed inside the repository shows up at close. While a
+decision is open, the decision check holds MCP tools too.
+**What to do.** Keep deploy and merge MCP servers off, or read-only, in
+projects run under RiskRails.
+**Status.** Open; `ROADMAP.md` §2.
+**Source.** The 2026-12-17 survey (task
+T-2026-12-17-1949-bring-stale-docs-in-line); `hooks/ai-guard.py`,
+`settings.common.json`.
+
 ## The compaction snapshot runs `git` in the working directory
 
 **Risk.** Before a compaction, `context-guard.py` runs `git branch

@@ -2,16 +2,17 @@
 
 Where a project's riskrails record lives, and what of it git sees. The full design is in
 `docs/sdlc/specs/storage-modes.md`; the work is planned in `docs/sdlc/plans/storage-modes.md`.
-This page describes what is built so far.
+This page describes the modes as built in 4.5.0.
 
 ## Status
 
 | Part | State |
 |---|---|
-| `skills/ai-task/rr_store.py`, the storage core (WP1) | built; nothing calls it yet |
-| `state.py storage …`, the DB backend, the hooks, memory, `.gitignore`, `/rr-setup`, Postgres (WP2–WP10) | planned |
+| `skills/ai-task/rr_store.py`, the storage core (WP1) | built; released in 4.5.0 |
+| `state.py storage show\|export\|set\|migrate\|sync\|doc`, the DB backend, the hooks, memory, the `.gitignore` block, `/rr-setup` rounds S and S2, Postgres sync (WP2–WP10) | built; released in 4.5.0 |
 
-Until those parts land, every project runs the default mode, which is today's behaviour.
+A project with no `.ai/policies/storage.json` runs the default mode, which behaves as before 4.5.0
+(byte for byte as in 4.4.0).
 
 ## The modes
 
