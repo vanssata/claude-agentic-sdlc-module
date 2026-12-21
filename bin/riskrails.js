@@ -2023,6 +2023,7 @@ function homePlan(home, shipped, names, snippet) {
   const rec = readHomeJSON(path.join(home, 'riskrails/profile.json'));
   const baseline = modelUpdate.previousBaseline(readJSON(path.join(SRC, 'bin/model-defaults.json')), rec, runtime)
     || (!rec && unpublishedBaseline(home, runtime, names));
+  const legacy = rec && baseline && baseline !== rec.managed;
   if (!rec && runtime === 'claude') snippet = baseline.settings || {};
   const managedText = isFile(text) ? read(text) : null;
   const block = managedText?.match(/<!-- riskrails:start -->[\s\S]*?<!-- riskrails:end -->/g);
@@ -2032,7 +2033,17 @@ function homePlan(home, shipped, names, snippet) {
     if (!lexists(path.join(home, f))) return false;
     if (!f.startsWith('agents/')) return true;
     const name = path.basename(f), expected = baseline?.agents?.[name]?.sha256 || baseline?.agents_sha256?.[name];
-    if (expected && isFile(path.join(home, f)) && modelUpdate.digest(read(path.join(home, f)), HOME) === expected) return true;
+    const file = path.join(home, f);
+    if (expected && isFile(file) && (!legacy || !isLink(file))) {
+      const content = read(file);
+      if (legacy) {
+        // The 4.8.0 catalog rendered AI_SHARED under $HOME/<runtime>.
+        // Only the selected installation's path can stand for that token.
+        const shared = path.join(home, 'riskrails/ai');
+        const normalized = content.replace(shared, `<HOME>/${runtime}/riskrails/ai`);
+        if (!content.includes('<HOME>') && modelUpdate.digest(normalized) === expected) return true;
+      } else if (modelUpdate.digest(content, HOME) === expected) return true;
+    }
     keptAgents.push(`${f}: ownership cannot be established or it was edited; left as it is`);
     return false;
   });
