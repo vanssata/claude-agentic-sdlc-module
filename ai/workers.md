@@ -14,7 +14,11 @@ agents never run above BALANCED.
 When adaptive dispatch is enabled, obtain the runtime's current free worker slots
 and pass the count and comma-separated active step IDs only for this invocation:
 `RR_FREE_WORKER_SLOTS=<count> RR_ACTIVE_WORKER_STEPS=<ids> $STATE steps --json`.
-For a single scope use `task` as its active ID. Use `dispatch.steps` in order and its BALANCED tier and limit.
+For a single scope use `task` as its active ID. When `dispatch.action` is `workers`, use
+`dispatch.steps` in order, its limit and its `BALANCED` tier for every selected implementer.
+This tier takes precedence over each step's `effective_tier`. For example, selected steps
+with `effective_tier` values `FAST` and `BALANCED` both run on `BALANCED`. When `dispatch`
+is absent, those steps run on their respective `effective_tier` values.
 Recheck free slots and the decision before each launch, after every `step-done`
 and after a failure. `pause` waits for its reason; `session` keeps implementation
 in the coordinator; `replan` returns to planning with the recorded reason, evidence
@@ -59,8 +63,10 @@ steps are ready together.
 
 Dispatch one subagent per ready step, at most `available_slots` of `steps --json` at once (`cap` there is the
 total, where it comes from and what clamped it; it already holds the project's `batch.parallel`) — under
-Claude Code a `general-purpose` agent with `model:` set to the model of that step's `effective_tier`; under Codex a
-spawn with no agent named, on that model. Use FAST for mechanical steps (a plan step marked `"tier": "FAST"`). The session sends only the step id and the
+Claude Code a `general-purpose` agent with `model:` set to the selected tier's model; under Codex a
+spawn with no agent named, on that model. Use `dispatch.tier` when adaptive dispatch selects workers,
+otherwise use the step's `effective_tier`. Without adaptive dispatch, use FAST for mechanical steps
+(a plan step marked `"tier": "FAST"`). The session sends only the step id and the
 row's goal, nothing else; the brief is not written by hand:
 
 - Claude Code: the first line of the prompt is `RR-STEP: <id>`, the goal follows.
@@ -93,7 +99,7 @@ As each worker returns, in this session:
   running workers finish, nothing new is dispatched; the human answers, and
   `/rr-build-all --resume` goes on from the handoff.
 
-A FAST step that fails with `BLOCKED`, `NEEDS_CONTEXT` or red tests is sent again once on
+A step run on FAST that fails with `BLOCKED`, `NEEDS_CONTEXT` or red tests is sent again once on
 BALANCED, and only a failure of that retry counts toward the third. A BALANCED failure is never
 retried lower.
 
