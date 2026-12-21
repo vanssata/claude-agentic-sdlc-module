@@ -108,3 +108,12 @@ A. Run deep research for this stage
 B. Skip it
 X. Other — answer as `X: <text>`
 [Answer]: B — by ikakarov via picker at 2026-12-16T15:02:05Z
+
+## Q14. Which model designs worker-efficiency-and-context? The architect agent runs on gpt-6.3-astra (the plan's strongest) or on gpt-6.2-sol (STRONG).
+asked: 2026-12-21T10:59:40Z · stage: intent · by: choice ask
+key: architect
+A. The strongest model for this task
+B. The STRONG model for this task
+C. The strongest model for this task, and make it this project's default
+X. Other — answer as `X: <text>`
+[Answer]: C — by ikakarov via picker at 2026-12-21T11:00:32Z

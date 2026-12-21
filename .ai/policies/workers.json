@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "workers": "ask",
+  "research": "ask",
+  "simplify": "ask",
+  "architect": "on",
+  "workers_level": null
+}
