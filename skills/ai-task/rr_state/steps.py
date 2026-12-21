@@ -132,12 +132,20 @@ def adaptive_dispatch(root, state, settings, cap):
     choice = choices.resolve("workers", "build", settings, choices.box_of(state), free_plan)
     if not batch and choice["ask"]:
         return result
-    ready = task.ready_steps(state)
+    # A resumed coordinator may not see every reservation in the runtime snapshot.
+    runtime_ids = os.environ.get("RR_ACTIVE_WORKER_STEPS", "").split(",")
+    active_ids = set(map(str.strip, runtime_ids)) - {""}
+    active_ids.update(s["id"] for s in task.dispatched_steps(state))
+    ready = [s for s in task.dispatchable_steps(state) if s["id"] not in active_ids]
+    active = [s for s in state.get("steps") or [] if s["id"] in active_ids]
     numbered = bool(state.get("steps"))
+    session = not batch and choice["value"] != "on"
+    if session and active:
+        ready = task.independent_steps(ready, sensors.scope_match, active) if sensors else []
     if numbered and not ready:
         result["reason"] = "no_ready_step"
         return result
-    if not batch and choice["value"] != "on":
+    if session:
         result.update(action="session", reason="workers_off", steps=[ready[0]["id"]] if ready else [])
         return result
     try:
@@ -146,7 +154,6 @@ def adaptive_dispatch(root, state, settings, cap):
         free = max(0, free)
     except ValueError:
         free = 0
-    active_ids = {s.strip() for s in os.environ.get("RR_ACTIVE_WORKER_STEPS", "").split(",") if s.strip()}
     mode_limit = 1 if mode == "light" or (mode == "guarded" and (score or 0) <= 4) else 3 if mode == "guarded" else cap["n"]
     limit = min(max(0, mode_limit - len(active_ids)), max(0, cap["n"] - len(active_ids)), free)
     if not limit:
@@ -162,9 +169,7 @@ def adaptive_dispatch(root, state, settings, cap):
             scope = (step.get("files") or []) + (step.get("tests") or [])
             if diff is not None and not any(sensors.scope_any(d["path"], scope) for d in diff):
                 clean.append(step)
-        active = [s for s in state.get("steps", []) if s["id"] in active_ids]
-        selected = task.independent_steps([s for s in clean if s["id"] not in active_ids],
-                                          sensors.scope_match, active)[:limit]
+        selected = task.independent_steps(clean, sensors.scope_match, active)[:limit]
         if not selected:
             result["reason"] = "no_ready_step"
             return result
