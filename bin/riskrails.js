@@ -1491,6 +1491,9 @@ function prepareModelUpdate(runtime, home, profile, proposed, agentDir, blockFil
     return result;
   };
   const oldKeys = leaves(baseline?.settings), newKeys = leaves(proposed), liveKeys = leaves(current);
+  // The merged allowlist includes local models that the managed profile must not claim.
+  if (runtime === 'claude' && !plan.conflicts.length && Object.hasOwn(newKeys, 'availableModels'))
+    newKeys.availableModels = plan.merged.availableModels;
   for (const key of new Set([...Object.keys(oldKeys), ...Object.keys(newKeys)]))
     out(`   ${key}: ${JSON.stringify(liveKeys[key] ?? null)} -> ${JSON.stringify(newKeys[key] ?? null)}`);
   if (profile.tiers) for (const [role, tier] of Object.entries(profile.tiers))
