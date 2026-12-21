@@ -264,6 +264,14 @@ contract, one file per ChatGPT plan — session model and effort, thread cap,
 Both the agent renderer and the config merge read it, so there is one place to
 change a Codex routing decision. [routing.md](routing.md) has the tables.
 
+## Project survey files
+
+On a new project, `/rr-setup` writes the survey to `.ai/project/context.md`,
+`rules.md` and `known-risks.md`. The initial assessment remains separate.
+Existing projects can keep their ten files. Preview the optional migration
+with `/rr-setup --consolidate`. Applying it backs up the originals under
+`.ai/local/backup/project-<ts>/`. See [how to migrate and resume](project-update.md#consolidating-a-legacy-survey).
+
 ## What loads on every turn
 
 Context length is the running cost: an always-loaded instruction file is

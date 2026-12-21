@@ -41,6 +41,35 @@ installed (`skills/project-update/history/`, built from git by
 `tools/build-template-history.py`; the shared files keep only their hashes
 there). That is how the update tells files apart.
 
+## Consolidating a legacy survey
+
+New projects keep the survey in `.ai/project/context.md`, `rules.md` and
+`known-risks.md`. The initial assessment stays separate. If the project has
+`overview.md` and lacks `context.md`, setup and update preserve the legacy
+layout. Updating alone never migrates the survey.
+
+1. Finish any active task. Run `/rr-setup --consolidate` to preview the
+   source files, omitted unedited templates and any proposed replacements.
+2. Run `/rr-setup --consolidate --apply` to back up the originals under
+   `.ai/local/backup/project-<ts>/`. The manifest records SHA-256 hashes.
+   The command writes context and rules from the copies, then removes only
+   matching legacy sources. Review any retained changes manually. The risks,
+   assessment and other project files stay in place.
+3. If interrupted, run `/rr-setup --consolidate --resume` to continue from
+   the manifest. Keep the backup until you have checked the result.
+
+For a `replace?` row, inspect the existing target first. To authorize replacement,
+run `python3 ~/.codex/skills/rr-setup/setup.py consolidate --apply --confirm-replace "Your Name"`
+in your own terminal at the project root, substituting your name and using
+`~/.claude` for Claude Code. Merge any needed text from the reported backup
+afterwards. When replacing an existing target, consolidation also keeps the
+file it moved as `held-context.md` or `held-rules.md` in the backup. If an
+editor saves during replacement, check both the held file and the project
+file for edits before following the recovery instructions.
+
+To roll back, save later edits separately and restore the original
+files from that backup, removing only the newly created targets.
+
 ## How a file is updated
 
 | The project file is | What happens |

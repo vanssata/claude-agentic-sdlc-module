@@ -84,7 +84,7 @@ project-update: aborted at create .ai/policies/coding.md: .ai/policies/coding.md
 ##### files of the project tree after the run
 a0407ffa0983094e8bae38c36e9e5a0c61dd8c66238a05945c4ceca1261ef67f  - .gitignore
 b15ee7730d9b1aa76f08f9fd39eb393c5c54847a19b4d09c7cf6a48d8b3fe798  - CLAUDE.md
-7bae90789625d6fb9071ecb412d14a8d1eb0bc5659d8d284c4eaf213e1b5de56  - .ai/AGENTS.md
+c0d81d489014036b9b7951067df02ec682b4dde15edf25ac296f064b4df9fa09  - .ai/AGENTS.md
 a1fb50e6c86fae1679ef3351296fd6713411a08cf8dd1790a4fd05fae8688164  - .ai/VERSION
 8da9942c50c3ea5bb538c9753a21ac09e50ba9324ba9c22858370d59a7784921  - .ai/local/memory/config.json
 3772d96afbca09c03e7d58b3e6ef014f39e8a84898c28b04cebfa58e386e4d42  - .ai/memory/notes.md
@@ -98,16 +98,10 @@ f8da1b5bee76b5b0c8ed831e76336a7694acaa46b80b041e1ad58fa0c93e531b  - .ai/policies
 1fe215bdd21b1d4761fd72392e3141ff56880c8c1ea13d8056713d15cfb96262  - .ai/policies/verification.md
 2f6bfa6ae620c1f0d6c2003d3dc60de493333caac3dabd7055ce9863add94ac0  - .ai/policies/weight.md
 466b88a9f466be8801bb4104135fa12f9454abcc115f38fe9bbdcecebfcf6ad5  - .ai/policies/weight.project.json
-449273200dfec2a56885c881ff34d40e8ecc00da53c24c2d09b7fbeb1004d255  - .ai/project/architecture.md
-ab13c708e91c1de2adbc9ccdb1caec5c320197708bcaaa6d5cfd30c18a7dac34  - .ai/project/business-rules.md
-0ec82daa4a17bcd5bf9d4df20ce90fd09312d3d439f7064baf7c8dd77a6c44fc  - .ai/project/dependencies.md
-d9abea96dbe584fd77c27d5ed0523eb20d048f2d146e4909d16b2a7948db38c5  - .ai/project/glossary.md
+0b8f373e2c87666a6d0128b4c8e1f6c119d64bbfa2fa1d92b962b893ee52491a  - .ai/project/context.md
 ba14a457e83f9dde65e4190fdfab83b912f7398c1442a2a1cb3d89bfac741cf3  - .ai/project/initial-assessment.md
-1c2c3e5bbb132a152163ebeb678d57f0f7162a56ea92b84acc43cd2dedd4a935  - .ai/project/integrations.md
 1b554eff73a270086f8cf8cba73f7d9ce162c6b6b9c288b822db36841b8a9228  - .ai/project/known-risks.md
-1987654b78c747f378109dbde1d51c4f31fd0eabc878ff16b3bcfaeaf99c8ff4  - .ai/project/legacy.md
-ab0ce5062b41aaff12b0525d56b42de6b9dee9ce9e1de2938f72675435013c6a  - .ai/project/modules.md
-0b8f373e2c87666a6d0128b4c8e1f6c119d64bbfa2fa1d92b962b893ee52491a  - .ai/project/overview.md
+78d4da80dbca737c00cf5ca8f8839ae4c35efb23ddbb66b670eacc69d19652b8  - .ai/project/rules.md
 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  - .ai/reports/.gitkeep
 0ac4f79efae700b5f4c9b6285a078b8dbb7ed52b6a5e834c458b0bdd79f528ff  - .ai/reports/T-2026-01-01-0001/task.md
 e504529519a371892838725f8b89b5d32e3300e345bcbf2643a3a1a48434b3dd  - .ai/rules/README.md
@@ -168,7 +162,7 @@ Install riskrails@3.1.0 (npx riskrails@3.1.0), run /rr-setup --update with it, t
 ##### files of the project tree after the run
 a0407ffa0983094e8bae38c36e9e5a0c61dd8c66238a05945c4ceca1261ef67f  - .gitignore
 b15ee7730d9b1aa76f08f9fd39eb393c5c54847a19b4d09c7cf6a48d8b3fe798  - CLAUDE.md
-7bae90789625d6fb9071ecb412d14a8d1eb0bc5659d8d284c4eaf213e1b5de56  - .ai/AGENTS.md
+c0d81d489014036b9b7951067df02ec682b4dde15edf25ac296f064b4df9fa09  - .ai/AGENTS.md
 a1fb50e6c86fae1679ef3351296fd6713411a08cf8dd1790a4fd05fae8688164  - .ai/VERSION
 8da9942c50c3ea5bb538c9753a21ac09e50ba9324ba9c22858370d59a7784921  - .ai/local/memory/config.json
 3772d96afbca09c03e7d58b3e6ef014f39e8a84898c28b04cebfa58e386e4d42  - .ai/memory/notes.md
@@ -182,16 +176,10 @@ f8da1b5bee76b5b0c8ed831e76336a7694acaa46b80b041e1ad58fa0c93e531b  - .ai/policies
 1fe215bdd21b1d4761fd72392e3141ff56880c8c1ea13d8056713d15cfb96262  - .ai/policies/verification.md
 2f6bfa6ae620c1f0d6c2003d3dc60de493333caac3dabd7055ce9863add94ac0  - .ai/policies/weight.md
 ea1b675f59ab9e97cd2b584f1e27428907a650fb8bc917fcf8f683f180cd5bac  - .ai/policies/weight.project.json
-449273200dfec2a56885c881ff34d40e8ecc00da53c24c2d09b7fbeb1004d255  - .ai/project/architecture.md
-ab13c708e91c1de2adbc9ccdb1caec5c320197708bcaaa6d5cfd30c18a7dac34  - .ai/project/business-rules.md
-0ec82daa4a17bcd5bf9d4df20ce90fd09312d3d439f7064baf7c8dd77a6c44fc  - .ai/project/dependencies.md
-d9abea96dbe584fd77c27d5ed0523eb20d048f2d146e4909d16b2a7948db38c5  - .ai/project/glossary.md
+0b8f373e2c87666a6d0128b4c8e1f6c119d64bbfa2fa1d92b962b893ee52491a  - .ai/project/context.md
 ba14a457e83f9dde65e4190fdfab83b912f7398c1442a2a1cb3d89bfac741cf3  - .ai/project/initial-assessment.md
-1c2c3e5bbb132a152163ebeb678d57f0f7162a56ea92b84acc43cd2dedd4a935  - .ai/project/integrations.md
 1b554eff73a270086f8cf8cba73f7d9ce162c6b6b9c288b822db36841b8a9228  - .ai/project/known-risks.md
-1987654b78c747f378109dbde1d51c4f31fd0eabc878ff16b3bcfaeaf99c8ff4  - .ai/project/legacy.md
-ab0ce5062b41aaff12b0525d56b42de6b9dee9ce9e1de2938f72675435013c6a  - .ai/project/modules.md
-0b8f373e2c87666a6d0128b4c8e1f6c119d64bbfa2fa1d92b962b893ee52491a  - .ai/project/overview.md
+78d4da80dbca737c00cf5ca8f8839ae4c35efb23ddbb66b670eacc69d19652b8  - .ai/project/rules.md
 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  - .ai/reports/.gitkeep
 0ac4f79efae700b5f4c9b6285a078b8dbb7ed52b6a5e834c458b0bdd79f528ff  - .ai/reports/T-2026-01-01-0001/task.md
 e504529519a371892838725f8b89b5d32e3300e345bcbf2643a3a1a48434b3dd  - .ai/rules/README.md

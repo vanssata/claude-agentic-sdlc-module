@@ -178,9 +178,10 @@ class TestNewSkills(unittest.TestCase):
         before_settle = part("**0c**", "$STATE decision settle --id")
         with self.subTest("the hint and the description name --options"):
             self.assertEqual(fields["argument-hint"],
-                             "[--survey light|full] | --options | --update [--apply] | --audit [context]")
+                             "[--survey light|full] | --options | --update [--apply] | "
+                             "--consolidate [--apply|--resume] | --audit [context]")
             self.assertIn("--options", fields["description"])
-            self.assertIn("`--options`, `--update` and `--audit` go to their sections", flat)
+            self.assertIn("`--options`, `--update`, `--consolidate` and `--audit` go to their sections", flat)
         with self.subTest("0a: scaffold-ai.sh --runtime none, which project-scaffold.sh refuses"):
             self.assertIn('scaffold-ai.sh" "$PWD" --runtime none', step0)
             self.assertRegex(step0, r"project-scaffold\.sh` refuses it")
@@ -212,8 +213,10 @@ class TestNewSkills(unittest.TestCase):
                 self.assertIn(phrase, pick0)
         with self.subTest("steps 1, 2, 3 and 5 take the picks; the set-up-before check reads 0a's output"):
             self.assertEqual(step1.count("--runtime <pick>"), 2)
-            self.assertIn("If 0a did **not** create `.ai/project/overview.md`, the project was set up before", step1)
-            self.assertNotIn("overview.md` was **not** created", flat)
+            self.assertIn("If 0a did **not** create `.ai/project/context.md`, the project was set up before", step1)
+            self.assertNotIn("context.md` was **not** created", flat)
+            for phrase in ("overview.md", "rules.md", "known-risks.md", "--consolidate", "$SETUP consolidate", "--resume"):
+                self.assertIn(phrase, flat)
             self.assertIn("write the `verify=<cmd>` pick", part("2. **Stack.**", "3. **Survey.**"))
             self.assertIn("`survey` pick", part("3. **Survey.**", "4. **Write"))
             policies = part("5. **Policies.**", "6. **Weight table.**")
@@ -248,8 +251,8 @@ class TestNewSkills(unittest.TestCase):
                 self.assertTrue(os.path.isfile(os.path.join(tmp, ".ai", "policies", "dialog.json")))
                 self.assertEqual([n for n in ("CLAUDE.md", "AGENTS.md", ".claude", ".codex")
                                   if os.path.exists(os.path.join(tmp, n))], [])
-            self.assertIn(".ai/project/overview.md", first.stdout)
-            self.assertNotIn("overview.md", again.stdout)
+            self.assertIn(".ai/project/context.md", first.stdout)
+            self.assertNotIn("context.md", again.stdout)
             with tempfile.TemporaryDirectory() as tmp:
                 refused = subprocess.run(["bash", os.path.join(ROOT, "hooks", "project-scaffold.sh"), tmp, "--runtime",
                                           "none"], capture_output=True, text=True, check=False)

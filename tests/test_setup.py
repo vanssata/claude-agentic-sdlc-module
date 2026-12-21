@@ -11,6 +11,7 @@ the plugin's own scripts, the way the update tests build their fixtures.
 TestOptionsSignals; `options --open` (R10, R16, R17) is TestOptionsOpen: they build their own small projects, and
 the environment their runs see.
 """
+import concurrent.futures
 import contextlib
 import hashlib
 import importlib.util
@@ -24,7 +25,9 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
+from pathlib import Path
 from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -32,8 +35,10 @@ SETUP = os.path.join(ROOT, "skills", "rr-setup", "setup.py")
 SCAFFOLD = os.path.join(ROOT, "skills", "rr-setup", "scaffold_ai.py")
 STATE = os.path.join(ROOT, "skills", "ai-task", "state.py")
 FIXTURE = os.path.join(ROOT, "tests", "fixtures", "setup", "new-shop-like")
-OVERVIEW_TEMPLATE = os.path.join(ROOT, "skills", "ai-init", "templates", ".ai", "project", "overview.md")
+CONTEXT_TEMPLATE = os.path.join(ROOT, "skills", "ai-init", "templates", ".ai", "project", "context.md")
 HISTORY = os.path.join(ROOT, "skills", "project-update", "history")
+LEGACY_OVERVIEWS = json.loads(Path(HISTORY, "index.json").read_bytes())["ai-init/.ai/project/overview.md"]
+OVERVIEW_TEMPLATE = os.path.join(HISTORY, "blobs", LEGACY_OVERVIEWS[-1])
 NOT_COPIED = {"README.md", "fixture.json"}
 # What `--runtime auto` falls back to on a project that declares no runtime: the one this copy is installed for.
 INSTALLED = "codex" if "/.codex/" in SETUP else "claude"
@@ -380,10 +385,10 @@ class OptionsProject(unittest.TestCase):
 
     def build(self, git=True):
         """A project by hand: the two files the options read, as the scaffold writes them — a comment-only
-        verify_command and the unedited overview.md."""
+        verify_command and the unedited context.md."""
         self.write(".ai/policies/verification.md",
                    "# Verification\n\nverify_command:      # the fast suite, e2e excluded\n")
-        self.write(".ai/project/overview.md", read_bytes(OVERVIEW_TEMPLATE))
+        self.write(".ai/project/context.md", read_bytes(CONTEXT_TEMPLATE))
         if git:
             self.git_init()
 
@@ -440,7 +445,7 @@ class TestOptions(OptionsProject):
         self.build()
         self.write(".ai/policies/memory.json", json.dumps({"schema": 1, "mode": "packages"}))
         self.write("CLAUDE.md", "# Shop\n")
-        self.write(".ai/project/overview.md", self.SURVEYED)
+        self.write(".ai/project/context.md", self.SURVEYED)
         self.write(".ai/policies/verification.md", "verify_command:      make test\n")
         data = self.options()
         self.assertEqual(data["ask"], [])
@@ -683,10 +688,18 @@ class TestOptionsSignals(OptionsProject):
         self.assertEqual(self.option(self.options(), "verify"),
                          {"key": "verify", "state": "set", "current": "make test"})
 
+    def test_context_takes_precedence_over_a_legacy_survey(self):
+        self.build()
+        self.write(".ai/project/overview.md", self.SURVEYED)
+        self.assertEqual(self.option(self.options(), "survey")["state"], "unset")
+        self.write(".ai/project/context.md", self.SURVEYED)
+        self.assertEqual(self.option(self.options(), "survey")["state"], "set")
+
     def test_survey_is_an_overview_the_plugin_did_not_ship(self):
-        """No depth is recorded: an overview.md that is a version the plugin shipped — today's, an older one in
+        """No depth is recorded: an overview.md that is a version the plugin shipped — the last, an older one in
         project-update's history, either with CRLF line ends — was never written into."""
         self.build()
+        os.remove(self.path(".ai/project/context.md"))
         today = read_bytes(OVERVIEW_TEMPLATE)
         with open(os.path.join(HISTORY, "index.json"), encoding="utf-8") as fh:
             versions = json.load(fh)["ai-init/.ai/project/overview.md"]
@@ -701,6 +714,269 @@ class TestOptionsSignals(OptionsProject):
         self.assertEqual(self.option(self.options(), "survey"), {"key": "survey", "state": "set"})
         os.remove(self.path(".ai/project/overview.md"))
         self.assertEqual(self.option(self.options(), "survey"), {"key": "survey", "state": "unset"})
+
+
+class TestConsolidate(OptionsProject):
+    """Rebuild interrupted runs on disk without adding a test-only switch to setup.py."""
+
+    def setUp(self):
+        super().setUp()
+        self.project = Path(self.root, ".ai/project")
+        self.project.mkdir(parents=True)
+        self.backups = Path(self.root, ".ai/local/backup")
+        self.sources = {"overview.md": b"KNOWN FACT (a:3)\r\n", "modules.md": b"INFERENCE: B",
+                        "architecture.md": b"RISK: C", "business-rules.md": b"UNKNOWN: D\r\n"}
+        for name, body in self.sources.items():
+            (self.project / name).write_bytes(body)
+
+    def consolidate(self, *args, code=0, env=None):
+        result = self.run_setup("consolidate", "--root", self.root, *args, env=env)
+        self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+        return result.stdout + result.stderr
+
+    def test_preview_apply_and_clone(self):
+        for name in ("initial-assessment.md", "known-risks.md", "other.md"):
+            (self.project / name).write_bytes(b"mine")
+        history = json.loads(Path(HISTORY, "index.json").read_bytes())
+        raw = Path(HISTORY, "blobs", history["ai-init/.ai/project/glossary.md"][-1]).read_bytes()
+        (self.project / "glossary.md").write_bytes(raw)
+        before = snapshot(self.root)
+        preview = self.consolidate()
+        self.assertIn("glossary.md", preview)
+        self.assertEqual(snapshot(self.root), before)
+        self.consolidate("--apply")
+        context = (self.project / "context.md").read_bytes()
+        self.assertNotIn(raw, context)
+        positions = [context.index(self.sources[n]) for n in ("overview.md", "architecture.md", "modules.md")]
+        self.assertEqual(positions, sorted(positions))
+        self.assertIn(self.sources["business-rules.md"], (self.project / "rules.md").read_bytes())
+        backup, = self.backups.iterdir()
+        manifest = json.loads((backup / "manifest.json").read_bytes())
+        self.assertEqual(manifest["phase"], "done")
+        for name, body in {**self.sources, "glossary.md": raw}.items():
+            self.assertFalse((self.project / name).exists())
+            self.assertEqual((backup / name).read_bytes(), body)
+            self.assertEqual(manifest["files"][name]["sha256"], hashlib.sha256(body).hexdigest())
+        for name in ("initial-assessment.md", "known-risks.md", "other.md"):
+            self.assertEqual((self.project / name).read_bytes(), b"mine")
+        for flag in ("--apply", "--resume", "--apply"):
+            before = snapshot(self.root)
+            self.assertIn("already consolidated; nothing to do", self.consolidate(flag))
+            self.assertEqual(snapshot(self.root), before)
+            if flag == "--resume":
+                shutil.rmtree(self.backups)
+
+    def test_conflict_confirmation_and_restored_legacy(self):
+        original = b"hand-written\r\n"
+        (self.project / "rules.md").write_bytes(original)
+        before = snapshot(self.root)
+        self.assertIn("replace?", self.consolidate())
+        self.assertIn("TARGET_EXISTS", self.consolidate("--apply", code=3))
+        args = ("--apply", "--confirm-replace", "tester")
+        self.assertIn("agent session", self.consolidate(*args, env={"CODEX_THREAD_ID": "x"}, code=5))
+        self.assertEqual(snapshot(self.root), before)
+        report = self.consolidate(*args, env={"AI_UNATTENDED": "1"})
+        backup, = self.backups.iterdir()
+        self.assertIn(backup.name, report)
+        self.assertEqual((backup / "rules.md").read_bytes(), original)
+        (self.project / "overview.md").write_bytes(b"restored")
+        self.assertIn("--apply", self.consolidate("--resume", code=3))
+        self.assertIn("TARGET_EXISTS", self.consolidate("--apply", code=3))
+        self.assertEqual((backup / "rules.md").read_bytes(), original)
+
+    def test_unedited_survey_keeps_its_unset_signal_and_ignores_unpublished_backups(self):
+        for name in self.sources:
+            (self.project / name).unlink()
+        (self.project / "overview.md").write_bytes(read_bytes(OVERVIEW_TEMPLATE).replace(b"\n", b"\r\n"))
+        staging = self.backups / ".starting-interrupted"
+        staging.mkdir(parents=True)
+        (staging / "tmp").write_bytes(b"unfinished manifest")
+        before = snapshot(staging)
+        self.assertIn("--apply", self.consolidate("--resume", code=3))
+        self.consolidate("--apply")
+        self.assertEqual(snapshot(staging), before)
+        self.assertEqual((self.project / "context.md").read_bytes(), read_bytes(CONTEXT_TEMPLATE))
+        self.assertEqual((self.project / "rules.md").read_bytes(), Path(CONTEXT_TEMPLATE).with_name("rules.md").read_bytes())
+        self.assertEqual(self.option(self.options(), "survey")["state"], "unset")
+
+    def test_links_and_active_tasks(self):
+        link = self.project / "unrelated"
+        link.symlink_to("dangling")
+        self.assertIn("symlink", self.consolidate("--apply", code=3))
+        link.unlink()
+        self.backups.parent.symlink_to(self.home)
+        self.assertIn("symlink", self.consolidate("--apply", code=3))
+        self.backups.parent.unlink()
+        body = b'{"task_id":"busy","current_stage":"build"}'
+        self.write(".ai/state/state.json", body)
+        self.assertIn("TASK_IN_FLIGHT", self.consolidate("--apply", code=3))
+        os.remove(self.path(".ai/state/state.json"))
+        self.write(".ai/policies/storage.json", '{"version":1,"mode":"db-local"}')
+        self.consolidate()
+        self.assertFalse(self.backups.parent.exists())
+        store = load_setup().sibling(os.path.dirname(STATE), "rr_store")
+        with contextlib.closing(store.connect(self.root, "state")) as con:
+            store.hot_put(con, "state", body, task_id="busy")
+        self.assertIn("TASK_IN_FLIGHT", self.consolidate("--apply", code=3))
+        self.assertFalse(self.backups.exists())
+
+    def test_preview_leaves_closed_store_untouched_and_reads_committed_wal(self):
+        self.write(".ai/policies/storage.json", '{"version":1,"mode":"db-local"}')
+        store = load_setup().sibling(os.path.dirname(STATE), "rr_store")
+        store.connect(self.root, "state").close()
+        before = snapshot(self.root)
+        self.consolidate()
+        self.assertEqual(snapshot(self.root), before)
+        with contextlib.closing(store.connect(self.root, "state")) as con:
+            store.hot_put(con, "state", b'{"task_id":"busy","current_stage":"build"}', task_id="busy")
+            before = snapshot(self.root)
+            self.assertIn("TASK_IN_FLIGHT", self.consolidate("--apply", code=3))
+            self.assertEqual(snapshot(self.root), before)
+
+    def simulate_save(self):
+        setup = load_setup()
+        target = self.project / "context.md"
+        create = tempfile.NamedTemporaryFile
+        saved = False
+
+        def editor_save(**kwargs):
+            nonlocal saved
+            if kwargs["dir"] == self.project and not saved:
+                saved = True
+                target.write_bytes(b"concurrent edit")
+            return create(**kwargs)
+
+        with mock.patch.object(tempfile, "NamedTemporaryFile", editor_save), self.assertRaises(SystemExit) as exc:
+            setup.main(["consolidate", "--root", self.root, "--apply"])
+        self.assertEqual(exc.exception.code, 3)
+        self.assertEqual(target.read_bytes(), b"concurrent edit")
+        self.assertTrue((self.project / "overview.md").exists())
+
+    def test_save_while_preparing_new_target(self):
+        self.simulate_save()
+
+    def test_save_while_preparing_existing_target(self):
+        (self.project / "context.md").write_bytes(read_bytes(CONTEXT_TEMPLATE))
+        self.simulate_save()
+
+    def test_editor_save_at_the_rename_survives(self):
+        setup = load_setup()
+        target = self.project / "context.md"
+        original = read_bytes(CONTEXT_TEMPLATE)
+        target.write_bytes(original)
+        replace = os.replace
+
+        def editor_save(src, dst):
+            if target in (Path(src), Path(dst)):
+                target.write_bytes(b"last instant save")
+            return replace(src, dst)
+
+        with mock.patch.object(os, "replace", editor_save), self.assertRaises(SystemExit) as exc:
+            setup.main(["consolidate", "--root", self.root, "--apply"])
+        self.assertEqual(exc.exception.code, 3)
+        self.assertEqual(target.read_bytes(), b"last instant save")
+        backup, = self.backups.iterdir()
+        self.assertEqual((backup / target.name).read_bytes(), original)
+        self.assertTrue((self.project / "overview.md").exists())
+
+    def test_resume_between_moving_original_and_publishing_target(self):
+        target = self.project / "rules.md"
+        original = Path(CONTEXT_TEMPLATE).with_name("rules.md").read_bytes()
+        target.write_bytes(original)
+        backup = self.interrupt("backed_up")
+        self.assertFalse(target.exists())
+        self.assertEqual((backup / "held-rules.md").read_bytes(), original)
+        self.consolidate("--resume")
+        self.assertIn(self.sources["business-rules.md"], target.read_bytes())
+
+    @unittest.skipUnless(os.name == "posix", "directory flock requires POSIX")
+    def test_second_apply_waits_then_sees_completed_layout(self):
+        import fcntl  # pylint: disable=import-outside-toplevel
+        setup = load_setup()
+        started, contender = threading.Event(), threading.Event()
+        publish, lock = setup.publish_backup, fcntl.flock
+
+        def pause_before_publication(*args):
+            if started.is_set():
+                contender.set()
+                self.fail("second writer planned a second backup before the first finished")
+            started.set()
+            self.assertTrue(contender.wait(5))
+            return publish(*args)
+
+        def probe(fd, flags):
+            if started.is_set():
+                try:
+                    with self.assertRaises(BlockingIOError):
+                        lock(fd, flags | fcntl.LOCK_NB)
+                finally:
+                    contender.set()
+            return lock(fd, flags)
+
+        args = ["consolidate", "--root", self.root, "--apply"]
+        with mock.patch.object(setup, "publish_backup", pause_before_publication), mock.patch.object(fcntl, "flock", probe):
+            with concurrent.futures.ThreadPoolExecutor(2) as pool:
+                first = pool.submit(setup.main, args)
+                self.assertTrue(started.wait(5))
+                second = pool.submit(setup.main, args)
+                self.assertEqual(first.result(timeout=10), 0)
+                self.assertEqual(second.result(timeout=10), 0)
+        backup, = self.backups.iterdir()
+        self.assertEqual(json.loads((backup / "manifest.json").read_bytes())["phase"], "done")
+
+    def interrupt(self, phase):
+        self.consolidate("--apply")
+        backup, = self.backups.iterdir()
+        record = backup / "manifest.json"
+        manifest = json.loads(record.read_bytes())
+        manifest["phase"] = phase
+        record.write_text(json.dumps(manifest), encoding="utf-8")
+        for name, body in self.sources.items():
+            (self.project / name).write_bytes(body)
+        if phase != "written":
+            (self.project / "rules.md").unlink()
+        if phase == "backing_up":
+            (self.project / "context.md").unlink()
+            (backup / "overview.md").unlink()
+        before = snapshot(self.root)
+        self.assertIn("PARTIAL_CONSOLIDATION", self.consolidate("--apply", code=3))
+        self.assertEqual(snapshot(self.root), before)
+        return backup
+
+    def test_resume_backup(self):
+        backup = self.interrupt("backing_up")
+        self.consolidate("--resume")
+        self.assertEqual((backup / "overview.md").read_bytes(), self.sources["overview.md"])
+        self.assertFalse((self.project / "overview.md").exists())
+
+    def test_resume_half_written(self):
+        self.interrupt("backed_up")
+        (self.project / "business-rules.md").write_bytes(b"modified")
+        self.assertIn("business-rules.md", self.consolidate("--resume"))
+        self.assertIn(self.sources["business-rules.md"], (self.project / "rules.md").read_bytes())
+        self.assertEqual((self.project / "business-rules.md").read_bytes(), b"modified")
+
+    def test_resume_never_clobbers_new_target(self):
+        self.interrupt("backed_up")
+        (self.project / "rules.md").write_bytes(b"new")
+        self.consolidate("--resume", code=3)
+        self.assertEqual((self.project / "rules.md").read_bytes(), b"new")
+        self.assertTrue((self.project / "overview.md").exists())
+
+    def test_resume_unlinks_after_verifying_copies_and_targets(self):
+        backup = self.interrupt("written")
+        (self.project / "overview.md").unlink()
+        (backup / "modules.md").write_bytes(b"damaged")
+        self.consolidate("--resume", code=3)
+        self.assertTrue((self.project / "modules.md").exists())
+        (backup / "modules.md").write_bytes(self.sources["modules.md"])
+        (self.project / "rules.md").rename(self.project / "moved")
+        self.consolidate("--resume", code=3)
+        self.assertTrue((self.project / "modules.md").exists())
+        (self.project / "moved").rename(self.project / "rules.md")
+        self.consolidate("--resume")
+        self.assertFalse((self.project / "modules.md").exists())
+        self.assertEqual(json.loads((backup / "manifest.json").read_bytes())["phase"], "done")
 
 
 class OpenProject(OptionsProject):
@@ -735,7 +1011,7 @@ class OpenProject(OptionsProject):
         env = self.project(name)
         self.write(".ai/policies/memory.json", json.dumps({"schema": 1, "mode": "packages"}))
         self.write("CLAUDE.md", "# Shop\n")
-        self.write(".ai/project/overview.md", self.SURVEYED)
+        self.write(".ai/project/context.md", self.SURVEYED)
         self.write(".ai/policies/verification.md", "verify_command:      make test\n")
         return env
 

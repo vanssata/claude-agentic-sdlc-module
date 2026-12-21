@@ -37,6 +37,7 @@ project-update: <ROOT> (dry run, nothing written; --apply to write)
   regenerate .gitignore                        entries appended: .ai/memory/, .ai/reports/
   delete?   .ai/policies/weight.json          [split] superseded by .ai/policies/weight.project.json; the plugin's table is read from the plugin; needs --apply --confirm-delete NAME
   regenerate .ai/VERSION                       schema 12
+  hint      Kept the legacy .ai/project/ layout. Run /rr-setup --consolidate to preview the migration.
   hint      .ai/memory/ and .ai/reports/ are local now. Files git already tracks stay tracked: 'git rm -r --cached --ignore-unmatch .ai/memory .ai/reports' untracks them (yours to run); 'state.py memory enable --share git' keeps sharing them.
   hint      .ai/policies/verification.md: verify_command is empty — the feedback loop needs it
   hint      .ai/policies/verification.md: step_test_command is empty — a step runs only its own tests
@@ -66,7 +67,7 @@ project-update: <ROOT> (dry run, nothing written; --apply to write)
   split     .ai/policies/weight.project.json                4 leaf/leaves of weight.json that differ from the plugin's table carried (tests.max_suite_runs, examples.light, domain.modules, scope.hot_paths); 1 not carried, equal to an older shipped value: hints
   create    docs/sdlc/README.md                             
   create    .claude/memory/README.md                        
-  regenerate? .ai/AGENTS.md                                   edited here: 7 line(s) of yours are not in the plugin's version (``policies/`, `weight.json`, `weight.md`, `path-g…`; ``coding.md`, `safety.md` and `security.md`. Ever…`; `| the weight, the mode, who reviews, what a huma…`); original kept at .ai/reports/project-update-<DATE>/original/.ai/AGENTS.md; needs --apply --confirm-delete NAME
+  regenerate? .ai/AGENTS.md                                   edited here: 10 line(s) of yours are not in the plugin's version (``policies/`, `weight.json`, `weight.md`, `path-g…`; ``coding.md`, `safety.md` and `security.md`. Ever…`; `| the weight, the mode, who reviews, what a huma…`); original kept at .ai/reports/project-update-<DATE>/original/.ai/AGENTS.md; needs --apply --confirm-delete NAME
   regenerate? .ai/policies/coding.md                          edited here: 1 line(s) of yours are not in the plugin's version (`- Money is integer cents, never a float (ours).`); original kept at .ai/reports/project-update-<DATE>/original/.ai/policies/coding.md; needs --apply --confirm-delete NAME
   regenerate? .ai/policies/path-guard.json                    edited here: 8 line(s) of yours are not in the plugin's version (`"_comment": "ours",`; `"deny_patterns": [`; `"\\.vault$",`); drops 3 deny/allow pattern(s); original kept at .ai/reports/project-update-<DATE>/original/.ai/policies/path-guard.json; needs --apply --confirm-delete NAME
   regenerate .ai/policies/safety.md                          unchanged since it was installed
@@ -83,6 +84,7 @@ project-update: <ROOT> (dry run, nothing written; --apply to write)
   delete?   .ai/rules/php-style.md                          [rules] rule sources are not kept by an update: the rendered blocks go with it; needs --apply --confirm-delete NAME
   delete?   .ai/local/plugin-update/.ai/policies/coding.md  [local] the old merge's cache, not written any more; needs --apply --confirm-delete NAME
   regenerate .ai/VERSION                                     schema 12
+  hint      Kept the legacy .ai/project/ layout. Run /rr-setup --consolidate to preview the migration.
   hint      1 file(s) override the plugin's shared copy and no longer receive its changes: .ai/policies/git.md — diff each against <PLUGIN_ROOT>/ai/<path>; `ai-path <path>` shows which applies; delete one when it adds nothing
   hint      .ai/memory/ and .ai/reports/ are local now. Files git already tracks stay tracked: 'git rm -r --cached --ignore-unmatch .ai/memory .ai/reports' untracks them (yours to run); 'state.py memory enable --share git' keeps sharing them.
   hint      .ai/policies/verification.md: lint_command is empty — a sensor reads it; read the project's config files for it, and write 'none' if there is none
@@ -122,6 +124,7 @@ project-update: <ROOT> (dry run, nothing written; --apply to write)
   regenerate .gitignore                        entries appended: .ai/memory/, .ai/reports/
   delete?   .ai/policies/weight.json          [split] superseded by .ai/policies/weight.project.json; the plugin's table is read from the plugin; needs --apply --confirm-delete NAME
   regenerate .ai/VERSION                       schema 12
+  hint      Kept the legacy .ai/project/ layout. Run /rr-setup --consolidate to preview the migration.
   hint      .ai/memory/ and .ai/reports/ are local now. Files git already tracks stay tracked: 'git rm -r --cached --ignore-unmatch .ai/memory .ai/reports' untracks them (yours to run); 'state.py memory enable --share git' keeps sharing them.
   hint      .ai/policies/verification.md: verify_command is empty — the feedback loop needs it
   hint      .ai/policies/verification.md: step_test_command is empty — a step runs only its own tests

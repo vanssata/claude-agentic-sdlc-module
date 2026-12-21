@@ -230,10 +230,15 @@ def main(argv):
     had_ai = os.path.isdir(os.path.join(root, ".ai"))
 
     # Copy the .ai/ tree, file by file, skipping anything that already exists.
+    # Step 0a runs before --update. Keep the legacy survey intact until explicit consolidation.
+    legacy = os.path.lexists(os.path.join(root, ".ai/project/overview.md")) and not os.path.lexists(
+        os.path.join(root, ".ai/project/context.md"))
     top = os.path.join(tpl, ".ai")
     mask = umask()
     for src in template_files(top):
         rel = ".ai/" + os.path.relpath(src, top)
+        if legacy and rel in (".ai/project/context.md", ".ai/project/rules.md"):
+            continue
         dst = os.path.join(root, rel)
         if os.path.exists(dst) or (rel == ".ai/VERSION" and had_ai):
             continue

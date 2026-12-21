@@ -84,6 +84,9 @@
     "GENERATED",
     "CREATE_ONLY",
     "CREATE_ONLY_DIRS",
+    "PROJECT_OVERVIEW",
+    "PROJECT_CONTEXT",
+    "PROJECT_RULES",
     "NOT_COPIED",
     "KEPT",
     "is_kept",
@@ -280,7 +283,8 @@
     "storage_block",
     "budget_hints",
     "constitution_hint",
-    "verification_hints"
+    "verification_hints",
+    "deferred_project_files"
    ],
    "imports": [
     "files",
@@ -505,6 +509,24 @@
    "signature": "",
    "label": "core",
    "value_hash": "8f307f4289ef"
+  },
+  "PROJECT_OVERVIEW": {
+   "kind": "const",
+   "signature": "",
+   "label": "core",
+   "value_hash": "efa524609157"
+  },
+  "PROJECT_CONTEXT": {
+   "kind": "const",
+   "signature": "",
+   "label": "core",
+   "value_hash": "6a9b0e0374c3"
+  },
+  "PROJECT_RULES": {
+   "kind": "const",
+   "signature": "",
+   "label": "core",
+   "value_hash": "f608e008587f"
   },
   "NOT_COPIED": {
    "kind": "const",
@@ -981,6 +1003,12 @@
    "value_hash": null
   },
   "verification_hints": {
+   "kind": "function",
+   "signature": "(plan)",
+   "label": "shell",
+   "value_hash": null
+  },
+  "deferred_project_files": {
    "kind": "function",
    "signature": "(plan)",
    "label": "shell",

@@ -242,11 +242,31 @@ class TestGenerated(Case):
         t = self.tree("fresh")
         out = t.update().stdout
         self.assertEqual(rows(out), {}, out)
+        self.assertEqual(set(snapshot(t.path(".ai/project"))),
+                         {"context.md", "rules.md", "known-risks.md", "initial-assessment.md"})
+        self.assertNotIn("/rr-setup --consolidate", out)
         self.assertEqual(t.update("--check").returncode, 0)
 
 
 class TestKept(Case):
     """R4, R14, R18: a KEPT path is sha-identical after any run; the text outside a managed block too."""
+
+    def test_legacy_survey_stays_in_place_until_consolidation(self):
+        t = self.tree("v3.1.0")
+        project = t.path(".ai/project")
+        before = snapshot(project)
+        self.assertEqual(len(before), 10)
+        self.assertIn("overview.md", before)
+        for args in ([], ["--apply"], ["--apply"]):
+            done = t.update(*args)
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+            self.assertEqual(done.stdout.count("/rr-setup --consolidate"), 1, done.stdout)
+            self.assertTrue({".ai/project/context.md", ".ai/project/rules.md"}.isdisjoint(rows(done.stdout)))
+            self.assertEqual(snapshot(project), before)
+            if args:
+                router = raw(t.path(".ai/AGENTS.md"))
+                self.assertIn(b"project/context.md", router)
+                self.assertIn(b"project/overview.md", router)
 
     def test_kept_byte_identical(self):
         for kind in TREES:

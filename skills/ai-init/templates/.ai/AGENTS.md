@@ -56,12 +56,11 @@ copy that applies.
 | feature / bugfix / refactoring / hotfix / investigation | `workflows.md`, the section of that name |
 | acting as a role | `agents/<role>.md` |
 | an artefact | `templates/<artefact>.md` → `reports/<task-id>/` |
-| understanding the system | `project/overview.md`, then `project/*.md` |
+| understanding the system | `project/context.md` (project/overview.md before /rr-setup --consolidate), then `project/*.md` |
 | principles, intent, spec, plan, decisions | `docs/sdlc/constitution.md`, `docs/sdlc/` |
 | the project is behind the plugin | `/rr-setup --update` (`VERSION` is this tree's schema) |
 
 ## Keeping this directory true
 
-`project/` describes the system as it was last surveyed. When you discover that it
-is wrong, fix it in the same task — a knowledge base nobody trusts is worse than
-none. Re-run `/rr-setup` after a large change to refresh it.
+`project/` records the last survey. Correct errors in the same task.
+Re-run `/rr-setup` after a large change to refresh it.

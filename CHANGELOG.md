@@ -5,6 +5,8 @@ Notable changes to RiskRails (npm package `riskrails`). Format: [Keep a Changelo
 ## [Unreleased]
 
 ### Added
+- New surveys use `.ai/project/context.md`, `rules.md` and `known-risks.md`. Existing projects keep their layout until they opt in with `/rr-setup --consolidate` (preview), `--apply` (back up originals in `.ai/local/backup/project-<ts>/` and migrate), or `--resume` after an interruption. The initial assessment stays separate.
+
 - A step of the plan file may carry `"tier": "FAST"` for mechanical work or `"BALANCED"` (any case); `state.py steps` shows each step's `effective_tier` and marks an explicit FAST with `[FAST]`, and `start` refuses any other value (`step <id>: "tier" is FAST or BALANCED, not <value>`). Workers run on that tier; a FAST step that returns `BLOCKED`, `NEEDS_CONTEXT` or red tests is sent again once on BALANCED before it counts toward the one-third wave stop, and a BALANCED failure is never retried lower.
 
 - `state.py step-start <id> [--reset]` records that a step was given to a worker (`in_progress`, `started_at`). It refuses an unknown step, a done step, an unfinished `after` and a step already started (exit 1; `--reset` renews `started_at` and keeps the first `tree_before`), and exits 4 while a question is pending. `steps --json` adds `in_progress`, `available_slots` and each step's `started_at`; the `steps` table prints `started`; the batch line of `status` and the handoff adds `· dispatched <ids>`.

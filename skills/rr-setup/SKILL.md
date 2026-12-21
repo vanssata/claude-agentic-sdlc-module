@@ -1,7 +1,7 @@
 ---
 name: rr-setup
-description: Set up and maintain the .ai/ layer of an existing production codebase. With no flag, scaffold docs/sdlc/, the runtime directory and .ai/, ask the open options (memory, runtimes, survey depth, verify command) in one dialog, survey the code into .ai/project/ (light or full), write the Verification commands, the weight table's project entries and the constitution — read-only towards application code. --options asks them all again; --update regenerates a project's files from the installed plugin (a copy that is a shipped version is replaced, an edited one waits for the human, the project's own files are kept); run it right after installing a new riskrails; --audit scores the repository against the twelve plays and writes docs/ai-sdlc-adoption-plan.md. Use on "/rr-setup", "set up this project", "analyse this project for AI work", "update the rules", "обнови правилата", "audit our AI setup", or when /rr-status says the project is behind.
-argument-hint: "[--survey light|full] | --options | --update [--apply] | --audit [context]"
+description: Set up and maintain the .ai/ layer of an existing production codebase. With no flag, scaffold docs/sdlc/, the runtime directory and .ai/, ask the open options (memory, runtimes, survey depth, verify command) in one dialog, survey the code into .ai/project/ (light or full), write the Verification commands, the weight table's project entries and the constitution — read-only towards application code. --options asks them all again; --update regenerates a project's files from the installed plugin (a copy that is a shipped version is replaced, an edited one waits for the human, the project's own files are kept); run it right after installing a new riskrails; --consolidate previews survey migration; --audit scores the repository against the twelve plays and writes docs/ai-sdlc-adoption-plan.md. Use on "/rr-setup", "set up this project", "analyse this project for AI work", "update the rules", "обнови правилата", "audit our AI setup", or when /rr-status says the project is behind.
+argument-hint: "[--survey light|full] | --options | --update [--apply] | --consolidate [--apply|--resume] | --audit [context]"
 ---
 
 # /rr-setup $ARGUMENTS
@@ -18,10 +18,9 @@ UPDATE="python3 $AI_HOME/skills/project-update/update.py $PWD"
 SETUP="python3 $AI_HOME/skills/rr-setup/setup.py"
 ```
 
-`--options`, `--update` and `--audit` go to their sections below; anything else
-is **Setup**. In every mode: no application code changes — not a rename, not a
-formatting fix. Problems you find are written down, never fixed. Never read
-`.env`, secrets, dumps or production logs. Do not commit; suggest the `git add`.
+`--options`, `--update`, `--consolidate` and `--audit` go to their sections below. Otherwise run **Setup**.
+Leave application code unchanged. Record problems. Never read `.env`, secrets, dumps or production logs.
+Suggest `git add` without committing.
 
 ## Setup
 
@@ -36,7 +35,7 @@ formatting fix. Problems you find are written down, never fixed. Never read
    **0a** makes `.ai/` (so `.ai/policies/dialog.json`) and its `.gitignore` lines, with no
    instruction file and no runtime directory; only this script takes `none`
    (`project-scaffold.sh` refuses it). If its output does **not** list
-   `.ai/project/overview.md`, the project was set up before.
+   `.ai/project/context.md`, the project was set up before (legacy surveys use `overview.md`).
 
    **0b** prints one of three first lines:
    - `OPTIONS_DIALOG D<n> …`, then state.py's `DIALOG_PENDING` line and a JSON: send that
@@ -106,7 +105,7 @@ formatting fix. Problems you find are written down, never fixed. Never read
    "$AI_HOME/skills/ai-init/scaffold-ai.sh" "$PWD" --runtime <pick>  # the instruction file; .ai/ is 0a's
    ```
 
-   If 0a did **not** create `.ai/project/overview.md`, the project was set up before: run **--update**
+   If 0a did **not** create `.ai/project/context.md`, the project was set up before: run **--update**
    below, then ask whether the survey should be refreshed; a refresh never overwrites a `.ai/project/`
    file a human edited without saying so first. If 0a and this step together created only an
    instruction file (no `.ai/` wanted), fill its Commands / Conventions / Architecture from the
@@ -130,10 +129,10 @@ formatting fix. Problems you find are written down, never fixed. Never read
    agents in one message — entry points; domain modules; integrations and their failure handling;
    business rules and legacy; tests and CI/CD; data and configuration. Hand each the slice of the
    inventory it needs. Each agent runs on its own tier; do not move it.
-4. **Write `.ai/project/`.** Keep every label verbatim — KNOWN FACT with `file:line`, INFERENCE with
-   what it rests on, UNKNOWN with what would answer it, RISK with what could go wrong. Where
-   documentation and code disagree, write `Documented behaviour / Observed behaviour / Evidence / Risk`
-   and do not resolve it.
+4. **Write `.ai/project/`.** Fill `context.md`, `rules.md` and `known-risks.md`. With only the legacy
+   `overview.md` sentinel, keep the ten-file layout until consolidation. Preserve labels verbatim with
+   evidence (KNOWN FACT with `file:line`, INFERENCE with basis, UNKNOWN with questions, RISK with impact).
+   Leave conflicts open under `Documented behaviour / Observed behaviour / Evidence / Risk`.
 5. **Policies.** Fill the project sections of `.ai/policies/coding.md` and
    `testing.md` only if 0a created them. The **Verification** block of
    `testing.md` is the feedback loop every task runs:
@@ -167,13 +166,9 @@ formatting fix. Problems you find are written down, never fixed. Never read
    enforce. Leave a slot empty rather than write a platitude; at most fifteen.
    `python3 "$AI_HOME/skills/project-update/render_instructions.py" constitution
    docs/sdlc/constitution.md` checks the cap. Show the list for confirmation.
-8. **Assessment.** Write `.ai/project/initial-assessment.md` yourself (a human
-   reads it): overview, architecture, important modules, critical business
-   areas, legacy hotspots, high-risk integrations, test and CI maturity,
-   security observations, missing documentation, areas agents must not touch
-   casually, the weight-table entries you chose, recommended next improvements —
-   recommendations only, none implemented. When the survey found a toolbox,
-   name each toolbox item the project keeps using; they stay where they are.
+8. **Assessment.** Write `.ai/project/initial-assessment.md` for the human yourself. Include an overview,
+   architecture, key modules, critical business areas, legacy hotspots, risky integrations, tests, CI,
+   security, missing docs, sensitive areas, weight entries and each retained toolbox item. Recommend changes only.
 9. **Report.** Files created (a tree from the scaffold output, 0a's too), surprising
    findings, the modes and what puts a change in each, the safety restrictions
    in force (hooks versus policy), the tooling the workflows reuse, assumptions,
@@ -190,8 +185,13 @@ formatting fix. Problems you find are written down, never fixed. Never read
 Reopens every option on a set-up project: 0a, then `$SETUP options --open --all`, then
 send, settle and apply as in step 0, 0e included (every key again) — a `survey` pick runs steps 3–4 at that depth, as a
 refresh (step 1), and a `verify` command is written at once. Say what changed and stop;
-no other step reruns. A project 0a just scaffolded (it listed
-`.ai/project/overview.md`) continues as the plain **Setup**.
+no other step reruns. If 0a listed `.ai/project/context.md`, continue as the plain **Setup**.
+
+## --consolidate
+
+Run `$SETUP consolidate` alone for a preview. Pass `--apply` or `--resume` only when requested.
+Show the backup path and any retained files. Only a human may run `--apply --confirm-replace NAME`
+outside the agent to replace edited targets. Stop here.
 
 ## --update
 
@@ -270,7 +270,7 @@ riskrails is installed: until then the project's old shapes are not read.
 The only file written is `docs/ai-sdlc-adoption-plan.md`; everything else is
 read-only, and the plan builds on what exists rather than replacing it.
 
-1. **Context.** Read `.ai/project/overview.md` if it exists; otherwise ask once:
+1. **Context.** Read `.ai/project/context.md`, then fall back to `.ai/project/overview.md`. If neither exists ask once:
    what the project is, team size and who decides product and architecture, the
    CI/CD and staging, the tracker, hard constraints. Do not invent it.
 2. **Inventory**, with `Explore` and, where judgement is needed, `ai-discovery`:

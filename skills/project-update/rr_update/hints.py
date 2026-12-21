@@ -1,6 +1,6 @@
 """The hints of a run: budget offenders and hints, the .gitignore rows, the constitution and verification hints.
 
-shell: budget_offenders, gitignore_update, storage_block, budget_hints, constitution_hint, verification_hints
+shell: budget_offenders, gitignore_update, storage_block, budget_hints, constitution_hint, verification_hints, deferred_project_files
 """
 
 import contextlib
@@ -13,6 +13,14 @@ import render_instructions  # next to the entry, whose directory the entry puts 
 from rr_update import files as files_mod
 from rr_update import paths
 from rr_update import siblings
+
+
+def deferred_project_files(plan):
+    """Only an explicit consolidation may switch a legacy project's survey layout."""
+    if plan.exists(paths.PROJECT_OVERVIEW) and not plan.exists(paths.PROJECT_CONTEXT):
+        plan.hints.append("Kept the legacy .ai/project/ layout. Run /rr-setup --consolidate to preview the migration.")
+        return (paths.PROJECT_CONTEXT, paths.PROJECT_RULES)
+    return ()
 
 
 def budget_offenders(root, files, caps, block_of):

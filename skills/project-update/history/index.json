@@ -12,7 +12,8 @@
   "fe513647c66e8883b326ea884a7e9cb045ce54c49b03d2e75a0b73c4756c423e",
   "8b3ef9586491a426767c01da5d01bdd6b0655c576c68c4cc6dfb093367817dc0",
   "774b1e3a04ef0d49d33c44a2cfecd92eb6f6b738a12b6a681103ba7fc13e7b86",
-  "7bae90789625d6fb9071ecb412d14a8d1eb0bc5659d8d284c4eaf213e1b5de56"
+  "7bae90789625d6fb9071ecb412d14a8d1eb0bc5659d8d284c4eaf213e1b5de56",
+  "c0d81d489014036b9b7951067df02ec682b4dde15edf25ac296f064b4df9fa09"
  ],
  "ai-init/.ai/VERSION": [
   "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
@@ -252,6 +253,9 @@
  "ai-init/.ai/project/business-rules.md": [
   "ab13c708e91c1de2adbc9ccdb1caec5c320197708bcaaa6d5cfd30c18a7dac34"
  ],
+ "ai-init/.ai/project/context.md": [
+  "fbfa7bc47539a865997fa448f2964e49377c64f7179fcda4ea3914e7fc490048"
+ ],
  "ai-init/.ai/project/dependencies.md": [
   "0ec82daa4a17bcd5bf9d4df20ce90fd09312d3d439f7064baf7c8dd77a6c44fc"
  ],
@@ -277,6 +281,9 @@
  "ai-init/.ai/project/overview.md": [
   "53376d1fca268d8fdb59a5a0d0e0a4fe2d3bc2a7689a79c00a227f41bd5a2165",
   "6221b7c14cc04634e485e562d464c6860d45666a7f63e293c06bb2944ff556cc"
+ ],
+ "ai-init/.ai/project/rules.md": [
+  "78d4da80dbca737c00cf5ca8f8839ae4c35efb23ddbb66b670eacc69d19652b8"
  ],
  "ai-init/.ai/reports/.gitkeep": [
   "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"

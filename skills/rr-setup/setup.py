@@ -3,6 +3,8 @@
 and which companion plugins are on (spec R9, R28, SQ5, SQ12 variant B).
 
   setup.py survey [--root DIR]              the toolbox, the proposed verify_command, the companion list
+  setup.py consolidate [--root DIR] [--apply [--confirm-replace NAME] | --resume]
+                                            preview, migrate or finish the legacy project survey
   setup.py check  [--root DIR]              exit 1 VERIFY_COMMAND_MISSING unless verification.md names one
   setup.py verify [--root DIR] --set CMD    write verify_command into verification.md (after the human confirmed)
   setup.py options [--root DIR] [--all] [--skip KEY]… --json
@@ -61,6 +63,9 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
+from datetime import datetime, timezone
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 VERIFICATION = os.path.join(".ai", "policies", "verification.md")
@@ -82,10 +87,14 @@ SKIP_KEYS = OPTION_KEYS + ("workers",)                       # what --skip takes
 WORKERS_FILE = os.path.join(".ai", "policies", "workers.json")
 WORKERS_ASKED = ("workers", "research", "simplify", "workers_level")      # the order the round W asks them
 WORKERS_SHOWN = WORKERS_ASKED + ("architect",)                              # what `workers` lists: round W never asks architect
-OVERVIEW = os.path.join(".ai", "project", "overview.md")
-OVERVIEW_TEMPLATE = os.path.join(SKILLS, "ai-init", "templates", OVERVIEW)
+PROJECT_TEMPLATES = Path(SKILLS, "ai-init", "templates", ".ai", "project")
 HISTORY_INDEX = os.path.join(SKILLS, "project-update", "history", "index.json")
-HISTORY_KEY = "ai-init/.ai/project/overview.md"
+PROJECT_GROUPS = {
+    "context.md": ("overview.md", "architecture.md", "modules.md", "dependencies.md",
+                   "integrations.md", "legacy.md", "glossary.md"),
+    "rules.md": ("business-rules.md",),
+}
+DESTINATIONS = {name: target for target, sources in PROJECT_GROUPS.items() for name in (*sources, target)}
 RUNTIME_SIGNALS = {"claude": ("CLAUDE.md", ".claude"), "codex": ("AGENTS.md", ".codex"),
                    "gemini": ("GEMINI.md", ".gemini"), "junie": (None, ".junie")}
 # Paths a foreign AI tool owns (Spec Kit, Kiro, AI-DLC, Cursor, Copilot): no part of the project's own toolbox.
@@ -694,22 +703,334 @@ def runtime_option(root):
             "auto": ",".join(name for name in scaffold.RUNTIMES if name in chosen)}
 
 
-def surveyed(root):
-    """No depth is recorded anywhere. A survey fills .ai/project/overview.md, so a copy that is none of the files
-    the plugin shipped for it (today's template, or a version in project-update's history index: update.py's
-    own test for an unedited file) has been written into."""
-    mine = read_bytes(os.path.join(root, OVERVIEW))
-    if mine is None:
-        return False
-    shipped = set()
-    template = read_bytes(OVERVIEW_TEMPLATE)
-    if template is not None:
-        shipped.add(digest(template))
+def project_shipped(name, data):
+    """The same LF-normalized comparison as update. Missing history never discards user text."""
+    template = read_bytes(PROJECT_TEMPLATES / name)
+    if template is not None and digest(data) == digest(template):
+        return True
     try:
-        shipped.update(json.loads(read_text(HISTORY_INDEX) or "{}")[HISTORY_KEY])
+        versions = json.loads(read_text(HISTORY_INDEX) or "{}")["ai-init/.ai/project/" + name]
+        return isinstance(versions, list) and digest(data) in versions
     except (ValueError, KeyError, TypeError):
-        pass
-    return digest(mine) not in shipped
+        return False
+
+
+def surveyed(root):
+    """Prefer the current sentinel even when a legacy file remains after migration."""
+    for name in ("context.md", "overview.md"):
+        mine = read_bytes(Path(root, ".ai", "project", name))
+        if mine is not None:
+            return not project_shipped(name, mine)
+    return False
+
+
+def store_stamp(paths):
+    """Detect writes, checkpoints and WAL rotation while copying a live database."""
+    stamp = {}
+    for path in paths:
+        no_links(path)
+        try:
+            info = path.stat()
+        except FileNotFoundError:
+            continue
+        stamp[path] = (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+    return stamp
+
+
+def migration_state(store, root):
+    """Even a read-only WAL connection can write sidecars. Open a private snapshot with its committed WAL."""
+    source = Path(store.db_path(root))
+    paths = (source, Path(str(source) + "-wal"))
+    before = store_stamp(paths)
+    with tempfile.TemporaryDirectory() as scratch:
+        folder = Path(store.db_path(scratch)).parent
+        folder.mkdir(parents=True)
+        for path in before:
+            shutil.copyfile(path, folder / path.name)
+        if source not in before or store_stamp(paths) != before:
+            raise ValueError("the project database changed during inspection; retry when it is idle")
+        with store.exit_on_failure(), contextlib.closing(store.connect(scratch, "hook-read")) as con:
+            return json.loads(store.hot_get(con, "state") or b"{}")
+
+
+def check_idle(root):
+    """Read the same slots as task.in_flight without creating a database during preview."""
+    store = sibling(AI_TASK, "rr_store")
+    path = Path(root, store.STATE_REL)
+    if path.exists():
+        state = json.loads(path.read_bytes())
+    elif store.has_db(root):
+        state = migration_state(store, root)
+    else:
+        return
+    if not isinstance(state, dict):
+        raise ValueError("invalid task state; inspect the project record before retrying")
+    if state.get("task_id") and state.get("current_stage") != "done":
+        die("TASK_IN_FLIGHT: finish or abandon task %s before consolidating" % state["task_id"], 3)
+
+
+def no_links(*paths):
+    for path in paths:
+        if path.is_symlink():
+            raise ValueError("symlink at %s; replace it with a real file or directory first" % path)
+
+
+def migration_read(path):
+    no_links(path)
+    if not path.is_file():
+        raise ValueError("expected a regular file at %s; restore it before retrying" % path)
+    return path.read_bytes()
+
+
+def hold_target(path, held, expected):
+    """Keep the inode that was actually displaced, including an editor save racing the rename."""
+    no_links(held)
+    if path.exists():
+        if held.exists() or migration_read(path) != expected:
+            raise ValueError("TARGET_EXISTS: inspect %s and move any saved %s aside before --resume" % (path, held))
+        os.replace(path, held)
+        sync_directory(held.parent)
+        sync_directory(path.parent)
+    # A crash after the rename leaves the original here and the target name free.
+    if migration_read(held) != expected:
+        try:
+            os.link(held, path)
+        except FileExistsError:
+            pass  # Another save took the name. Both versions must survive.
+        raise ValueError("TARGET_EXISTS: edit saved at %s; move it aside and restore %s before --resume" % (held, path))
+
+
+def migration_write(path, data, *, held=None, expected=None):
+    """No newline conversion. Persist bytes before publishing each file and then its directory entry."""
+    no_links(path)
+    tmp = tempfile.NamedTemporaryFile(dir=path.parent, delete=False)
+    try:
+        with tmp:
+            tmp.write(data)
+            tmp.flush()
+            os.fsync(tmp.fileno())
+        if path.name == "manifest.json":
+            os.replace(tmp.name, path)
+        else:
+            if expected is not None:
+                hold_target(path, held, expected)
+            # link publishes complete bytes and fails atomically if another writer created this name.
+            try:
+                os.link(tmp.name, path)
+            except FileExistsError as exc:
+                raise ValueError("TARGET_EXISTS: %s appeared during publication; inspect it before --resume" % path) from exc
+    finally:
+        Path(tmp.name).unlink(missing_ok=True)
+    sync_directory(path.parent)
+
+
+def sync_directory(path):
+    if os.name == "posix":
+        directory = os.open(path, os.O_RDONLY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+
+
+def save_phase(backup, manifest, phase):
+    manifest["phase"] = phase
+    migration_write(backup / "manifest.json", (json.dumps(manifest, indent=2) + "\n").encode())
+
+
+def publish_backup(backups, manifest):
+    """Only expose project-<ts> when it has a valid recovery record. No source copy starts before then."""
+    backups.mkdir(parents=True, exist_ok=True)
+    backup = backups / ("project-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ"))
+    if os.path.lexists(backup):
+        raise ValueError("backup already exists at %s; retry with a fresh timestamp" % backup)
+    staging = Path(tempfile.mkdtemp(prefix=".starting-", dir=backups))
+    save_phase(staging, manifest, "backing_up")
+    staging.rename(backup)
+    sync_directory(backups)
+    return backup
+
+
+def pending_backup(backups):
+    if not backups.exists():
+        return None
+    pending = []
+    for folder in backups.glob("project-*"):
+        record = folder / "manifest.json"
+        no_links(folder, record)
+        if not record.exists():  # interrupted before the first atomic publish, no copy started
+            continue
+        manifest = json.loads(migration_read(record))
+        if not isinstance(manifest, dict) or manifest.get("schema") != 1:
+            raise ValueError("unknown manifest %s; inspect its schema" % record)
+        if manifest.get("phase") != "done":
+            pending.append((folder, manifest))
+    if len(pending) > 1:
+        raise ValueError("multiple unfinished project backups in %s; inspect them before retrying" % backups)
+    return pending[0] if pending else None
+
+
+def plan_consolidation(project, confirmed):
+    files = {}
+    for name, target in DESTINATIONS.items():
+        path = project / name
+        if path.exists():
+            body = migration_read(path)
+            edited = not project_shipped(name, body)
+            files[name] = {"sha256": hashlib.sha256(body).hexdigest(), "edited": edited, "target": target}
+            if name != target:
+                print("%s -> %s" % (name, target) if edited else "omit shipped copy: %s" % name)
+            elif edited:
+                print("replace? %s (back up first)" % name)
+    # Freeze empty templates too: a newer install between apply and resume must not change the result.
+    empty = {name: (PROJECT_TEMPLATES / name).read_bytes().decode() for name, sources in PROJECT_GROUPS.items()
+             if not any(n in files and files[n]["edited"] for n in sources)}
+    return {"schema": 1, "created_at": datetime.now(timezone.utc).isoformat(),
+            "phase": "backing_up", "files": files, "confirmation": confirmed, "empty": empty}
+
+
+def verify_manifest(manifest):
+    files = manifest.get("files")
+    if (manifest.get("phase") not in ("backing_up", "backed_up", "written")
+            or not isinstance(files, dict) or not (files.keys() - PROJECT_GROUPS.keys())):
+        raise ValueError("incomplete migration record; inspect manifest.json before retrying")
+    for name, info in files.items():
+        if (name not in DESTINATIONS or not isinstance(info, dict) or info.get("target") != DESTINATIONS[name]
+                or not isinstance(info.get("edited"), bool)
+                or not re.fullmatch("[0-9a-f]{64}", str(info.get("sha256")))):
+            raise ValueError("invalid entry %r; check manifest.json before retrying" % name)
+        if name in PROJECT_GROUPS and info["edited"] and not manifest.get("confirmation"):
+            raise ValueError("TARGET_EXISTS: %s needs --apply --confirm-replace NAME from a human terminal" % name)
+
+
+def verified_copies(project, backup, manifest):
+    copies = {}
+    for name, info in manifest["files"].items():
+        path = backup / name
+        no_links(path)
+        if not path.exists() and manifest["phase"] == "backing_up":
+            data = migration_read(project / name)
+            if hashlib.sha256(data).hexdigest() != info["sha256"]:
+                raise ValueError("changed before backup: %s; restore the original before --resume" % name)
+            migration_write(path, data)
+        copies[name] = migration_read(path)
+        if hashlib.sha256(copies[name]).hexdigest() != info["sha256"]:
+            raise ValueError("backup checksum mismatch at %s; restore the copy before --resume" % path)
+        if name in PROJECT_GROUPS and info["edited"]:
+            print("merge your previous text by hand from %s" % path)
+    return copies
+
+
+def compose_project(target, manifest, copies):
+    files = manifest["files"]
+    sections = []
+    for name in PROJECT_GROUPS[target]:
+        if name in files and files[name]["edited"]:
+            title = name[:-3].replace("-", " ").title()
+            sections.append(b"## " + title.encode() + b"\n\n" + copies[name] + b"\n")
+    if not sections:
+        empty = manifest.get("empty", {})
+        if not isinstance(empty, dict) or not isinstance(empty.get(target, ""), str):
+            raise ValueError("invalid template record for %s; check manifest.json" % target)
+        if target in empty:
+            return empty[target].encode()
+        return (PROJECT_TEMPLATES / target).read_bytes()
+    return b"# Project " + target[:-3].encode() + b"\n\n" + b"\n".join(sections)
+
+
+def finish_consolidation(project, backup, manifest):
+    verify_manifest(manifest)
+    copies = verified_copies(project, backup, manifest)
+    if manifest["phase"] == "backing_up":
+        save_phase(backup, manifest, "backed_up")
+    files = manifest["files"]
+    outputs = {name: compose_project(name, manifest, copies) for name in PROJECT_GROUPS}
+    for name, body in outputs.items():
+        path = project / name
+        no_links(path)
+        current = migration_read(path) if path.exists() else None
+        if current == body:  # already installed before an interruption
+            continue
+        held = backup / ("held-" + name)
+        expected = copies.get(name)
+        interrupted = current is None and expected is not None and held.exists()
+        if manifest["phase"] == "written" or (current != expected and not interrupted):
+            raise ValueError("TARGET_EXISTS: %s changed; restore the expected target before --resume" % path)
+        migration_write(path, body, held=held, expected=expected)
+    if manifest["phase"] != "written":
+        save_phase(backup, manifest, "written")
+    for name, body in outputs.items():
+        if migration_read(project / name) != body:
+            raise ValueError("%s changed after writing; restore the expected target before --resume" % name)
+    for name in files.keys() - PROJECT_GROUPS.keys():
+        path = project / name
+        no_links(path)
+        if not path.exists():
+            continue
+        if migration_read(backup / name) != copies[name] or migration_read(path) != copies[name]:
+            print("kept changed file %s; compare with %s" % (path, backup / name))
+            continue
+        path.unlink()
+    sync_directory(project)
+    save_phase(backup, manifest, "done")
+    print("consolidated; backups in %s" % backup)
+
+
+def cmd_consolidate(root, args, confirmed):
+    project = Path(root, ".ai", "project")
+    backups = project.parent / "local" / "backup"
+    no_links(project.parent, project, backups.parent, backups)
+    check_idle(root)
+    if project.exists():
+        no_links(*project.rglob("*"))
+    pending = pending_backup(backups)
+    if pending:
+        if not args.resume:
+            die("PARTIAL_CONSOLIDATION: %s is incomplete; run consolidate --resume" % pending[0], 3)
+        finish_consolidation(project, *pending)
+    elif not any((project / n).exists() for n in DESTINATIONS if n not in PROJECT_GROUPS):
+        print("already consolidated; nothing to do")
+    elif args.resume:
+        die("no pending backup to resume; legacy files remain. Preview with consolidate, then use --apply", 3)
+    else:
+        manifest = plan_consolidation(project, confirmed)
+        if args.apply:
+            verify_manifest(manifest)
+            backup = publish_backup(backups, manifest)
+            finish_consolidation(project, backup, manifest)
+        else:
+            print("preview only; run consolidate --apply to write both targets after backup")
+    return 0
+
+
+@contextlib.contextmanager
+def migration_lock(root):
+    """Serialize writers from layout discovery through the final phase without creating lock files."""
+    import fcntl  # pylint: disable=import-outside-toplevel  # only this verb needs directory locking
+    directory = os.open(root, os.O_RDONLY)
+    try:
+        fcntl.flock(directory, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(directory)
+
+
+def consolidate_args(root, args, parser):
+    confirmed = None
+    try:
+        if args.confirm_replace is not None:
+            gate = sibling(os.path.join(SKILLS, "project-update"), "rr_update.gate")
+            if not args.apply or args.resume or not args.confirm_replace.strip() or gate.placeholder_name(args.confirm_replace):
+                parser.error("--confirm-replace requires --apply and the confirming human's name")
+            passed, via, why = gate.human_gate()
+            if not passed:
+                return gate.refuse("--confirm-replace is typed by a human, and %s" % why,
+                                   "run the command in a terminal outside the agent")
+            confirmed = {"name": args.confirm_replace, "via": via}
+        with migration_lock(root) if args.apply or args.resume else contextlib.nullcontext():
+            return cmd_consolidate(root, args, confirmed)
+    except (OSError, ValueError, ImportError) as exc:
+        return die("cannot consolidate: %s; inspect the project and any pending backup before retrying" % exc, 3)
 
 
 def verify_option(root):
@@ -1567,9 +1888,14 @@ def notes_round(root, name):
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="setup.py", description=__doc__.split("\n\n", 1)[0])
     sub = parser.add_subparsers(dest="cmd", required=True)
-    for name in ("survey", "check", "verify", "options", "workers", "notes"):
+    for name in ("survey", "check", "verify", "options", "workers", "notes", "consolidate"):
         p = sub.add_parser(name)
         p.add_argument("--root", default=".")
+        if name == "consolidate":
+            mode = p.add_mutually_exclusive_group()
+            mode.add_argument("--apply", action="store_true")
+            mode.add_argument("--resume", action="store_true")
+            p.add_argument("--confirm-replace", metavar="NAME")
         if name == "notes":
             p.add_argument("--auto-memory", dest="state", choices=("off", "on"), required=True)
             p.add_argument("--archive", help="a claude-memory-archive file the check reads as well")
@@ -1597,6 +1923,8 @@ def main(argv=None):
         die("%s is not a directory" % root)
     if args.cmd == "survey":
         return cmd_survey(root)
+    if args.cmd == "consolidate":
+        return consolidate_args(root, args, parser)
     if args.cmd == "check":
         return cmd_check(root)
     if args.cmd == "options":

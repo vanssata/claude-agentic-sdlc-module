@@ -78,7 +78,7 @@ class ScaffoldIdempotencyTest(unittest.TestCase):
                          "A2: the shipped weight table is read from the plugin, never copied into a project")
         # H1: both split policy files must be present on a fresh scaffold.
         for f in ("AGENTS.md", "policies/weight.project.json", "policies/verification.md",
-                  "policies/safety.md", "policies/security.md", "project/overview.md", "state/README.md", "rules/README.md", "VERSION"):
+                  "policies/safety.md", "policies/security.md", "project/context.md", "state/README.md", "rules/README.md", "VERSION"):
             with self.subTest(".ai/$f exists", f=f):
                 self.assertTrue(os.path.isfile(os.path.join(root, ".ai", f)))
         # The shared files are read from the plugin (0006): a scaffold carries none of them.
@@ -109,13 +109,31 @@ class ScaffoldIdempotencyTest(unittest.TestCase):
                          "the CLAUDE.md block is not duplicated")
 
         # hand-edited files survive
-        write(os.path.join(root, ".ai", "project", "overview.md"), "# my own notes\n")
+        write(os.path.join(root, ".ai", "project", "context.md"), "# my own notes\n")
         with open(os.path.join(root, "CLAUDE.md"), "a", encoding="utf-8") as fh:
             fh.write("custom\n")
         run(SCAFFOLD, root)
-        self.assertIn("my own notes", read(os.path.join(root, ".ai", "project", "overview.md")),
+        self.assertIn("my own notes", read(os.path.join(root, ".ai", "project", "context.md")),
                       "a hand-edited template is not overwritten")
         self.assertIn("custom", read(os.path.join(root, "CLAUDE.md")), "hand-edited CLAUDE.md content survives")
+
+    def test_survey_layout_is_chosen_before_the_options_dialog(self):
+        root = self.project("fresh")
+        run(SCAFFOLD, root, "--runtime", "none")
+        self.assertEqual(set(os.listdir(os.path.join(root, ".ai", "project"))),
+                         {"context.md", "rules.md", "known-risks.md", "initial-assessment.md"})
+        root = self.project("legacy")
+        project = os.path.join(root, ".ai", "project")
+        os.makedirs(project)
+        names = ("overview", "architecture", "modules", "dependencies", "integrations", "legacy", "glossary",
+                 "business-rules", "known-risks", "initial-assessment")
+        expected = {name + ".md": "# my " + name + "\n" for name in names}
+        for name, content in expected.items():
+            write(os.path.join(project, name), content)
+        for runtime in ("none", "auto"):
+            code, out = run(SCAFFOLD, root, "--runtime", runtime)
+            self.assertEqual(code, 0, out)
+            self.assertEqual({name: read(os.path.join(project, name)) for name in os.listdir(project)}, expected)
 
     def test_ignore_snippet_covers_the_state_ledgers(self):
         # register #33: the dialog's consent.jsonl was matched by no line of the snippet.

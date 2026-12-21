@@ -1,7 +1,7 @@
 """Where things are: the skill's directories, the environment's overrides, and the literal path tables the update reads.
 
 shell: env, HERE, SKILLS, TEMPLATES, HISTORY, PLUGIN_HOME, SHARED
-core: LAST_MIGRATING_VERSION, EXIT_KEPT_UNREADABLE, REFUSED, VERSION_FILE, ROUTER_FILE, STALE_DAYS, STATE_FILE, TESTING_MD, VERIFICATION_MD, WEIGHT_JSON, WEIGHT_MD, WEIGHT_PROJECT, LOCAL_CACHE, GENERATED, CREATE_ONLY, CREATE_ONLY_DIRS, NOT_COPIED, KEPT, is_kept, SHARED_SET, RULES_DIR, RULES_SKIP, RULES_SKIP_FOLDED, RUNTIME_MAP, SDLC_CREATE, INSTRUCTION_FILE
+core: LAST_MIGRATING_VERSION, EXIT_KEPT_UNREADABLE, REFUSED, VERSION_FILE, ROUTER_FILE, STALE_DAYS, STATE_FILE, TESTING_MD, VERIFICATION_MD, WEIGHT_JSON, WEIGHT_MD, WEIGHT_PROJECT, LOCAL_CACHE, GENERATED, CREATE_ONLY, CREATE_ONLY_DIRS, PROJECT_OVERVIEW, PROJECT_CONTEXT, PROJECT_RULES, NOT_COPIED, KEPT, is_kept, SHARED_SET, RULES_DIR, RULES_SKIP, RULES_SKIP_FOLDED, RUNTIME_MAP, SDLC_CREATE, INSTRUCTION_FILE
 """
 
 import os
@@ -48,6 +48,9 @@ GENERATED = (ROUTER_FILE, ".ai/policies/path-guard.json", ".ai/policies/coding.m
 # Template files created when missing and never touched again: the project's own from then on.
 CREATE_ONLY = (VERIFICATION_MD, WEIGHT_PROJECT, ".ai/reports/.gitkeep")
 CREATE_ONLY_DIRS = (".ai/project/",)
+PROJECT_OVERVIEW = ".ai/project/overview.md"
+PROJECT_CONTEXT = ".ai/project/context.md"
+PROJECT_RULES = ".ai/project/rules.md"
 # Template files that are not copied: written last, the plugin's own table, the human's switch.
 NOT_COPIED = (VERSION_FILE, WEIGHT_JSON, WEIGHT_MD, ".ai/policies/dialog.json")
 KEPT = (".ai/project/", ".ai/reports/", ".ai/memory/", ".ai/state/", "docs/sdlc/", ".ai/local/memory/",

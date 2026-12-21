@@ -191,7 +191,7 @@ def cases():
         c("existing files are never overwritten", twice([R, "--runtime", "both"]),
           setup=chain(write("docs/sdlc/README.md", b"mine"), write(".ai/policies/safety.md", b"mine"),
                       write(".claude/plans/.gitkeep", b"kept"), write(".codex/config.toml", b"x")))
-        c(".ai/ without VERSION", twice([R]), setup=write(".ai/project/overview.md", b"# mine\n"))
+        c(".ai/ without VERSION", twice([R]), setup=write(".ai/project/context.md", b"# mine\n"))
         c("stdin hook JSON names the cwd", [([], b'{"cwd": "<ROOT>"}', {}, True)] * 2)
         c("stdin garbage falls back to $PWD", [([], b"not json", {}, False)] * 2)
         c("stdin JSON without cwd falls back to $PWD", [([], b'{"x": 1}', {}, False)] * 2)

@@ -60,8 +60,9 @@ def build_plan(root, confirm_delete=None, confirm_via=None, confirm_cleanup=None
         for dirpath, _, names in os.walk(os.path.join(tpl, ".ai")):
             for n in names:
                 files.append(os.path.relpath(os.path.join(dirpath, n), tpl).replace(os.sep, "/"))
+        skip = paths.NOT_COPIED + (paths.VERIFICATION_MD, paths.WEIGHT_PROJECT) + hints.deferred_project_files(plan)
         for rel in sorted(files):
-            if rel in paths.NOT_COPIED or rel in (paths.VERIFICATION_MD, paths.WEIGHT_PROJECT):
+            if rel in skip:
                 continue
             content = files_mod.read(os.path.join(tpl, rel))
             if rel in paths.CREATE_ONLY or rel.startswith(paths.CREATE_ONLY_DIRS):
