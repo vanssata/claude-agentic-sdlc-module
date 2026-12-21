@@ -1,6 +1,6 @@
 ---
 name: rr-build
-description: Do the work of one task in a repository that has .ai/ — resume it from its handoff, or plan and start it through /rr-plan when none is in flight; edit inside the task's files under the scope guard (widened in place with `start --amend`), run each step's own tests, show a bugfix's test failing before the fix, run the verification command once to the end and fix every failure as one batch, and stop only on a real blocker. Hands over to /rr-review and /rr-ship by the task's mode. Use for any change in a repository with .ai/, on "/rr-build", "do it", "continue", "resume the task".
+description: Resume or start one task under .ai/ via /rr-plan. Edit within scope, run step tests and verify, then hand off by mode. Use on "/rr-build", "do it", "continue" or "resume the task".
 argument-hint: "[what you want done] | --resume"
 ---
 
@@ -69,12 +69,8 @@ $STATE choice ask --kind workers --stage build
 `off` — you implement, in this session. `on` — `"$AI_HOME/riskrails/ai-path" workers.md`, sections
 **Waves** and then **Fixers** for a red suite: the standard budgets stay, the session still calls
 `state.py`. `CHOICE_ASK` means a question is pending: the human answers it, then go on.
-When adaptive dispatch is enabled, use the `dispatch` decision from `steps --json`
-as described in **Waves** before each launch and after a failure. A `session`
-decision keeps implementation here; `pause` waits for the named condition.
-For `replan`, follow **Waves**: confirm measured failures or record a disproved
-premise, resolve the request, then recheck scope, approvals, budget, unfinished
-edits and readiness before continuing.
+For adaptive dispatch follow **Waves** before each launch and after failures,
+including session, pause and replan decisions.
 
 The scope guard refuses an edit to a file the task does
 not name. That refusal is the plan being enforced, not an obstacle:
@@ -153,12 +149,9 @@ $STATE verify --scope all --after-fix "<n> regressions: <one line each>"
 - An existing failure is recorded with `$STATE memory risk add`, not fixed.
 - An environment failure gets one more run, not a code change.
 - Never edit a test to make it pass.
-- Two whole-suite runs are the budget (`tests.max_suite_runs`; in a batch task
-  `batch.max_suite_runs`). The third
-  exits 6 `SUITE_BUDGET`: running it again is the human's decision, from their
-  own terminal, with the command it prints — or the pick: with the dialog on it
-  also prints `DIALOG_PENDING`, and you run the command the human picks,
-  verbatim, once.
+- Whole-suite limit: `tests.max_suite_runs` (default two), or `batch.max_suite_runs`
+  for batch. Exit 6 `SUITE_BUDGET`: stop. The human runs the printed command in
+  their terminal or picks it through `/rr-ship` §2.
 
 `verify` re-scores reversibility and domain from the diff. A `re-score:` line
 can raise the mode; the `next:` it prints is the path from here. A mode never
@@ -181,7 +174,7 @@ The batch is `[{"question": "…", "options": [{"key": "A", "text": "…"}, …]
 `"A: text"` becomes `{"key": "A", "text": "text"}`.
 
 Option keys are single letters, A first, at least two; `--recommend` marks the
-one you would pick. If `ask` printed `DIALOG_PENDING`, send that dialog. With no
+one you would pick. If `ask` printed `DIALOG_PENDING`, follow `/rr-ship` §2. With no
 decision pending (a free question-tool call is denied while one is), put the
 question through the question tool and record the pick with
 `$STATE answer Q1=B --via picker`. Otherwise **stop** and show the questions: while one is pending,

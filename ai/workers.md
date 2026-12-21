@@ -2,9 +2,7 @@
 
 Two callers use this file: `/rr-build` when the workers choice is on, and `/rr-build-all`
 (which always fans out). A § number below is a section of `/rr-build-all`, and it names the
-same step for both callers. Workers change who implements; batch changes rigor. `/rr-build`
-keeps the standard budgets (`tests.max_suite_runs`, the review budget); only a batch task
-(`/rr-build-all`) takes the batch ones (`batch.max_suite_runs`, `batch.review_rounds_max`).
+same step for both callers. For suite and review limits see `/rr-build` §4 and `/rr-review` §1 respectively.
 
 Rules for every worker: only file-disjoint steps run together; only the session calls
 `state.py`; a light task gets one implementer. The session reads `git diff --stat` and the
@@ -109,14 +107,7 @@ tree you need while the window runs.
 
 ## Fixers
 
-After the last wave, `$STATE step-done <id> && $STATE verify --scope all`:
-
-```bash
-$STATE verify --scope all
-$STATE verify --scope all --e2e not-applicable "<why the change reaches no e2e flow>"
-```
-
-Green: §5. **Red:** a FAST `log-reader` reads the log by path (in a database storage mode, with `storage export --task <task> --log <name>`) and returns every failure
+After verification per §4 (including any justified e2e exemption), green → §5. **Red:** a FAST `log-reader` reads the log by path (in a database storage mode, with `storage export --task <task> --log <name>`) and returns every failure
 classified — new regression, existing failure, environment, unknown (`testing.md`, "Reading a
 failure") — each with `file:line`. Then:
 
@@ -128,9 +119,7 @@ failure") — each with `file:line`. Then:
   test; report `files_changed` and what stayed unfixed. The fixer brief of §5 applies;
 - one run: `$STATE verify --scope all --after-fix "<n> regressions: <one line each>"`.
 
-Red again → the same once more. Exit 6 `SUITE_BUDGET` — past the budget of the task
-(`tests.max_suite_runs`, or `batch.max_suite_runs` in a batch task) — is the human's run: the pick in the dialog, or the command it prints, in their
-own terminal. **Stop.**
+Red again → repeat once. Stop on exit 6 `SUITE_BUDGET` per `/rr-build` §4.
 
 ## Research
 

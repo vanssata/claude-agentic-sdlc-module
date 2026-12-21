@@ -285,7 +285,7 @@ class TestProjectUpdate(unittest.TestCase):  # pylint: disable=too-many-public-m
         stale += ["blob only a shared key references: " + b
                   for b in sorted(set(os.listdir(os.path.join(HISTORY, "blobs"))) - owned)]
         self.assertEqual(stale, [], "every template version is in history/ (else run tools/build-template-history.py)")
-        self.assertGreaterEqual(len(self.shared_keys), 25, "the shared keys are read from ai/")
+        self.assertEqual(len(self.shared_keys), 17, "the shared keys are read from ai/")
 
     def test_codex_project(self):
         """a Codex project gets its AGENTS.md block and .codex/ layer, and no stray CLAUDE.md"""

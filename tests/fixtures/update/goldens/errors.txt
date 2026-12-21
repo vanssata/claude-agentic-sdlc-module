@@ -84,7 +84,7 @@ project-update: aborted at create .ai/policies/coding.md: .ai/policies/coding.md
 ##### files of the project tree after the run
 a0407ffa0983094e8bae38c36e9e5a0c61dd8c66238a05945c4ceca1261ef67f  - .gitignore
 b15ee7730d9b1aa76f08f9fd39eb393c5c54847a19b4d09c7cf6a48d8b3fe798  - CLAUDE.md
-c0d81d489014036b9b7951067df02ec682b4dde15edf25ac296f064b4df9fa09  - .ai/AGENTS.md
+46f2d71f2ceedb9ad043653bbfa4bdeca22542ec0e4c0bc17969271b2b3ada73  - .ai/AGENTS.md
 a1fb50e6c86fae1679ef3351296fd6713411a08cf8dd1790a4fd05fae8688164  - .ai/VERSION
 8da9942c50c3ea5bb538c9753a21ac09e50ba9324ba9c22858370d59a7784921  - .ai/local/memory/config.json
 3772d96afbca09c03e7d58b3e6ef014f39e8a84898c28b04cebfa58e386e4d42  - .ai/memory/notes.md
@@ -162,7 +162,7 @@ Install riskrails@3.1.0 (npx riskrails@3.1.0), run /rr-setup --update with it, t
 ##### files of the project tree after the run
 a0407ffa0983094e8bae38c36e9e5a0c61dd8c66238a05945c4ceca1261ef67f  - .gitignore
 b15ee7730d9b1aa76f08f9fd39eb393c5c54847a19b4d09c7cf6a48d8b3fe798  - CLAUDE.md
-c0d81d489014036b9b7951067df02ec682b4dde15edf25ac296f064b4df9fa09  - .ai/AGENTS.md
+46f2d71f2ceedb9ad043653bbfa4bdeca22542ec0e4c0bc17969271b2b3ada73  - .ai/AGENTS.md
 a1fb50e6c86fae1679ef3351296fd6713411a08cf8dd1790a4fd05fae8688164  - .ai/VERSION
 8da9942c50c3ea5bb538c9753a21ac09e50ba9324ba9c22858370d59a7784921  - .ai/local/memory/config.json
 3772d96afbca09c03e7d58b3e6ef014f39e8a84898c28b04cebfa58e386e4d42  - .ai/memory/notes.md

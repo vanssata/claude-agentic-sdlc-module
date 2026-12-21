@@ -63,10 +63,8 @@ turns Claude Code's auto-memory off after a verified `import`, or back on.
 one task: the ready rows go to parallel implementers on BALANCED (`after`
 serializes the dependent ones), the suite runs once, every failure is fixed by
 parallel fixers as one batch, one review at the mode's tier, its findings fixed
-as one batch, then tests and the review again until it passes. Its budgets are
-`weight.json` `batch.*`: three failed review passes (`batch.review_rounds_max`)
-and eight suite runs stop at the human — `REVIEW_BUDGET` and `SUITE_BUDGET`, as
-always. The mode, the guard, the two facts and the gate are unchanged.
+as one batch, then tests and the review again until it passes. See `/rr-build` §4 for suite limits and `/rr-review` §1 for review limits.
+The mode, the guard, the two facts and the gate are unchanged.
 `batch.default` makes it the project's default; `state.py batch off --by …
 --why …` returns a task to the standard loop (anyone); `batch on` mid-task is
 the human's, from their own terminal.

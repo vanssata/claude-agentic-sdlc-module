@@ -26,14 +26,10 @@ TPL = os.path.join(PLUGIN, "skills", "ai-init", "templates", ".ai")
 RES = os.path.join(PLUGIN, "scripts", "ai-path")
 AI = os.path.join(PLUGIN, "ai")
 
-SHARED = """agents/context.md
-agents/discovery.md
+SHARED = """agents/discovery.md
 agents/implementer.md
 agents/planner.md
-agents/release.md
 agents/reviewer.md
-agents/risk.md
-agents/security.md
 agents/simplifier.md
 agents/tester.md
 policies/context-management.md
@@ -44,12 +40,6 @@ policies/production.md
 policies/release.md
 policies/review-economy.md
 policies/tooling.md
-templates/architecture-decision.md
-templates/impact-report.md
-templates/implementation-plan.md
-templates/release-report.md
-templates/review-report.md
-templates/task-context.md
 using-riskrails.md
 workflows.md
 workers.md""".split("\n")
@@ -93,7 +83,7 @@ check(ufiles.sha(cur) in h.hashes("ai-init/" + P), "hashes() answers from index.
 check(h.shipped("ai-init/" + P, cur), "shipped() needs no blob")
 
 files = history.shared_files()
-check(len(files) == 27 and files.get(P) == cur, "shared_files() maps the 27 to .ai/<rel>", len(files))
+check(len(files) == 17 and files.get(P) == cur, "shared_files() maps the 17 to .ai/<rel>", len(files))
 
 paths = sorted(files)
 def refused():
@@ -108,16 +98,16 @@ check(msg is not None and codex in msg and "--target codex" in msg,
       "require_shared: a codex home with the plugin but no tree refuses", msg)
 tree = os.path.join(codex, "riskrails", "ai")
 shutil.copytree(upaths.SHARED, tree)
-os.remove(os.path.join(tree, "policies", "git.md")); os.remove(os.path.join(tree, "agents", "risk.md"))
+os.remove(os.path.join(tree, "policies", "git.md")); os.remove(os.path.join(tree, "agents", "discovery.md"))
 msg = refused()
-check(msg is not None and " 2 of the 27 " in msg, "require_shared: a partial tree refuses with the count", msg)
+check(msg is not None and " 2 of the 17 " in msg, "require_shared: a partial tree refuses with the count", msg)
 shutil.rmtree(tree); shutil.copytree(upaths.SHARED, tree)
 check(refused() is None, "require_shared: a full tree in every installed home passes")
 saved = upaths.SHARED
 upaths.SHARED = os.path.join(W, "local-shared"); shutil.copytree(saved, upaths.SHARED)
-os.remove(os.path.join(upaths.SHARED, "templates", "review-report.md"))
+os.remove(os.path.join(upaths.SHARED, "agents", "reviewer.md"))
 msg = refused()
-check(msg is not None and "templates/review-report.md" in msg, "require_shared: the local tree names the missing file", msg)
+check(msg is not None and "agents/reviewer.md" in msg, "require_shared: the local tree names the missing file", msg)
 upaths.SHARED = saved
 
 outside = os.path.join(W, "outside"); os.makedirs(outside)
@@ -180,9 +170,9 @@ class SharedTree(ScratchCase):
         return run([RES, *args], cwd=cwd, merge=False)
 
     def test_01_the_shared_file_set(self):
-        self.check("the literal list names 27 files", len(SHARED) == 27, "the literal list is not 27 files")
+        self.check("the literal list names 17 files", len(SHARED) == 17, "the literal list is not 17 files")
         actual = sorted(files_under(AI, "f"))
-        self.check("ai/ holds exactly the 27 shared files", actual == sorted(SHARED),
+        self.check("ai/ holds exactly the 17 shared files", actual == sorted(SHARED),
                    "ai/ differs from the shared list: %s" % sorted(set(actual) ^ set(SHARED)))
         for f in ("policies/safety.md", "policies/security.md"):
             self.check(lbl("$f stays project-owned", f=f), not os.path.exists(os.path.join(AI, f)), lbl("$f must not be shared", f=f))

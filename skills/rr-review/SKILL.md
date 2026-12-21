@@ -1,12 +1,12 @@
 ---
 name: rr-review
-description: One adversarial review of the task's change, at the tier its mode sets — BALANCED in guarded, STRONG in full, security-focused when the domain axis is 2, and in light only when close reports a red fact. A fresh ai-reviewer reads the diff with bounded inputs, returns FINDINGS and a VERDICT, and state.py records them; in-scope BLOCKER and HIGH findings are fixed as one batch, closed by a green verify or one scoped re-review. The pass past the budget is the human's. Use on "/rr-review", "review this", after /rr-build in guarded or full mode, or when close says a review is required.
+description: Run an adversarial review after /rr-build, on "review this", or when close requires it. Record findings, fix in-scope blockers and highs together and check remediation.
 argument-hint: "[B1,H1 … — a scoped re-review of these findings]"
 ---
 
 # /rr-review $ARGUMENTS
 
-One reviewer, one pass, on a context that did not write the code. Resolve the
+Use fresh reviewers who did not implement the change. Resolve the
 install root once:
 
 ```bash
@@ -19,7 +19,7 @@ STATE="python3 $AI_HOME/skills/ai-task/state.py"
 ```
 
 **Google Antigravity.** For the roles below, use native subagents with the
-bundled contracts under `$AI_HOME`. Antigravity selects models. Use one fresh, read-only native reviewer with `ai/agents/reviewer.md`. Add `ai/agents/security.md` for a security review. Keep the requested review tier, findings format and verdict.
+bundled contracts under `$AI_HOME`. Antigravity selects models. Use one fresh, read-only native reviewer with `ai/agents/reviewer.md`. For a security review, follow its `## Security` section. Keep the requested review tier, findings format and verdict.
 
 ## 1. Which review
 
@@ -31,63 +31,44 @@ bundled contracts under `$AI_HOME`. Antigravity selects models. Use one fresh, r
 | guarded | one | BALANCED |
 | full, full_irreversible | one; briefed with the security focus when the domain axis is 2 | STRONG |
 
-`review` refuses a tier below the mode's. Two passes per task are the budget
-(`review_rounds_max`): one full review and one scoped re-review. The pass past
-it exits 6 `REVIEW_BUDGET` — the next verdict is the human's, from their own
-terminal, with the command it prints, or the pick in the dialog (`DIALOG_PENDING`,
-then the answers in question order: a picked command verbatim, once; a "Keep …"
-with `$STATE decision settle --id <id>` before the next command). The dialog's second question lifts the limit
-for this task only (`review --unlimited`): the human's pick, or their terminal,
-never yours and never unattended. After it a pass is an ordinary one, with its
-FINDINGS block; without it, never a third pass. A batch task
-(`/rr-build-all`) has its own budget, `batch.review_rounds_max` full passes
-(shipped three): after a `blockers_open` fix batch `review-diff` decides the next pass,
-and the pass past the budget is the human's the same way.
+Never go below that tier. Standard `review_rounds_max`: one full pass and one
+re-review. Batch uses `batch.review_rounds_max` (three by default).
+Exit 6 REVIEW_BUDGET: stop and show open findings. The human supplies the next verdict
+in their terminal or through `/rr-ship` §2 (DIALOG_PENDING). Only their pick on the dialog's second question
+or their terminal command `review --unlimited` permits further ordinary passes with FINDINGS
+for this task. Never lift it unattended.
 
 ## 2. Brief the reviewers, pre-review first
 
-Before you brief any reviewer, run `$STATE pre-review`: lint, types, scope, weakened tests and
-the SKILL.md line cap, once, for no model tokens. Exit 2 means a RED item inside the diff: fix
-those, at most once per pass, then run it again. EXISTING and WARNING lines go into the brief.
+Before you brief any reviewer, run `$STATE pre-review` (lint, types, scope,
+weakened tests, skill line cap). Exit 2 means a RED item inside the diff:
+fix once per pass and rerun. EXISTING and WARNING lines go into the brief.
 
-Guarded (and light on a red fact): 2-3 parallel BALANCED `ai-reviewer`s split by dimension
-(`review-economy.md` section 4) in one message; you merge their findings into ONE `$STATE review`
-pass and write their ledger rows once. Full and full_irreversible: one STRONG pass, no scouts.
+Guarded and light on red: launch 2-3 parallel BALANCED `ai-reviewer`s split by dimension
+(`review-economy.md` §4) in one message. Then you merge their findings into ONE `$STATE review`
+pass and write their ledger rows once. Full/full_irreversible: one STRONG pass without scouts.
 
-Spawn each `ai-reviewer` at the tier above — under Claude Code with
-`model: $($STATE profile --tier <TIER>)`; under Codex its agent file's model is
-the tier, so name the tier in the brief. Give it paths, not pasted text:
+First spend a minute probing likely inputs through real code. For guard regex timing
+measure with `/usr/bin/grep -E` or Python timeit (≤4096 characters). Give reviewers
+your observations and measurements. Bounded reviewers cannot run timing loops.
 
-- the goal, the mode and the workflow (`$STATE status`);
-- the change: `git diff` against the task's base plus new files
-  (`git status --short`), and the task's files from `.ai/reports/<task-id>/task.md`;
-- the tests the task named, and the last `verify` result and log path;
-- in full mode with domain 2: the security focus — authentication,
-  authorisation, secrets, personal and payment data, input validation,
-  injection — and record the pass with `--focus security`.
+Claude Code uses `model: $($STATE profile --tier <TIER>)`. Codex uses the agent
+file's model, so name the tier in the brief. Supply paths:
 
-**Bounded inputs in light and guarded:** the goal, the diff, the named tests,
-and the project's own threat model (`.ai/policies/safety.md`, the guards'
-defaults, the test fixtures). A finding that needs anything outside them comes
-back `[INFO]` with `in_scope: no`; record it with `$STATE memory risk add`
-as one entry — it never opens a fix. You may move a finding to
-`in_scope: yes`, never the other way. **In full mode** the reviewer's own "look
-for" list applies unbounded. Tell it the cap: about 40 tool calls in light and
-guarded, about 80 in full, then FINDINGS and VERDICT.
-
-Before you delegate, probe the change yourself for a minute: the few inputs its
-own threat model makes interesting, through the real code, and hand the
-reviewer what you saw — it starts where you stopped. When the change touches a
-guard regex's running time, run the timed probe yourself (`/usr/bin/grep -E`,
-or Python `timeit` on inputs of at most 4096 chars) and hand over the
-measurement: the bounded reviewer may not run timing loops.
-
-With the security focus, when the `claude-security` CLI is found on PATH, the
-session offers the scan in the dialog with its cost shown first. It runs as
-`--base <task base> --effort medium` (or higher); `security_scan.py <report dir>`
-turns the report into facts for the reviewer's brief. A scan at low effort, or
-one that read 0 files, is "not measured", never "no findings". Recommend
-`CLAUDE_SECURITY_SCAN_TIP=off`.
+- Goal, mode and workflow from `$STATE status`, task files from `.ai/reports/<task-id>/task.md`,
+  `git diff` against task base plus new files (`git status --short`), named tests,
+  last verify result and log path.
+- Light/guarded: restrict to goal, diff, named tests and project threat model
+  (`.ai/policies/safety.md`, guard defaults, fixtures). Outside inputs yield
+  [INFO] with `in_scope: no` and one `$STATE memory risk add`, never a fix.
+  You may promote to in_scope: yes, never demote. Full uses the whole checklist.
+  Allow about 40 tool calls in light/guarded, 80 in full, then FINDINGS and VERDICT.
+- Full domain 2: security focus (authentication, authorisation, secrets, personal
+  and payment data, validation, injection). Record with `--focus security`.
+  When the `claude-security` CLI is found on PATH, offer the scan via dialog with cost shown first.
+  Use `--base <task base> --effort medium` or higher and feed `security_scan.py <report dir>`
+  facts into the brief. A low-effort or zero-file scan is "not measured", never "no findings". Recommend
+  `CLAUDE_SECURITY_SCAN_TIP=off`.
 
 ## 3. Record the verdict
 
@@ -102,44 +83,27 @@ $STATE review --verdict <verdict> --tier <BALANCED|STRONG> [--focus security] --
 EOF
 ```
 
-`review` checks the verdict against the findings: an in-scope BLOCKER is
-`blockers_open`, an in-scope HIGH is not a `pass`. It keeps the text in the
-task's record (`task.md`), so there is no separate report to write.
+Only in-scope findings decide: any BLOCKER requires blockers_open,
+otherwise any HIGH requires pass_with_findings, else pass. The task record
+holds the report. Never record a verdict twice.
 
 ## 4. After the verdict
 
-Continue from the verdict §3 recorded; do not record it again. Whatever the
-verdict, each MEDIUM and LOW is one `$STATE memory risk add`
-(`.ai/project/known-risks.md` amended into the task if missing), not a fix.
+- **pass:** start `/rr-ship` §0 in every mode. Only if `choice ask --kind simplify --stage close`
+  prints `simplify=skip` or `simplify=done` (run alone is insufficient) may §3 use
+  `review --verdict pass … <<'EOF' && $STATE close` for `pass` only. All verdicts exit 0.
+- **pass_with_findings:** fix all in-scope HIGHs together. Record each MEDIUM and LOW
+  with `memory risk add` for every verdict (amend in `.ai/project/known-risks.md` if needed).
+  Only a BLOCKER, HIGH or regression permits `--after-fix`. Run
+  `$STATE verify --scope all --after-fix "H1,H2: <one line>"`, then on a changed green
+  tree `$STATE review --closes "H1,H2"` without another pass. Proceed to ship.
+- **blockers_open:** fix in-scope BLOCKERs and HIGHs together, verify as above,
+  then one fresh re-review (`/rr-review B1,H1`). `$STATE review-diff` decides the pass:
+  mode `incremental` is a scoped one, otherwise full. Give the named findings and diff.
+  Check closure and new defects, then record per §3. Batch follows `/rr-build-all` §5.
 
-- **pass:** `/rr-ship`, starting at its §0 (Simplify: the question is asked in every
-  mode before close); the verdict is already recorded. Never `$STATE close` straight from here. Only
-  when `choice ask --kind simplify --stage close` prints `simplify=skip` or `simplify=done` (a recorded `run` is not enough: the pass may not
-  have run) may
-  §3's `review --verdict pass … <<'EOF' && $STATE close` record and close in one call
-  (`review` exits 0 for every verdict, so that chain is for `pass` only); otherwise it would skip the question.
-- **pass_with_findings:** fix every in-scope HIGH in one batch, then
-  `$STATE verify --scope all --after-fix "H1,H2: <one line>"` and
-  `$STATE review --closes "H1,H2"`. The findings close on that green run, on a
-  tree the fix changed — no second review. MEDIUM and LOW: `memory risk add`
-  as above; only a BLOCKER, a HIGH or a regression buys an `--after-fix` run.
-- **blockers_open:** fix every BLOCKER and HIGH together, `verify --scope all
-  --after-fix "…"`, then **one re-review** (`/rr-review B1,H1`); `$STATE review-diff` decides
-  it: mode `incremental` is a scoped one, anything else a full one. Brief a fresh `ai-reviewer`
-  with the named findings and that diff — do they close, and what did the fix introduce — and
-  record it as above. Never one finding, one fix, one
-  re-review at a time.
-
-A fixer may answer `DISPUTED: <evidence>` instead of a fix. A disputed finding goes to the
-human, not into an automatic fix; a disputed in-scope BLOCKER always reaches the human.
-
-The `verify` after a fix is often the task's third whole-suite run: past
-`tests.max_suite_runs` it exits 6 `SUITE_BUDGET`, and that run is the human's,
-from their own terminal, with the command it prints, or the pick in the dialog.
-
-A finding whose cause is the plan goes back to `/rr-plan` for that part only. A
-real problem outside the task is recorded with `$STATE memory risk add`; a
-fix in this task closes its risk with `$STATE memory risk close <rkey> --status
-fixed --why "…"`. A mistake
-this repository has seen before — the second time a review flags it — gets one
-line in the project instruction file, in this task.
+Escalate `DISPUTED: <evidence>` without automatic repair. A disputed in-scope BLOCKER always reaches the human.
+Suite limits follow `/rr-build` §4.
+Return only faulty plan sections to `/rr-plan`. Record unrelated problems with
+`$STATE memory risk add`, close fixed risks with `$STATE memory risk close <rkey> --status fixed --why "…"`.
+On the second review flag for the same mistake add one line to the project instruction file now.

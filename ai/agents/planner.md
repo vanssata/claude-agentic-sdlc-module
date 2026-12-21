@@ -65,17 +65,6 @@ open_questions:
 
 ## QUESTIONS_NEEDED
 
-You never ask the user, and you never write `.ai/reports/*/task.md`. When the
-work cannot continue without a human decision, stop at that point and return this
-section — under exactly this heading, before any RESULT:
-
-```
-- question: <one line>
-  options: [ "A: <text>", "B: <text>" ]   # 2–6, A first; add "(recommended)" to one
-  why_it_blocks: <one line>
-  context: <file:line or report path>
-```
-
-Partial output that does not depend on the answer follows under its normal
-heading. The main session converts this into `state.py ask --batch`; the answer
-comes back to you in the next brief.
+Never ask the user or write `.ai/reports/*/task.md`. When a human decision
+blocks progress, stop and follow only `agents/implementer.md` §QUESTIONS_NEEDED
+for the response format and partial output. Use the project override if present.

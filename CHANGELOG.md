@@ -4,6 +4,9 @@ Notable changes to RiskRails (npm package `riskrails`). Format: [Keep a Changelo
 
 ## [Unreleased]
 
+### Removed
+- Retired four agent files (context, release, risk and security) and six templates, reducing `riskrails/ai` from 27 files to 17. Updates preserve local copies. Security reviews now use `## Security` in `ai/agents/reviewer.md`.
+
 ### Added
 - New surveys use `.ai/project/context.md`, `rules.md` and `known-risks.md`. Existing projects keep their layout until they opt in with `/rr-setup --consolidate` (preview), `--apply` (back up originals in `.ai/local/backup/project-<ts>/` and migrate), or `--resume` after an interruption. The initial assessment stays separate.
 

@@ -656,6 +656,23 @@ class TestShared(Case):
                 found.add(".ai/" + os.path.relpath(os.path.join(here, name), os.path.join(ROOT, "ai")).replace(os.sep, "/"))
         self.assertEqual(set(paths.SHARED_SET), found)
 
+    def test_retired_shared_copies_survive_confirmed_deletion(self):
+        t = self.tree("v3.1.0")
+        shipped = history.History(paths.HISTORY)
+        copies = {}
+        for rel in (".ai/agents/security.md", ".ai/templates/review-report.md"):
+            key = "ai-init/" + rel
+            versions = shipped.versions(key)
+            self.assertTrue(versions, key)
+            self.assertTrue(shipped.shipped(key, versions[-1]))
+            copies[rel] = versions[-1]
+            put(t.path(rel), copies[rel])
+        t.commit("old shared copies")
+        done = t.apply()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        for rel, data in copies.items():
+            self.assertEqual(raw(t.path(rel)), data, rel)
+
     def test_unedited_and_edited_copies(self):
         t = self.tree("v3.1.0-edited")
         out = t.update().stdout

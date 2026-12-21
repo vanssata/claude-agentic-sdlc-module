@@ -24,7 +24,7 @@ agent merges the pull request that leads there.
 ## The release report
 
 Assembled by the session at `/rr-ship` from the task's own artifacts under
-`.ai/reports/<task-id>/`, using the template in `.ai/templates/release-report.md`.
+`.ai/reports/<task-id>/`.
 It exists so that the human approving the change can see, in one page, what
 changed, what deliberately did not, what was tested, what was reviewed, what
 could go wrong, and how to undo it.

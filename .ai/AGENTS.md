@@ -55,7 +55,6 @@ copy that applies.
 | git, release | `policies/git.md`, `policies/release.md` |
 | feature / bugfix / refactoring / hotfix / investigation | `workflows.md`, the section of that name |
 | acting as a role | `agents/<role>.md` |
-| an artefact | `templates/<artefact>.md` → `reports/<task-id>/` |
 | understanding the system | `project/context.md` (project/overview.md before /rr-setup --consolidate), then `project/*.md` |
 | principles, intent, spec, plan, decisions | `docs/sdlc/constitution.md`, `docs/sdlc/` |
 | the project is behind the plugin | `/rr-setup --update` (`VERSION` is this tree's schema) |

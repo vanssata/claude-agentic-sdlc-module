@@ -14,6 +14,7 @@ re-run this file under python3.
 import glob
 import importlib.util
 import os
+from pathlib import Path
 import re
 import shutil
 import subprocess
@@ -62,6 +63,23 @@ def handoff_of_a_started_task():
             return fh.read()
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+class TestInstructionBytes(unittest.TestCase):
+    """R22 counts the shipped bytes, including whitespace and UTF-8 punctuation."""
+
+    def test_instruction_paths(self):
+        root = Path(ROOT)
+        shared = [root / "skills" / name / "SKILL.md" for name in ("rr-plan", "rr-review", "rr-ship")]
+        guarded = shared + [root / "skills/rr-build/SKILL.md"]
+        batch = shared + [root / "skills/rr-build-all/SKILL.md", root / "ai/workers.md",
+                          root / "ai/agents/implementer.md"]
+        shipped = (list(root.glob("skills/rr-*/SKILL.md")) + list(root.glob("agents/*.tmpl"))
+                   + [path for path in (root / "ai").rglob("*") if path.is_file()])
+        for name, paths, limit in (("guarded", guarded, 32000), ("batch", batch, 40000),
+                                   ("all", shipped, 166630)):
+            with self.subTest(path=name):
+                self.assertLessEqual(sum(path.stat().st_size for path in paths), limit)
 
 
 class TestLightTaskReads(unittest.TestCase):
