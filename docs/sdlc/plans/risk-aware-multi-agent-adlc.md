@@ -1,6 +1,69 @@
 # Adaptive orchestration, model selection and updates
 
-Revised 2026-12-15 · Draft for review · [Intent](../intent/risk-aware-multi-agent-adlc.md) · [Specification](../specs/risk-aware-multi-agent-adlc.md) · [Decisions Q1–Q7](../intent/risk-aware-multi-agent-adlc.questions.md)
+Revised 2026-12-21 · Released baseline and completed follow-ups · [Intent](../intent/risk-aware-multi-agent-adlc.md) · [Specification](../specs/risk-aware-multi-agent-adlc.md) · [Decisions Q1–Q7](../intent/risk-aware-multi-agent-adlc.questions.md)
+
+## Current scope
+
+The original s1–s9 programme shipped in v4.9.0 (`ee6172a`, task
+`T-2026-12-15-1559-adaptive-orchestration`, G1). The catalog and profiles
+landed together in that commit despite the proposed split. The original
+sequence remains below for traceability. Its approval applies to that released
+tree alone. The following separate changes are complete on main.
+
+| Follow-up | Commit | Outcome |
+|---|---|---|
+| f1 · R4, R5, R7 | `d830c8a` | Adaptive dispatch excludes reserved work and counts active steps once. |
+| R3 | `a16dc20` | Adaptive dispatch uses its BALANCED tier for selected workers. Without dispatch, each step uses its `effective_tier`. |
+| R10 | `6cfc10b` | Claude dry-run preview shows the merged model list, including local entries. |
+| R11 | `f320cdd` | Uninstall recognises untouched v4.8.0 agents and preserves agents of uncertain ownership. |
+
+### f1 — Historical implementation record · R4, R5, R7
+
+The change consumed no prior follow-up. It used the released selector and
+sliding-window `step-start` (`cc90561`).
+
+The commit changed `skills/ai-task/rr_state/steps.py` and
+`tests/test_state_batch.py`. The planned partition regeneration produced no
+committed delta. The following retains the original work and proof plan.
+
+**Original order of work and proof**
+
+1. Pin the observed failure in `TestBatch` first (C1–C2). Enable adaptive
+   dispatch on a full batch with independent s1 and s2. Run `step-start s1`
+   before any edit. With three free slots and empty `RR_ACTIVE_WORKER_STEPS`,
+   `steps --json` previously printed `ready=["s2"]`, `in_progress=["s1"]`
+   and `dispatch.steps=["s1","s2"]`. Expect only s2 and limit 1. Repeat
+   with the variable absent, then with s1 reported by both sources.
+2. In `steps.adaptive_dispatch`, use `task.dispatchable_steps` for numbered
+   candidates and union `task.dispatched_steps` IDs with runtime active IDs.
+   Exclude occupied work before session and worker selection. Count each ID
+   once against mode and configured caps, then bound by the already-free
+   runtime count. Include occupied scopes in `task.independent_steps`.
+   Preserve `cmd_steps` JSON fields, question and replan precedence, single
+   scope, dirty-file checks, tier policy and the disabled path (C3–C4).
+3. Extend `TestBatch` and retain `TestStepStart` controls. Check a cap of two
+   with one ID in both sources leaves one slot, overlapping scopes stay
+   blocked, and an auto-opened step without `started_at` remains eligible.
+   Check session selection, zero capacity, explicit reset, completion and
+   repeated read-only queries after resume. Run
+   `python3 -I tests/run_suite.py tests/test_state_batch.py`, then the
+   full and end-to-end gates in **Proof**. Keep the global constraints below.
+
+**Risks and review focus.** The highest risk is stranded work after a lost
+worker. Reset renews the reservation. At cap one, simulate a lost worker,
+confirm it has stopped and reconcile unfinished edits. Recheck permissions,
+pending questions, dependencies, scope, budget and a free runtime slot.
+The coordinator explicitly runs `step-start <id> --reset` and reassigns that
+same ID in its reserved slot without waiting for a fresh recommendation.
+Check that reset retains the first tree, a second launch stays excluded
+and `step-done` releases the slot for the next eligible step. Confirm
+that every numbered worker recommendation belongs to the ready list.
+
+**Rollback.** Stop new launches, reconcile live workers with the handoff,
+and revert f1 alone through the human-controlled workflow (C5). No installer,
+profile, persistent schema or project setting changes are required.
+
+## Original programme · historical record
 
 Two changes can ship independently. The installer updates the selected home.
 Adaptive scheduling is a project option, off by default. The Antigravity example
