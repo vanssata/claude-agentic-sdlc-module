@@ -20,12 +20,13 @@ From task 3.4 the path guard's rules and messages are its own (R22): its runs
 are compared by decision — exit code and allow or deny — and a decision that
 moved on purpose is named, with why, in fixtures/guard-characterization/
 moved-3.4.json; a name there whose decision no longer moves fails too, so the
-list cannot outlive what it excuses. The git and scope guards stay
-byte-identical.
+list cannot outlive what it excuses. Git and scope stay byte-identical
+after accounting for the scope amendment suffix (R12).
 """
 import concurrent.futures
 import json
 import os
+import shlex
 import sys
 import unittest
 
@@ -46,6 +47,18 @@ def decision(record):
     head, _, out = record.partition(b"\nrc=")
     rc, _, rest = out.partition(b"\n")
     return head, rc, b'"permissionDecision":"deny"' in rest
+
+
+def scope_matches(old, new):
+    """Only allow the exact new suffix, preserving the original record byte for byte."""
+    if old == new:
+        return True
+    if b" is outside the approved scope of step " not in old:
+        return False
+    reason = json.loads(old.split(b"\n", 2)[2])["hookSpecificOutput"]["permissionDecisionReason"]
+    path = reason.removeprefix("SCOPE_CHANGE_REQUIRED — ").rsplit(" is outside the approved scope of step ", 1)[0]
+    suffix = '\nTo add it: state.py start --amend --files %s --why "<why>"' % shlex.quote("+" + path)
+    return new == old[:-4] + json.dumps(suffix, ensure_ascii=False)[1:-1].encode() + old[-4:]
 
 
 def extra_runs(tree):
@@ -161,7 +174,8 @@ def utf8_corpus_pairs():
 class TestGuardDifferential(unittest.TestCase):
     def assert_same(self, pairs, lc):
         diffs = [(label, check, a, b) for label, check, a, b in pairs
-                 if (decision(a) != decision(b) and (check, label) not in MOVED if check == tc.PATH else a != b)]
+                 if (decision(a) != decision(b) and (check, label) not in MOVED if check == tc.PATH
+                     else not scope_matches(a, b) if check == tc.SCOPE else a != b)]
         stale = sorted({label for label, check, a, b in pairs if (check, label) in MOVED and decision(a) == decision(b)})
         if stale:
             self.fail("%d names in moved-3.4.json no longer move under %s:\n  %s" % (len(stale), lc, "\n  ".join(stale)))

@@ -231,7 +231,7 @@ def cmd_pre_review(args, root, rt=rr_runtime.Runtime()):
         diff = _read_diff(root, base, tree) or diff
     allowed = task.task_files(state)
     for entry in diff:
-        if not sensors.scope_any(entry["path"], allowed):
+        if not sensors.scope_any(entry["path"], allowed, state.get("scope_pins", ())):
             items.append(check("scope", "RED", "%s is outside the task's files" % entry["path"],
                                "%s outside the task's files" % entry["path"], "diff vs the task's files"))
     for entry in fs.safe_sensor(sensors.tests_weakened, root, base, tree) or []:

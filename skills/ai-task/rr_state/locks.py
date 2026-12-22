@@ -116,3 +116,24 @@ def ledger_lock(root):
     finally:
         with contextlib.suppress(OSError):
             os.remove(path)
+
+
+@contextlib.contextmanager
+def slot_lock(root):
+    """Serialize start and transfers even when the two task.md locks differ."""
+    if fcntl is None:
+        # Windows releases the byte-range lock on process exit, including a crash.
+        import msvcrt  # pylint: disable=import-outside-toplevel,import-error
+        directory = os.path.join(root, ".ai", "state")
+        os.makedirs(directory, exist_ok=True)
+        with open(os.path.join(directory, "slot.lock"), "a+b") as handle:
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
+            yield
+        return
+    fd = os.open(os.path.join(root, ".ai"), os.O_RDONLY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)

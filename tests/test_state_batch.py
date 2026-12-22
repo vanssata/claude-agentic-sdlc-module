@@ -161,6 +161,72 @@ class TestBatch(Base):  # pylint: disable=too-many-public-methods  # one test pe
         dispatch = json.loads(self.p.ok("steps", "--json", env={"RR_FREE_WORKER_SLOTS": "3"}).stdout)["dispatch"]
         self.assertNotIn("s2", dispatch["steps"])
 
+    def test_adaptive_reservations_survive_resume_and_count_once(self):
+        self._project(table=False)
+        self.p.write(".ai/policies/workers.json", json.dumps({"adaptive": "on", "workers_level": "low"}))
+        self._start("--mode", "full", "--batch", "--by", "ivan")
+        self.p.ok("step-start", "s1")
+        env = {"RR_FREE_WORKER_SLOTS": "3"}
+        for active in (None, "", "s1", "s2"):
+            with self.subTest(active=active):
+                if active is not None:
+                    env["RR_ACTIVE_WORKER_STEPS"] = active
+                shown = json.loads(self.p.ok("steps", "--json", env=env).stdout)
+                self.assertEqual(shown["cap"]["n"], 2)
+                self.assertEqual((shown["ready"], shown["in_progress"]), (["s2"], ["s1"]))
+                dispatch = shown["dispatch"]
+                expected = [] if active == "s2" else ["s2"]
+                self.assertEqual((dispatch["steps"], dispatch["limit"]), (expected, len(expected)))
+
+        # A resumed plan can contain overlapping scopes even without a live worker snapshot.
+        with open(self.p.state_file(), encoding="utf-8") as fh:
+            state = json.load(fh)
+        state["steps"][0]["files"] = ["src/*.py"]
+        with open(self.p.state_file(), "w", encoding="utf-8") as fh:
+            json.dump(state, fh)
+        env = {"RR_FREE_WORKER_SLOTS": "3", "RR_ACTIVE_WORKER_STEPS": ""}
+        dispatch = json.loads(self.p.ok("steps", "--json", env=env).stdout)["dispatch"]
+        self.assertEqual(dispatch["steps"], [])
+
+    def test_adaptive_reset_keeps_the_only_slot_until_done(self):
+        self._project(table=False)
+        self.p.write(".ai/policies/workers.json", json.dumps({"adaptive": "on"}))
+        self._start("--mode", "guarded", "--batch", "--by", "ivan")
+
+        def dispatch():
+            return json.loads(self.p.ok("steps", "--json", env={"RR_FREE_WORKER_SLOTS": "3"}).stdout)["dispatch"]
+
+        self.assertEqual(dispatch()["steps"], ["s1"])
+        self.p.ok("step-start", "s1")
+        self.assertEqual(dispatch()["reason"], "capacity")
+        self.p.ok("step-start", "s1", "--reset")
+        self.assertEqual(dispatch()["reason"], "capacity")
+        self.p.ok("step-done", "s1")
+        self.assertEqual(dispatch()["steps"], ["s2"])
+
+    def test_adaptive_session_skips_reserved_and_runtime_active_steps(self):
+        self._project(table=False)
+        self.p.write(".ai/policies/workers.json", json.dumps({"adaptive": "on", "workers": "off"}))
+        self._start("--mode", "full", "--no-batch", "--by", "ivan")
+        self.p.ok("step-start", "s1")
+        dispatch = json.loads(self.p.ok("steps", "--json").stdout)["dispatch"]
+        self.assertEqual((dispatch["action"], dispatch["steps"]), ("session", ["s2"]))
+        env = {"RR_ACTIVE_WORKER_STEPS": "s2"}
+        dispatch = json.loads(self.p.ok("steps", "--json", env=env).stdout)["dispatch"]
+        self.assertEqual((dispatch["action"], dispatch["steps"]), ("pause", []))
+
+    def test_adaptive_session_respects_a_reserved_directory(self):
+        self._project(table=False)
+        self.p.write(".ai/policies/workers.json", json.dumps({"adaptive": "on", "workers": "off"}))
+        steps = [{"id": "s1", "files": ["generated"], "tests": []},
+                 {"id": "s2", "files": ["generated/b.py"], "tests": [], "after": []}]
+        self.p.start("--plan-file", self._plan(steps), "--mode", "full", "--no-batch", "--by", "ivan",
+                     files="generated,generated/b.py")
+        self.p.ok("step-start", "s1")
+        shown = json.loads(self.p.ok("steps", "--json").stdout)
+        self.assertEqual(shown["ready"], ["s2"])
+        self.assertEqual((shown["dispatch"]["action"], shown["dispatch"]["steps"]), ("pause", []))
+
     def test_adaptive_active_worker_is_not_redispatched(self):
         self._project(table=False)
         self.p.write(".ai/policies/workers.json", json.dumps({"adaptive": "on"}))
@@ -314,7 +380,7 @@ class TestBatch(Base):  # pylint: disable=too-many-public-methods  # one test pe
         self.assertIn("review: blockers_open (3 of 3)", self.p.ok("status").stdout)
         # Off: the standard budget from here, counting what was spent — the next verdict is the human's.
         off = self.p.ok("batch", "off", "--by", "ivan", "--why", "the standard loop from here")
-        self.assertIn("batch off by ivan · review 3/2 · suite 1/2", off.stdout)
+        self.assertIn("batch off by ivan · review 3/2 · suite 1/20", off.stdout)
         self.assertFalse(self.p.state()["batch"]["on"])
         self.assertEqual(self._batch_events()[-1], {"on": False, "by": "ivan", "why": "the standard loop from here",
                                                    "via": None, "review_passes": 3, "suite_runs": 1})

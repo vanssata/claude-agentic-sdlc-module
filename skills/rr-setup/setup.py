@@ -1562,6 +1562,8 @@ def workers_values(pairs):
     allowed = {key: policy.WORKERS_CHOICES for key in ("workers", "research", "simplify", "architect")}
     allowed["workers_level"] = tuple(policy.WORKERS_LEVELS) + ("null",)
     allowed["adaptive"] = ("on", "off")
+    allowed.update(policy.SESSION_SETTINGS)
+    allowed.update({"preselect." + key: opts for key, opts in policy.SESSION_OPTIONS.items()})
     values = {}
     for pair in pairs:
         key, equals, value = pair.partition("=")
@@ -1594,6 +1596,11 @@ def cmd_workers(root, pairs):
             return 3
         data = dict(raw)
         for key, value in dict(policy.WORKERS_DEFAULTS, **values).items():
+            if key.startswith("preselect."):
+                if not isinstance(data.get("preselect", {}), dict):
+                    die("workers.json: fix preselect before setting individual preferences")
+                data.setdefault("preselect", {})[key.split(".", 1)[1]] = value
+                continue
             if key in values or (key not in data and key != "architect"):    # architect is written only when set
                 data[key] = value
         os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -1603,7 +1610,7 @@ def cmd_workers(root, pairs):
     settings, warnings = policy.read_workers(root)
     raw = raw if isinstance(raw, dict) else {}
     level, _plan = plan_workers_level()
-    for key in WORKERS_SHOWN:
+    for key in WORKERS_SHOWN + tuple(k for k in ("ask_scope", "commit", "preselect") if k in settings):
         source = WORKERS_FILE if key in raw and settings[key] == raw[key] else "default"
         if key == "workers_level" and settings[key] is None:
             source = "default: the plan's level applies, %s" % (level or "medium, no plan profile")

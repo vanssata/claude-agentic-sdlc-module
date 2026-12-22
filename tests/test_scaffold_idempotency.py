@@ -11,6 +11,7 @@ as the shell suite wrote it, `$f` and all. test_runtime_none (R18) is new: the
 shell suite never had it, the shell script refuses the value.
 """
 import hashlib
+import json
 import os
 import subprocess
 import tempfile
@@ -66,6 +67,16 @@ class ScaffoldIdempotencyTest(unittest.TestCase):
         d = os.path.join(self.tmp, name)
         os.makedirs(d, exist_ok=True)
         return d
+
+    def test_only_fresh_scaffold_opts_in(self):
+        root = self.project("review")
+        overlay = os.path.join(root, ".ai", "policies", "weight.project.json")
+        self.assertEqual(run(SCAFFOLD, root)[0], 0)
+        guarded = json.loads(read(overlay))["modes"]["guarded"]
+        self.assertEqual(guarded, {"review": "by_files", "review_free_max_files": 20})
+        os.unlink(overlay)
+        self.assertEqual(run(SCAFFOLD, root)[0], 0)
+        self.assertFalse(os.path.exists(overlay))
 
     def test_first_and_second_run(self):
         root = self.project("project")

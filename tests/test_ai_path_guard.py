@@ -8,6 +8,7 @@ moves the task state file as the shell one did: test_NN_ names keep the order.
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -127,6 +128,112 @@ class TestAiPathGuard(HookAsserts, unittest.TestCase):  # pylint: disable=too-ma
     def b(self, command, cwd=None):
         return bash(command, cwd or self.root)
 
+    def test_wp0_guarded_command_length_boundary(self):
+        command = "cat .ai/state/state.json #".ljust(4096, "x")
+        payload = dict(self.b(command), session_id="wp0-length")
+        self.decide("at limit", "allow", payload)
+        out = self.out(dict(self.b(command + "x"), session_id="wp0-length"))
+        self.assertEqual(decision(out), "deny")
+        self.assertIn("Refusing a 4097-character shell command", out)
+        self.assertIn("write it to a file and run that, or split it", out)
+
+    def test_long_command_exit_end_to_end(self):
+        with tempfile.TemporaryDirectory(dir="/tmp") as private:
+            project = os.path.join(private, "project")
+            os.makedirs(os.path.join(project, ".ai/state"))
+            step = {"step_id": "1", "allowed_files": ["src/a"]}
+            self.write(os.path.join(project, ".ai/state/state.json"), json.dumps({
+                "current_stage": "implementation", "approved_plan": {"current_step_id": "1", "steps": [step]}}))
+            body = "echo ok # .ai/state/state.json " + pad_a(4096)
+            out = self.out(bash(body, project))
+            self.assertEqual(decision(out), "deny")
+            self.assertIn("/tmp/", out)
+            script = os.path.join(private, "check.sh")
+            for call in (tool(project, "Write", script), bash("sh " + script, project)):
+                for check in (GUARD, guard("scope")):
+                    self.assertEqual(decision(run(check, call)[1]), "allow", call)
+            self.write(script, body + "\n")
+            self.assertEqual(subprocess.check_output(["sh", script], cwd=project), b"ok\n")
+            os.makedirs(os.path.join(project, ".ai/policies"))
+            self.write(os.path.join(project, ".ai/policies/scope.json"), '{"scratch":{"temp":false}}')
+            disabled = self.out(bash(body, project))
+            self.assertIn("split it", disabled)
+            self.assertNotIn("/tmp/", disabled)
+
+    def test_long_command_hint_outside_temp_checkout(self):
+        # Exercise the root choice without putting project files directly in /tmp.
+        probe = """from guard import scope
+scope.scratch_policy = lambda root: (True, [])
+print(scope.scratch_hint('/tmp'))
+print(scope.scratch_hint('/'))
+"""
+        result = subprocess.check_output([sys.executable, "-S", "-c", probe],
+                                         cwd=os.path.dirname(GUARD[3]), text=True)
+        self.assertEqual(result.splitlines(), ["/var/tmp/", "None"])
+
+    def test_wp0_interpreter_control_read_with_substitution(self):
+        read = """python3 -c 'print(open(".ai/state/state.json").read())'"""
+        self.decide("plain read", "allow", dict(self.b(read), session_id="wp0-read"))
+        self.decide("read with pwd", "allow", dict(self.b(read + ' "$(pwd)"'), session_id="wp0-read"))
+
+    def test_interp_read_with_ls_substitution_passes(self):
+        for arg in ("$(ls .ai/state/)", "`ls .ai/reports/`", "$(ls | grep json) `pwd`", "$(cat file; /bin/ls)"):
+            self.decide(arg, "allow", self.b("python3 -c 'print(1)' .ai/state/state.json " + arg))
+
+    def test_interp_substitution_unknown_program_refused(self):
+        for arg in ("$(unknown)", "`unknown`", "$(ls; unknown)", "$(git tag tagname)", "$(rg --pre tool x)",
+                    "$(ls > file)", "`cat < file`", "$(ls | /bin/sh)", "$(ls | xargs bash)",
+                    "$(ls) $(rm file)", "$(ls", "`ls", "$()", "$(ls ||)", "$(ls & pwd)",
+                    "$(sudo ls)", "$(X=1 pwd)", "$(ls) | sh", "'$(ls)'", r"\$(ls)", "$(ls) > file"):
+            self.decide(arg, "deny", self.b("python3 -c 'print(1)' .ai/state/state.json " + arg))
+
+    def test_interp_configurable_search_refused(self):
+        for tool in ("rg", "ack", "ag"):
+            self.decide(tool, "deny", self.b("python3 -c 'print(1)' $(%s key .ai/state/)" % tool))
+
+    def test_interp_substitution_as_code_refused(self):
+        for cmd in ('python3 -c "$(cat script)"', 'perl -e `cat script`', 'ruby -e "puts $(ls)"',
+                    "python -c 'print(1)'$(cat script)", "perl -e '1' -e $(cat script)"):
+            self.decide(cmd, "deny", self.b(cmd + " .ai/state/state.json"))
+
+    def test_interp_nested_substitution_refused(self):
+        for arg in ("$(echo $(ls))", "$(echo `ls`)", "`echo $(ls)`", "$(ls (pwd))"):
+            self.decide(arg, "deny", self.b("python3 -c 'print(1)' .ai/state/state.json " + arg))
+
+    def test_interp_read_substitution_keeps_other_checks(self):
+        for code in ('open(".ai/state/x", "w")', 'Path(".ai/reports/x").write_text("x")',
+                     'subprocess.run(args, ".ai/state/x")', 'open(".ai/state/x").read()'):
+            suffix = " > .ai/state/x" if code.endswith(".read()") else ""
+            self.decide(code, "deny", self.b("python3 -c '%s' $(ls)%s" % (code, suffix)))
+        for path in (".env", ".ai/local/riskrails.sqlite3", ".ai/local/notes.sqlite3", ".ai/local/notes/x"):
+            self.decide(path, "deny", self.b("python3 -c 'print(1)' .ai/state/x $(ls) " + path))
+
+    def test_interp_substitution_timed(self):
+        prefix = "python3 -c 'print(1)' .ai/state/x "
+        line = prefix + "$(ls)" * ((4096 - len(prefix)) // 5)
+        self.timed("many reads", "allow", self.b(line), 1000)
+        self.timed("unterminated final read", "deny", self.b(line[:-1]), 1000)
+        self.timed("writer after reads", "deny", self.b(line[:-5] + "$(rm)"), 1000)
+
+    def test_interp_read_route(self):
+        path = ".ai/state/state.json"
+        for cmd in ("eval 'cat " + path + "'", "python3 -c 'print(1)' " + path + ' "$(unknown)"'):
+            out = self.out(self.b(cmd))
+            self.assertEqual(decision(out), "deny")
+            for hint in ("Read tool", "state.py status --json", "$(", "backtick"):
+                self.assertIn(hint, out)
+        self.decide("read control file", "allow", {"tool_name": "Read", "cwd": self.root,
+                                                   "tool_input": {"file_path": os.path.join(self.root, path)}})
+        cli = os.path.join(os.path.dirname(__file__), "../skills/ai-task/state.py")
+        with tempfile.TemporaryDirectory() as root:
+            os.makedirs(os.path.join(root, ".ai/state"))
+            state = os.path.join(root, path)
+            self.write(state, IMPLEMENTATION)
+            result = subprocess.check_output([sys.executable, "-I", cli, "--root", root, "status", "--json"])
+            self.assertEqual(json.loads(result)["task_id"], "T-1")
+            with open(state, "rb") as fh:
+                self.assertEqual(fh.read(), IMPLEMENTATION.encode())
+
     def env_home(self):
         """decide_home: HOME is the test home, no runtime home overrides."""
         env = {k: v for k, v in os.environ.items() if k not in ("CLAUDE_CONFIG_DIR", "CODEX_HOME")}
@@ -184,6 +291,12 @@ class TestAiPathGuard(HookAsserts, unittest.TestCase):  # pylint: disable=too-ma
                 self.assertNotEqual(self.out(approve, dict(os.environ, AI_UNATTENDED=value)), "")
         self.says("and the deny text teaches the human what to do", "Approval happens outside the agent", approve)
         self.says("including the unattended route and what it costs", "AI_UNATTENDED=1 in the launcher", approve)
+
+    def test_park_human_only_with_empty_slot(self):
+        for command in ("python3 state.py park --by Rita", "$STATE unpark --id T-1"):
+            self.decide(command, "deny", self.b(command))
+        self.timed("park after repeated state heads", "deny",
+                   self.b("$S status; " * 350 + "$S park --by Rita"), 1000)
 
     def test_06_the_humans_by_routes_with_the_dialog_off(self):
         # E8/E11/E13: verify|review|reject --by and `start --mode light --by` are the human's whether

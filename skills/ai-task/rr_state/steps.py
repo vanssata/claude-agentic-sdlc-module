@@ -69,7 +69,7 @@ def cmd_step_done_v7(args, root, rt=rr_runtime.Runtime()):
         return
     tree = fs.current_tree(root)
     diff = fs.safe_sensor(sensors.diff_files, root, step.get("tree_before") or state["diff"].get("base_tree"), tree)
-    outside = [d["path"] for d in diff or [] if not sensors.scope_any(d["path"], task.task_files(state))]
+    outside = [d["path"] for d in diff or [] if not sensors.scope_any(d["path"], task.task_files(state), state.get("scope_pins", ()))]
     if outside:
         fs.die("SCOPE_CHANGE_REQUIRED — step %s changed %s, outside the task's files. Widen the task in "
             "place: state.py start --amend --files \"%s\" --why \"…\""
@@ -79,7 +79,7 @@ def cmd_step_done_v7(args, root, rt=rr_runtime.Runtime()):
     # tests) and which were not, so a step that strayed into another's files is
     # visible; `unready` names dependencies it was recorded ahead of.
     own_scope = list(step.get("files") or []) + list(step.get("tests") or [])
-    own = [d["path"] for d in diff or [] if sensors.scope_any(d["path"], own_scope)]
+    own = [d["path"] for d in diff or [] if sensors.scope_any(d["path"], own_scope, state.get("scope_pins", ()))]
     others = [d["path"] for d in diff or [] if d["path"] not in own]
     unready = [dep for dep in step.get("after") or [] if any(s["id"] == dep and s["status"] != "done" for s in steps)]
     adaptive = rr_policy.read_workers(root)[0].get("adaptive") == "on"
@@ -115,7 +115,7 @@ def cmd_step_done_v7(args, root, rt=rr_runtime.Runtime()):
                               else "; all steps done"))
 
 
-def adaptive_dispatch(root, state, settings, cap):
+def adaptive_dispatch(root, state, settings, cap, runtime):
     """Select a read-only wave using the current worker choice and free slots."""
     mode, score = state.get("mode"), (state.get("weight") or {}).get("w")
     result = {"action": "pause", "mode": mode, "W": score, "steps": [],
@@ -129,15 +129,24 @@ def adaptive_dispatch(root, state, settings, cap):
         return result
     batch = rr_policy.batch_on(state)
     free_plan = cap["from"].startswith("profile:") and "→off" in cap["from"]
-    choice = choices.resolve("workers", "build", settings, choices.box_of(state), free_plan)
+    preferences = rr_policy.stored_session(*rr_policy.session_identity(root, runtime, settings))
+    choice = choices.resolve("workers", "build", settings, choices.box_of(state), free_plan, session=preferences)
     if not batch and choice["ask"]:
         return result
-    ready = task.ready_steps(state)
+    # A resumed coordinator may not see every reservation in the runtime snapshot.
+    runtime_ids = os.environ.get("RR_ACTIVE_WORKER_STEPS", "").split(",")
+    active_ids = set(map(str.strip, runtime_ids)) - {""}
+    active_ids.update(s["id"] for s in task.dispatched_steps(state))
+    ready = [s for s in task.dispatchable_steps(state) if s["id"] not in active_ids]
+    active = [s for s in state.get("steps") or [] if s["id"] in active_ids]
     numbered = bool(state.get("steps"))
+    session = not batch and choice["value"] != "on"
+    if session and active:
+        ready = task.independent_steps(ready, sensors.scope_match, active) if sensors else []
     if numbered and not ready:
         result["reason"] = "no_ready_step"
         return result
-    if not batch and choice["value"] != "on":
+    if session:
         result.update(action="session", reason="workers_off", steps=[ready[0]["id"]] if ready else [])
         return result
     try:
@@ -146,7 +155,6 @@ def adaptive_dispatch(root, state, settings, cap):
         free = max(0, free)
     except ValueError:
         free = 0
-    active_ids = {s.strip() for s in os.environ.get("RR_ACTIVE_WORKER_STEPS", "").split(",") if s.strip()}
     mode_limit = 1 if mode == "light" or (mode == "guarded" and (score or 0) <= 4) else 3 if mode == "guarded" else cap["n"]
     limit = min(max(0, mode_limit - len(active_ids)), max(0, cap["n"] - len(active_ids)), free)
     if not limit:
@@ -160,11 +168,9 @@ def adaptive_dispatch(root, state, settings, cap):
             before = step.get("tree_before") or baseline
             diff = fs.safe_sensor(sensors.diff_files, root, before, current) if sensors and before and current else None
             scope = (step.get("files") or []) + (step.get("tests") or [])
-            if diff is not None and not any(sensors.scope_any(d["path"], scope) for d in diff):
+            if diff is not None and not any(sensors.scope_any(d["path"], scope, state.get("scope_pins", ())) for d in diff):
                 clean.append(step)
-        active = [s for s in state.get("steps", []) if s["id"] in active_ids]
-        selected = task.independent_steps([s for s in clean if s["id"] not in active_ids],
-                                          sensors.scope_match, active)[:limit]
+        selected = task.independent_steps(clean, sensors.scope_match, active)[:limit]
         if not selected:
             result["reason"] = "no_ready_step"
             return result
@@ -177,7 +183,7 @@ def adaptive_dispatch(root, state, settings, cap):
         baseline = (state.get("diff") or {}).get("base_tree")
         current = fs.current_tree(root)
         diff = fs.safe_sensor(sensors.diff_files, root, baseline, current) if sensors and baseline and current else None
-        if diff is None or any(sensors.scope_any(d["path"], task.task_files(state)) for d in diff):
+        if diff is None or any(sensors.scope_any(d["path"], task.task_files(state), state.get("scope_pins", ())) for d in diff):
             result["reason"] = "no_ready_step"
             return result
         limit = 1
@@ -212,7 +218,7 @@ def cmd_steps(args, root, rt=rr_runtime.Runtime()):
                   "steps": shown_steps, "batch_policy": shown_policy, "cap": cap}
         settings, _warnings = rr_policy.read_workers(root)
         if settings.get("adaptive") == "on":
-            output["dispatch"] = adaptive_dispatch(root, state, settings, cap)
+            output["dispatch"] = adaptive_dispatch(root, state, settings, cap, rt.name)
         print(json.dumps(output,
                          indent=2, ensure_ascii=False))
         return

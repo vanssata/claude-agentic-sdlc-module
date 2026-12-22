@@ -5,8 +5,8 @@ shell: BLOCKING_COMMANDS, MUTATING_COMMANDS, DIALOG_SYNC_COMMANDS, memory_parser
 import argparse
 import os
 
-from rr_state import brief, close, dialog, dialog_cmd, fs, gate, gate_cmd, memory_cmd, note_cmd, policy, questions_cmd
-from rr_state import prereview, report_cmd, review, start, steps, storage_cmd, task, verify
+from rr_state import brief, close, dialog, dialog_cmd, doc, fs, gate, gate_cmd, memory_cmd, note_cmd, policy, questions_cmd
+from rr_state import ledger, park, prereview, report_cmd, review, start, steps, storage_cmd, task, verify
 from rr_state import runtime as rr_runtime
 
 # A pending question stops a stage from moving; it never stops a command that
@@ -158,6 +158,13 @@ def main():
                         help="overrides AI_RUNTIME and detection for this call")
     sub = parser.add_subparsers(dest="command", required=True)
 
+    p = sub.add_parser("doc", help="check a new specification")
+    p.add_argument("action", choices=["check"])
+    p.add_argument("--kind", required=True, choices=["spec"])
+    p.add_argument("path")
+    p.add_argument("--research", action="store_true")
+    p.set_defaults(func=doc.cmd_doc)
+
     p = sub.add_parser("step-start", help="mark a step as handed to a worker: it leaves 'steps --ready'")
     p.add_argument("step_id")
     p.add_argument("--reset", action="store_true",
@@ -178,6 +185,7 @@ def main():
     p.set_defaults(func=questions_cmd.cmd_ask)
 
     p = sub.add_parser("answer"); p.add_argument("assignment", nargs="*")
+    p.add_argument("--session", action="store_true", help="relay keyed session preferences from the picker")
     p.add_argument("--prose"); p.add_argument("--by", default=None)
     # `file` is not offered: it is what --sync writes, and it is the one route
     # that is recorded as a human's. `self` is the model's own pick on a topic
@@ -188,12 +196,26 @@ def main():
     p = sub.add_parser("choice", help="the workers, research, simplify and architect picks (docs/sdlc/specs/parallel-light-workers.md)")
     p.set_defaults(func=questions_cmd.cmd_choice)
     csub = p.add_subparsers(dest="choice_action", required=True)
+    c = csub.add_parser("session", help="ask once for this session's preferences")
+    session_action = c.add_mutually_exclusive_group()
+    session_action.add_argument("--reset", action="store_true", help="forget this session's preferences")
+    session_action.add_argument("--defer", action="store_true", help="use task questions for unanswered preferences")
     c = csub.add_parser("show", help="what applies now: each pick with its source, and the cap")
     c.add_argument("--json", action="store_true"); c.add_argument("--topic")
     c = csub.add_parser("ask", help="resolve a pick at a stage: one line, or a keyed question (CHOICE_ASK Qn)")
     c.add_argument("--kind", required=True, help="workers[,research], research, simplify or architect")
     c.add_argument("--stage", required=True, choices=["intent", "spec", "plan", "build", "close"])
     c.add_argument("--topic")
+    c.add_argument("--mode", choices=policy.MODES)
+    c.add_argument("--project-requires-architect", action="store_true",
+                   help="the project explicitly requires an architect even for this Codex mode")
+    c.add_argument("--novelty", type=int, choices=range(3))
+    c.add_argument("--work", default="")
+    c = csub.add_parser("complete", help="record a completed architect design")
+    c.add_argument("--topic", required=True)
+    c.add_argument("--stage", choices=["intent", "spec", "plan", "build", "close"], default="plan")
+    c.add_argument("--work", default="")
+    c.add_argument("--input", required=True)
     c = csub.add_parser("set", help="record a pick: <kind>=<value> (workers on|off|every, research on|off, simplify run|skip|done, architect on|off)")
     c.add_argument("assignment"); c.add_argument("--stage", choices=["intent", "spec", "plan", "build", "close"])
     c.add_argument("--topic"); c.add_argument("--by", required=True); c.add_argument("--why", required=True)
@@ -203,6 +225,10 @@ def main():
     p.add_argument("--by", default=who)
     p.add_argument("--format", choices=["md", "prose", "json"], default="prose")
     p.set_defaults(func=questions_cmd.cmd_questions)
+
+    p = sub.add_parser("commit-message", help="print the commit body from task.md")
+    p.add_argument("--task-id")
+    p.set_defaults(func=report_cmd.cmd_commit_message)
 
     p = sub.add_parser("handoff")
     p.add_argument("--print", dest="print_it", action="store_true")
@@ -239,8 +265,19 @@ def main():
     p = sub.add_parser("reject"); p.add_argument("--by", required=True)
     p.add_argument("--why", required=True); p.set_defaults(func=gate_cmd.cmd_reject)
 
+    p = sub.add_parser("park", help="park the active task without changing the worktree")
+    p.add_argument("--by", required=True)
+    p.add_argument("--id")
+    p.add_argument("--revision")
+    p.set_defaults(func=park.cmd_transfer)
+
+    p = sub.add_parser("unpark", help="restore a parked task into an empty slot")
+    p.add_argument("--id", required=True)
+    p.set_defaults(func=park.cmd_transfer)
+
     p = sub.add_parser("close")
     p.add_argument("--abandon", action="store_true", help="archive without the checks")
+    p.add_argument("--commit-command", help="exact git commit command to suggest or offer after successful close")
     p.set_defaults(func=close.cmd_close_v7)
 
     p = sub.add_parser("start"); p.add_argument("--goal", default="")
@@ -251,7 +288,9 @@ def main():
     p.add_argument("--task-id", help="an id of your own; a legacy T-YYYY-MM-DD-NNN id is still accepted")
     p.add_argument("--slug", help="3-24 characters of [a-z0-9] words joined by '-': the id becomes "
                                   "T-YYYY-MM-DD-HHMM-<slug> (UTC). Default: derived from --goal")
+    p.add_argument("--check-stale", action="store_true", help="offer stale choices without starting a task")
     p.add_argument("--amend", action="store_true")
+    p.add_argument("--human", action="store_true", help="attribute added files to the recorded human turn")
     p.add_argument("--step", help="with --amend: the one step to widen (--files, --tests, --after)")
     p.add_argument("--after", default="", help="with --amend --step: the steps it now waits for (\"+s9\")")
     p.add_argument("--batch", action="store_true", help="the batch loop of /rr-build-all (needs --by)")
@@ -313,12 +352,15 @@ def main():
     storage_parsers(sub)
 
     args = parser.parse_args()
+    if args.command == "doc":
+        args.func(args, fs.find_root_quiet(args.root) or os.path.abspath(args.root))
+        return
     if getattr(args, "topic", None):
         # Topic mode never touches .ai/: it must work where there is none (I11). The one exception is `choice`,
         # which reads .ai/policies/workers.json and the installed profile, read-only; without them it uses defaults.
         # The runtime is named, never claimed: `answer --via self` writes it.
         docs_root = fs.find_docs_root(args.root)
-        args.func(args, docs_root, rt=rr_runtime.Runtime(name=rr_runtime.detect_runtime(None, docs_root)))
+        args.func(args, docs_root, rt=rr_runtime.Runtime(name=rr_runtime.detect_runtime(args.runtime, docs_root)))
         return
     if args.command == "profile":
         # Read-only and task-free: it answers where there is no .ai/ at all.
@@ -339,6 +381,10 @@ def main():
     if (args.command in BLOCKING_COMMANDS or diagnosing) and not getattr(args, "abandon", False):
         gate.guard_pending(root, args.command, rt=rt)
     # After the guard: an exit-4 refusal leaves every file as it was.
-    if args.command in DIALOG_SYNC_COMMANDS or diagnosing:
-        dialog.sync_dialog(root, rt=rt)
+    if (args.command in DIALOG_SYNC_COMMANDS or diagnosing) and (args.command != "start" or args.amend):
+        if (args.command == "decision" and args.action == "show"
+                and any(d.get("kind") == "stale" for d in ledger.read_decisions(root)["open"])):
+            dialog.prune_decisions(root)
+        else:
+            dialog.sync_dialog(root, rt=rt)
     args.func(args, root, rt=rt)

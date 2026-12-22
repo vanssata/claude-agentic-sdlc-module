@@ -251,6 +251,18 @@ class TestGenerated(Case):
 class TestKept(Case):
     """R4, R14, R18: a KEPT path is sha-identical after any run; the text outside a managed block too."""
 
+    def test_scope_policy_created_once(self):
+        tree = self.tree("v3.1.0")
+        rel = ".ai/policies/scope.json"
+        self.assertEqual(tree.apply().returncode, 0)
+        self.assertEqual(raw(tree.path(rel)), raw(os.path.join(AI_TEMPLATES, rel)))
+        custom = b'{"scratch":{"temp":false,"project_dirs":[]}}\n'
+        put(tree.path(rel), custom)
+        done = tree.apply()
+        self.assertEqual(done.returncode, 0, done.stdout)
+        self.assertNotIn(rel, rows(done.stdout))
+        self.assertEqual(raw(tree.path(rel)), custom)
+
     def test_legacy_survey_stays_in_place_until_consolidation(self):
         t = self.tree("v3.1.0")
         project = t.path(".ai/project")
@@ -427,6 +439,34 @@ class TestGate(Case):
 
 class TestSplitOnce(Case):
     """R11: verification.md and weight.project.json are made once, when absent; then the old files are not read."""
+
+    def test_review_one_keeps_today(self):
+        for variant in ("absent", "legacy", "pristine", "explicit", "opt-in"):
+            with self.subTest(variant=variant):
+                t = self.tree("v3.1.0-edited" if variant in ("legacy", "pristine", "opt-in") else "fresh")
+                path = t.path(".ai", "policies", "weight.project.json")
+                if variant == "absent":
+                    os.unlink(path)
+                elif variant == "pristine":
+                    old = json.loads(raw(os.path.join(AI_TEMPLATES, ".ai", "policies", "weight.project.json")))
+                    old.pop("modes", None)
+                    put(path, (json.dumps(old, indent=2) + "\n").encode())
+                elif variant == "opt-in":
+                    shutil.copyfile(os.path.join(AI_TEMPLATES, ".ai", "policies", "weight.project.json"), path)
+                elif variant == "explicit":
+                    put(path, b'{"version":1,"modes":{"guarded":{"review":"one","review_free_max_files":7}}}')
+                for _ in range(2):
+                    result = t.apply()
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    policy = W.load_policy(t.root)[0]
+                    guarded = policy["modes"]["guarded"]
+                    self.assertEqual(guarded["review"], "by_files" if variant == "opt-in" else "one")
+                    if variant == "explicit":
+                        self.assertEqual(guarded["review_free_max_files"], 7)
+                    if variant in ("legacy", "pristine", "opt-in"):
+                        self.assertEqual(policy["tests"]["max_suite_runs"], 7)
+                    if variant != "opt-in":
+                        self.assertIn("by_files", result.stdout)
 
     def test_the_split(self):
         t = self.tree("v3.1.0-edited")

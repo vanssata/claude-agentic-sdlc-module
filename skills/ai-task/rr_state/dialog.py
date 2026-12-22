@@ -1,6 +1,6 @@
 """dialog: the human decision dialog and the authority that tells a human from the agent -- decisions, consent labels, picks, the approval offer.
 
-shell: human_route, human_turn, open_approval_id, refuse_approval, DIALOG_PICK, dialog_policy, dialog_tool_verified, dialog_on, open_decision, print_dialog, offer_decision, settle_decision, settle_written, prune_decisions, mirror_ledger, sync_dialog, dialog_pick, valid_decisions, retire_approvals, task_facts, audit_pick, approve_command, offer_approval
+shell: human_route, human_turn, open_approval_id, refuse_approval, DIALOG_PICK, dialog_policy, dialog_tool_verified, dialog_on, open_decision, open_commit, print_dialog, offer_decision, settle_decision, settle_written, prune_decisions, mirror_ledger, sync_dialog, dialog_pick, valid_decisions, retire_approvals, task_facts, audit_pick, approve_command, offer_approval
 core: DIALOG_TOOL, SESSION_ENV, DECISIONS_MAX, QUESTION_MAX, HEADER_MAX, JSON_DEPTH_MAX, json_loads_capped, dialog_questions, option_description, human_refusal, part_question, dialog_payload, MIRROR, pick_data
 """
 import json
@@ -116,7 +116,7 @@ DIALOG_TOOL = {"claude": "AskUserQuestion", "codex": "request_user_input"}
 # ids and the Stop block"): the variable equals the hook payload's session_id.
 # It must equal hooks/guard/dialog.py SESSION_ENV; tests/test_dialog_contract.py
 # checks that and feeds both sides the same switch fixtures.
-SESSION_ENV = {"claude": "CLAUDE_CODE_SESSION_ID", "codex": "CODEX_THREAD_ID"}
+SESSION_ENV = rr_policy.PREFERENCE_ENV
 DECISIONS_MAX = 4                         # questions one dialog call carries (R36.3)
 QUESTION_MAX, HEADER_MAX = 1200, 12
 
@@ -418,6 +418,11 @@ def mirror_ledger(root, rt=rr_runtime.Runtime()):
     end = chunk.rfind(b"\n") + 1
     if not end:
         return
+    # The ledger is project-wide. Keep pending entries from before park and
+    # skip only the bytes written while another task could own the slot.
+    for left, right in reversed(dialog.pop("parked_intervals", [])):
+        if position <= left < right <= position + end:
+            chunk = chunk[:left - position] + chunk[right - position:end]
     for raw in chunk[:end].decode("utf-8", "replace").splitlines():
         try:
             entry = json.loads(raw)
@@ -541,6 +546,19 @@ def approve_command(root, state):
                if state["mode"] == "full_irreversible" else "")
     return "python3 %s --root %s approve --by \"<name>\"%s" % (
         shlex.quote(fs.ENTRY), shlex.quote(root), confirm)
+
+
+def open_commit(root, state, commands, opened_by, rt=rr_runtime.Runtime()):
+    """Use the same exact labels and safe first option for both commit entry points."""
+    head = task_facts(root, state) + "\n" if state else ""
+    question = "%sbranch %s · %s\nRun these, in this order?\n%s" % (
+        head, fs.run_text(root, ["git", "rev-parse", "--abbrev-ref", "HEAD"]) or "?",
+        fs.run_text(root, ["git", "diff", "--shortstat", "HEAD"]) or "no uncommitted change",
+        "\n".join("  %s" % c for c in commands))
+    options = [{"kind": "choice", "effect": "defer", "label": "Not now — commit nothing"}] + \
+        [{"kind": "command", "label": c} for c in commands]
+    return open_decision(root, state, "commit", "Commit", question, options, opened_by,
+                         multi=len(commands) > 1, rt=rt)
 
 
 def offer_approval(root, state, facts, rt=rr_runtime.Runtime()):

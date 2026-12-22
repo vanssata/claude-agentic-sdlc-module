@@ -174,7 +174,7 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a RiskRails control file: __TMP__/project/.ai/state/current.json (matched: (^|/)\\.ai/state/)\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
 ### ai-scope-guard | fixture path-guard/06-write-state.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/state/current.json is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/state/current.json is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.ai/state/current.json --why \"<why>\""}}
 ### ai-git-guard | fixture path-guard/07-read-state.json
 rc=0
 ### ai-path-guard | fixture path-guard/07-read-state.json
@@ -243,7 +243,7 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a RiskRails control file: __TMP__/project/.claude/hooks/guard/paths.py (matched: (^|/)\\.(claude|codex)/hooks/(guard|lib)/)\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
 ### ai-scope-guard | fixture path-guard/105-edit-installed-guard-engine.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .claude/hooks/guard/paths.py is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .claude/hooks/guard/paths.py is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.claude/hooks/guard/paths.py --why \"<why>\""}}
 ### ai-git-guard | fixture path-guard/106-bash-rm-installed-guard-dir.json
 rc=0
 ### ai-path-guard | fixture path-guard/106-bash-rm-installed-guard-dir.json
@@ -258,7 +258,7 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a RiskRails control file: __TMP__/project/.claude/skills/ai-task/state.py (matched: (^|/)\\.(claude|codex)/skills/ai-task/)\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
 ### ai-scope-guard | fixture path-guard/107-edit-installed-state-py.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .claude/skills/ai-task/state.py is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .claude/skills/ai-task/state.py is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.claude/skills/ai-task/state.py --why \"<why>\""}}
 ### ai-git-guard | fixture path-guard/108-bash-long-heredoc-approve-word-allowed.json
 rc=0
 ### ai-path-guard | fixture path-guard/108-bash-long-heredoc-approve-word-allowed.json
@@ -286,7 +286,7 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a RiskRails control file: __TMP__/project/.ai/state/state.json (matched: (^|/)\\.ai/state/)\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
 ### ai-scope-guard | fixture path-guard/110-write-state-json.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/state/state.json is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/state/state.json is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.ai/state/state.json --why \"<why>\""}}
 ### ai-git-guard | fixture path-guard/111-bash-sed-i-state-json.json
 rc=0
 ### ai-path-guard | fixture path-guard/111-bash-sed-i-state-json.json
@@ -334,21 +334,21 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a RiskRails control file: __TMP__/project/.ai/policies/path-guard.json (matched: (^|/)\\.ai/policies/[^/]*\\.json$)\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
 ### ai-scope-guard | fixture path-guard/13-edit-policy-json.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/policies/path-guard.json is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/policies/path-guard.json is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.ai/policies/path-guard.json --why \"<why>\""}}
 ### ai-git-guard | fixture path-guard/14-write-normal.json
 rc=0
 ### ai-path-guard | fixture path-guard/14-write-normal.json
 rc=0
 ### ai-scope-guard | fixture path-guard/14-write-normal.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — src/New.php is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — src/New.php is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +src/New.php --why \"<why>\""}}
 ### ai-git-guard | fixture path-guard/15-edit-claude-agent-in-task.json
 rc=0
 ### ai-path-guard | fixture path-guard/15-edit-claude-agent-in-task.json
 rc=0
 ### ai-scope-guard | fixture path-guard/15-edit-claude-agent-in-task.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .claude/agents/ai-reviewer.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .claude/agents/ai-reviewer.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.claude/agents/ai-reviewer.md --why \"<why>\""}}
 ### ai-git-guard | fixture path-guard/16-read-claude-agent-in-task.json
 rc=0
 ### ai-path-guard | fixture path-guard/16-read-claude-agent-in-task.json
@@ -362,7 +362,7 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write runtime configuration while task T-2026-09-09-001 is in flight: __TMP__/project/.codex/config.toml (matched: (^|/)\\.codex/config\\.toml$)\n\nWhile a task is in flight the runtime's own configuration is frozen: settings,\nagent and skill definitions, commands, hooks, and the pipeline's policies and\nworkflows. A run that edits the rules it is being judged by is how scope and\nreview quietly get weaker. Finish or archive the task\n(skills/ai-task/state.py close), then change this through /project-update or by\nhand outside a run. See .ai/policies/safety.md."}}
 ### ai-scope-guard | fixture path-guard/17-write-codex-config-in-task.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .codex/config.toml is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .codex/config.toml is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.codex/config.toml --why \"<why>\""}}
 ### ai-git-guard | fixture path-guard/18-edit-claude-settings-in-task.json
 rc=0
 ### ai-path-guard | fixture path-guard/18-edit-claude-settings-in-task.json
@@ -370,7 +370,7 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write runtime configuration while task T-2026-09-09-001 is in flight: __TMP__/project/.claude/settings.local.json (matched: (^|/)\\.claude/settings[^/]*\\.json$)\n\nWhile a task is in flight the runtime's own configuration is frozen: settings,\nagent and skill definitions, commands, hooks, and the pipeline's policies and\nworkflows. A run that edits the rules it is being judged by is how scope and\nreview quietly get weaker. Finish or archive the task\n(skills/ai-task/state.py close), then change this through /project-update or by\nhand outside a run. See .ai/policies/safety.md."}}
 ### ai-scope-guard | fixture path-guard/18-edit-claude-settings-in-task.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .claude/settings.local.json is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .claude/settings.local.json is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.claude/settings.local.json --why \"<why>\""}}
 ### ai-git-guard | fixture path-guard/19-redirect-into-claude-settings.json
 rc=0
 ### ai-path-guard | fixture path-guard/19-redirect-into-claude-settings.json
@@ -390,7 +390,7 @@ rc=0
 rc=0
 ### ai-scope-guard | fixture path-guard/21-edit-node-modules-claude-md.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — node_modules/foo/CLAUDE.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — node_modules/foo/CLAUDE.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +node_modules/foo/CLAUDE.md --why \"<why>\""}}
 ### ai-git-guard | fixture path-guard/22-cat-vendor-cursorrules.json
 rc=0
 ### ai-path-guard | fixture path-guard/22-cat-vendor-cursorrules.json
@@ -410,7 +410,7 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a RiskRails control file: __TMP__/project/.ai/reports/T-1/questions.md (matched: (^|/)\\.ai/reports/[^/]+/(questions|task)\\.md$)\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
 ### ai-scope-guard | fixture path-guard/24-edit-questions-md.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/reports/T-1/questions.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/reports/T-1/questions.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.ai/reports/T-1/questions.md --why \"<why>\""}}
 ### ai-git-guard | fixture path-guard/25-read-questions-md.json
 rc=0
 ### ai-path-guard | fixture path-guard/25-read-questions-md.json
@@ -437,7 +437,7 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a RiskRails control file: __TMP__/project/.ai/state/handoff.md (matched: (^|/)\\.ai/state/)\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
 ### ai-scope-guard | fixture path-guard/28-write-handoff-md.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/state/handoff.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/state/handoff.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.ai/state/handoff.md --why \"<why>\""}}
 ### ai-git-guard | fixture path-guard/29-bash-state-approve.json
 rc=0
 ### ai-path-guard | fixture path-guard/29-bash-state-approve.json
@@ -508,7 +508,7 @@ rc=0
 rc=0
 ### ai-path-guard | fixture path-guard/39-bash-python-writes-session-json.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing an interpreter one-liner that writes the task's own control files.\n\nApproval happens outside the agent. A human runs, in their own terminal:\n  python3 <plugin>/skills/ai-task/state.py --root . approve --by \"<name>\"\nor sets [Answer]: A on the gate question in .ai/reports/<task-id>/task.md\nand tells the session to run state.py questions --sync. An unattended run\nexports AI_UNATTENDED=1 in the launcher's environment, and the journal then\nrecords the approval as unattended for ever. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing an interpreter one-liner that writes the task's own control files.\n\nTo read them use the Read tool or 'state.py status --json'. Only simple read commands are allowed inside $(...) or backticks."}}
 ### ai-scope-guard | fixture path-guard/39-bash-python-writes-session-json.json
 rc=0
 ### ai-git-guard | fixture path-guard/40-edit-ai-rule-in-task.json
@@ -517,7 +517,7 @@ rc=0
 rc=0
 ### ai-scope-guard | fixture path-guard/40-edit-ai-rule-in-task.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/rules/payment.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/rules/payment.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.ai/rules/payment.md --why \"<why>\""}}
 ### ai-git-guard | fixture path-guard/41-read-ai-rule-in-task.json
 rc=0
 ### ai-path-guard | fixture path-guard/41-read-ai-rule-in-task.json
@@ -530,7 +530,7 @@ rc=0
 rc=0
 ### ai-scope-guard | fixture path-guard/42-write-claude-rule-in-task.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .claude/rules/payment.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .claude/rules/payment.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.claude/rules/payment.md --why \"<why>\""}}
 ### ai-git-guard | fixture path-guard/43-edit-constitution-in-task.json
 rc=0
 ### ai-path-guard | fixture path-guard/43-edit-constitution-in-task.json
@@ -831,7 +831,7 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a RiskRails control file: __TMP__/project/.ai/reports/project-update-x/migration.json (matched: (^|/)\\.ai/reports/[^/]+/(adopt|migration)\\.json$)\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
 ### ai-scope-guard | fixture path-guard/86-edit-migration-json.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/reports/project-update-x/migration.json is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/reports/project-update-x/migration.json is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.ai/reports/project-update-x/migration.json --why \"<why>\""}}
 ### ai-git-guard | fixture path-guard/86-write-adopt-json.json
 rc=0
 ### ai-path-guard | fixture path-guard/86-write-adopt-json.json
@@ -839,7 +839,7 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a RiskRails control file: __TMP__/project/.ai/reports/adopt-x/adopt.json (matched: (^|/)\\.ai/reports/[^/]+/(adopt|migration)\\.json$)\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
 ### ai-scope-guard | fixture path-guard/86-write-adopt-json.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/reports/adopt-x/adopt.json is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/reports/adopt-x/adopt.json is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.ai/reports/adopt-x/adopt.json --why \"<why>\""}}
 ### ai-git-guard | fixture path-guard/87-bash-python-reads-state-allowed.json
 rc=0
 ### ai-path-guard | fixture path-guard/87-bash-python-reads-state-allowed.json
@@ -850,7 +850,7 @@ rc=0
 rc=0
 ### ai-path-guard | fixture path-guard/88-bash-python-json-dump-state.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing an interpreter one-liner that writes the task's own control files.\n\nApproval happens outside the agent. A human runs, in their own terminal:\n  python3 <plugin>/skills/ai-task/state.py --root . approve --by \"<name>\"\nor sets [Answer]: A on the gate question in .ai/reports/<task-id>/task.md\nand tells the session to run state.py questions --sync. An unattended run\nexports AI_UNATTENDED=1 in the launcher's environment, and the journal then\nrecords the approval as unattended for ever. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing an interpreter one-liner that writes the task's own control files.\n\nTo read them use the Read tool or 'state.py status --json'. Only simple read commands are allowed inside $(...) or backticks."}}
 ### ai-scope-guard | fixture path-guard/88-bash-python-json-dump-state.json
 rc=0
 ### ai-git-guard | fixture path-guard/89-write-policy-outside-root-allowed.json
@@ -866,7 +866,7 @@ rc=0
 rc=0
 ### ai-scope-guard | fixture path-guard/90-write-ai-init-template-policy-allowed.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — skills/ai-init/templates/.ai/policies/risk-tiers.json is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — skills/ai-init/templates/.ai/policies/risk-tiers.json is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +skills/ai-init/templates/.ai/policies/risk-tiers.json --why \"<why>\""}}
 ### ai-git-guard | fixture path-guard/91-write-dotdot-policy.json
 rc=0
 ### ai-path-guard | fixture path-guard/91-write-dotdot-policy.json
@@ -882,7 +882,7 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a RiskRails control file: __TMP__/project/.ai/reports/T-1/task.md (matched: (^|/)\\.ai/reports/[^/]+/(questions|task)\\.md$)\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
 ### ai-scope-guard | fixture path-guard/92-edit-task-md.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/reports/T-1/task.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/reports/T-1/task.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.ai/reports/T-1/task.md --why \"<why>\""}}
 ### ai-git-guard | fixture path-guard/93-redirect-into-task-md.json
 rc=0
 ### ai-path-guard | fixture path-guard/93-redirect-into-task-md.json
@@ -903,7 +903,7 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a RiskRails control file: __TMP__/project/.claude/hooks/runtime-gate.py (matched: (^|/)\\.(claude|codex)/hooks/runtime-gate\\.py$)\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
 ### ai-scope-guard | fixture path-guard/95-write-runtime-gate.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .claude/hooks/runtime-gate.py is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .claude/hooks/runtime-gate.py is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.claude/hooks/runtime-gate.py --why \"<why>\""}}
 ### ai-git-guard | fixture path-guard/96-redirect-into-events-jsonl.json
 rc=0
 ### ai-path-guard | fixture path-guard/96-redirect-into-events-jsonl.json
@@ -918,7 +918,7 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write runtime configuration while task T-2026-09-09-001 is in flight: __TMP__/project/.ai/policies/safety.md (matched: (^|/)\\.ai/policies/)\n\nWhile a task is in flight the runtime's own configuration is frozen: settings,\nagent and skill definitions, commands, hooks, and the pipeline's policies and\nworkflows. A run that edits the rules it is being judged by is how scope and\nreview quietly get weaker. Finish or archive the task\n(skills/ai-task/state.py close), then change this through /project-update or by\nhand outside a run. See .ai/policies/safety.md."}}
 ### ai-scope-guard | fixture path-guard/97-edit-policy-md-in-task.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/policies/safety.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/policies/safety.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.ai/policies/safety.md --why \"<why>\""}}
 ### ai-git-guard | fixture path-guard/98-write-state-log.json
 rc=0
 ### ai-path-guard | fixture path-guard/98-write-state-log.json
@@ -926,12 +926,12 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a RiskRails control file: __TMP__/project/.ai/state/logs/T-1/step-1.log (matched: (^|/)\\.ai/state/)\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
 ### ai-scope-guard | fixture path-guard/98-write-state-log.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/state/logs/T-1/step-1.log is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/state/logs/T-1/step-1.log is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.ai/state/logs/T-1/step-1.log --why \"<why>\""}}
 ### ai-git-guard | fixture path-guard/99-bash-long-command-names-state-py.json
 rc=0
 ### ai-path-guard | fixture path-guard/99-bash-long-command-names-state-py.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing a 4145-character shell command that names a guarded path or a state.py or update.py verb: write it to a file and run that, or split it."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing a 4145-character shell command that names a guarded path or a state.py or update.py verb: write it to a file and run that, or split it. Use a private directory under /tmp/ outside the checkout."}}
 ### ai-scope-guard | fixture path-guard/99-bash-long-command-names-state-py.json
 rc=0
 ### ai-git-guard | fixture scope-guard/01-in-scope.json
@@ -946,7 +946,7 @@ rc=0
 rc=0
 ### ai-scope-guard | fixture scope-guard/02-out-of-scope.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — src/Order/OrderProcessor.php is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — src/Order/OrderProcessor.php is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +src/Order/OrderProcessor.php --why \"<why>\""}}
 ### ai-git-guard | fixture scope-guard/03-forbidden.json
 rc=0
 ### ai-path-guard | fixture scope-guard/03-forbidden.json
@@ -972,7 +972,7 @@ rc=0
 rc=0
 ### ai-scope-guard | fixture scope-guard/06-relative-path.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — src/Shipping/Calc.php is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — src/Shipping/Calc.php is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +src/Shipping/Calc.php --why \"<why>\""}}
 ### ai-git-guard | fixture codex-hooks/01-git-force-push.json
 rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing a force push (--force and --force-with-lease alike).\n\nRewriting or force-pushing shared history destroys other people's work and cannot\nbe undone from here. If this really is needed, a human does it after agreeing with\nwhoever else has the branch checked out."}}
@@ -1005,7 +1005,7 @@ rc=0
 rc=0
 ### ai-scope-guard | fixture codex-hooks/10-path-apply-patch-safe.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — src/Fee.php is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — src/Fee.php is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +src/Fee.php --why \"<why>\""}}
 ### ai-git-guard | fixture codex-hooks/11-path-apply-patch-dotenv.json
 rc=0
 ### ai-path-guard | fixture codex-hooks/11-path-apply-patch-dotenv.json
@@ -1013,7 +1013,7 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a sensitive path: .env (matched: (^|/)\\.env$)\n\nProduction secrets and data dumps must not enter the model context.\nIf this path is genuinely safe (a .dist/.example file, a fixture), add a regex to\n\"allow_patterns\" in .ai/policies/path-guard.json. See .ai/policies/security.md."}}
 ### ai-scope-guard | fixture codex-hooks/11-path-apply-patch-dotenv.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .env is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .env is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.env --why \"<why>\""}}
 ### ai-git-guard | fixture codex-hooks/12-path-apply-patch-many-files.json
 rc=0
 ### ai-path-guard | fixture codex-hooks/12-path-apply-patch-many-files.json
@@ -1021,7 +1021,7 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a sensitive path: var/dump-2026-09-01.sql (matched: (dump|backup|export)s?[-_.].*\\.(sql|sql\\.gz|sql\\.bz2|csv|xlsx)$)\n\nProduction secrets and data dumps must not enter the model context.\nIf this path is genuinely safe (a .dist/.example file, a fixture), add a regex to\n\"allow_patterns\" in .ai/policies/path-guard.json. See .ai/policies/security.md."}}
 ### ai-scope-guard | fixture codex-hooks/12-path-apply-patch-many-files.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — src/Service.php is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — src/Service.php is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +src/Service.php --why \"<why>\""}}
 ### ai-git-guard | fixture codex-hooks/13-path-apply-patch-guard-config.json
 rc=0
 ### ai-path-guard | fixture codex-hooks/13-path-apply-patch-guard-config.json
@@ -1029,7 +1029,7 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a RiskRails control file: .codex/hooks/ai-git-guard.json (matched: (^|/)\\.codex/hooks/ai-[^/]*$)\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
 ### ai-scope-guard | fixture codex-hooks/13-path-apply-patch-guard-config.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .codex/hooks/ai-git-guard.json is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .codex/hooks/ai-git-guard.json is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.codex/hooks/ai-git-guard.json --why \"<why>\""}}
 ### ai-git-guard | fixture codex-hooks/14-path-apply-patch-move-to-secret.json
 rc=0
 ### ai-path-guard | fixture codex-hooks/14-path-apply-patch-move-to-secret.json
@@ -1037,7 +1037,7 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a sensitive path: secrets/Service.php (matched: (^|/)secrets?/)\n\nProduction secrets and data dumps must not enter the model context.\nIf this path is genuinely safe (a .dist/.example file, a fixture), add a regex to\n\"allow_patterns\" in .ai/policies/path-guard.json. See .ai/policies/security.md."}}
 ### ai-scope-guard | fixture codex-hooks/14-path-apply-patch-move-to-secret.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — src/Service.php is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — src/Service.php is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +src/Service.php --why \"<why>\""}}
 ### ai-git-guard | fixture codex-hooks/15-path-bash-cat-dotenv.json
 rc=0
 ### ai-path-guard | fixture codex-hooks/15-path-bash-cat-dotenv.json
@@ -1057,14 +1057,14 @@ rc=0
 rc=0
 ### ai-scope-guard | fixture codex-hooks/21-scope-apply-patch-out-of-scope.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — src/Order/OrderProcessor.php is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — src/Order/OrderProcessor.php is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +src/Order/OrderProcessor.php --why \"<why>\""}}
 ### ai-git-guard | fixture codex-hooks/22-scope-apply-patch-mixed.json
 rc=0
 ### ai-path-guard | fixture codex-hooks/22-scope-apply-patch-mixed.json
 rc=0
 ### ai-scope-guard | fixture codex-hooks/22-scope-apply-patch-mixed.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — config/services.yaml is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — config/services.yaml is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +config/services.yaml --why \"<why>\""}}
 ### ai-git-guard | fixture codex-hooks/23-scope-apply-patch-forbidden.json
 rc=0
 ### ai-path-guard | fixture codex-hooks/23-scope-apply-patch-forbidden.json
@@ -1078,7 +1078,7 @@ rc=0
 rc=0
 ### ai-scope-guard | fixture codex-hooks/24-scope-apply-patch-delete-out-of-scope.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — src/Order/OrderProcessor.php is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — src/Order/OrderProcessor.php is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +src/Order/OrderProcessor.php --why \"<why>\""}}
 ### ai-git-guard | fixture codex-hooks/30-agent-expert-launch.json
 rc=0
 ### ai-path-guard | fixture codex-hooks/30-agent-expert-launch.json
@@ -2217,7 +2217,7 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a RiskRails control file: __TMP__/project/.ai/policies/risk-tiers.json (matched: (^|/)\\.ai/policies/[^/]*\\.json$)\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
 ### ai-scope-guard | Edit file_path=__TMP__/project/.ai/policies/risk-tiers.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/policies/risk-tiers.json is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/policies/risk-tiers.json is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.ai/policies/risk-tiers.json --why \"<why>\""}}
 ### ai-git-guard | Edit file_path=__TMP__/project/.ai/state/current.json
 rc=0
 ### ai-path-guard | Edit file_path=__TMP__/project/.ai/state/current.json
@@ -2225,7 +2225,7 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a RiskRails control file: __TMP__/project/.ai/state/current.json (matched: (^|/)\\.ai/state/)\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
 ### ai-scope-guard | Edit file_path=__TMP__/project/.ai/state/current.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/state/current.json is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/state/current.json is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.ai/state/current.json --why \"<why>\""}}
 ### ai-git-guard | Edit file_path=__TMP__/project/src/Payment/Gateway.php
 rc=0
 ### ai-path-guard | Edit file_path=__TMP__/project/src/Payment/Gateway.php
@@ -2245,7 +2245,7 @@ rc=0
 rc=0
 ### ai-scope-guard | Edit file_path=__TMP__/project/README.md
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — README.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — README.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +README.md --why \"<why>\""}}
 ### ai-git-guard | Edit file_path=src/Payment/Relative.php
 rc=0
 ### ai-path-guard | Edit file_path=src/Payment/Relative.php
@@ -2272,7 +2272,7 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a sensitive path: __TMP__/project/.env (matched: (^|/)\\.env$)\n\nProduction secrets and data dumps must not enter the model context.\nIf this path is genuinely safe (a .dist/.example file, a fixture), add a regex to\n\"allow_patterns\" in .ai/policies/path-guard.json. See .ai/policies/security.md."}}
 ### ai-scope-guard | Edit file_path=__TMP__/project/.env
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .env is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .env is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.env --why \"<why>\""}}
 ### ai-git-guard | Edit file_path=__TMP__/project/config/link.txt
 rc=0
 ### ai-path-guard | Edit file_path=__TMP__/project/config/link.txt
@@ -2280,7 +2280,7 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a sensitive path: __TMP__/project/config/link.txt (matched: (^|/)\\.env$)\n\nProduction secrets and data dumps must not enter the model context.\nIf this path is genuinely safe (a .dist/.example file, a fixture), add a regex to\n\"allow_patterns\" in .ai/policies/path-guard.json. See .ai/policies/security.md."}}
 ### ai-scope-guard | Edit file_path=__TMP__/project/config/link.txt
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — config/link.txt is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — config/link.txt is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +config/link.txt --why \"<why>\""}}
 ### ai-git-guard | Edit file_path=__TMP__/project/.ai/memory/2026-Q4.dev.abcd.jsonl
 rc=0
 ### ai-path-guard | Edit file_path=__TMP__/project/.ai/memory/2026-Q4.dev.abcd.jsonl
@@ -2288,7 +2288,7 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a RiskRails control file: __TMP__/project/.ai/memory/2026-Q4.dev.abcd.jsonl (matched: (^|/)\\.ai/memory/)\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
 ### ai-scope-guard | Edit file_path=__TMP__/project/.ai/memory/2026-Q4.dev.abcd.jsonl
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/memory/2026-Q4.dev.abcd.jsonl is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/memory/2026-Q4.dev.abcd.jsonl is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.ai/memory/2026-Q4.dev.abcd.jsonl --why \"<why>\""}}
 ### ai-git-guard | Write file_path=__TMP__/project/.ai/local/memory/config.json
 rc=0
 ### ai-path-guard | Write file_path=__TMP__/project/.ai/local/memory/config.json
@@ -2296,7 +2296,7 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a RiskRails control file: __TMP__/project/.ai/local/memory/config.json (matched: (^|/)\\.ai/local/memory/)\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
 ### ai-scope-guard | Write file_path=__TMP__/project/.ai/local/memory/config.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/local/memory/config.json is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/local/memory/config.json is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.ai/local/memory/config.json --why \"<why>\""}}
 ### ai-git-guard | Read file_path=__TMP__/project/.ai/memory/2026-Q4.dev.abcd.jsonl
 rc=0
 ### ai-path-guard | Read file_path=__TMP__/project/.ai/memory/2026-Q4.dev.abcd.jsonl
@@ -2315,28 +2315,28 @@ rc=0
 rc=0
 ### ai-scope-guard | Write file_path=__TMP__/project/src/Other.php
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — src/Other.php is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — src/Other.php is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +src/Other.php --why \"<why>\""}}
 ### ai-git-guard | Write path=__TMP__/project/src/Other.php
 rc=0
 ### ai-path-guard | Write path=__TMP__/project/src/Other.php
 rc=0
 ### ai-scope-guard | Write path=__TMP__/project/src/Other.php
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — src/Other.php is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — src/Other.php is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +src/Other.php --why \"<why>\""}}
 ### ai-git-guard | NotebookEdit notebook_path=__TMP__/project/src/Payment/n.ipynb
 rc=0
 ### ai-path-guard | NotebookEdit notebook_path=__TMP__/project/src/Payment/n.ipynb
 rc=0
 ### ai-scope-guard | NotebookEdit notebook_path=__TMP__/project/src/Payment/n.ipynb
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — src/Payment/n.ipynb is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — src/Payment/n.ipynb is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +src/Payment/n.ipynb --why \"<why>\""}}
 ### ai-git-guard | NotebookEdit notebook_path=__TMP__/project/n.ipynb
 rc=0
 ### ai-path-guard | NotebookEdit notebook_path=__TMP__/project/n.ipynb
 rc=0
 ### ai-scope-guard | NotebookEdit notebook_path=__TMP__/project/n.ipynb
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — n.ipynb is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — n.ipynb is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +n.ipynb --why \"<why>\""}}
 ### ai-git-guard | Edit file_path=__TMP__/home/.claude/hooks/ai-path-guard.sh
 rc=0
 ### ai-path-guard | Edit file_path=__TMP__/home/.claude/hooks/ai-path-guard.sh
@@ -2344,7 +2344,6 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a RiskRails control file: __TMP__/home/.claude/hooks/ai-path-guard.sh (matched: (^|/)\\.claude/hooks/ai-[^/]*$)\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
 ### ai-scope-guard | Edit file_path=__TMP__/home/.claude/hooks/ai-path-guard.sh
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — __TMP__/home/.claude/hooks/ai-path-guard.sh is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
 ### ai-git-guard | Glob pattern=__TMP__/project/.env
 rc=0
 ### ai-path-guard | Glob pattern=__TMP__/project/.env
@@ -2357,7 +2356,7 @@ rc=0
 rc=0
 ### ai-scope-guard | Edit file_path=__TMP__/project/.claude/agents/ai-reviewer.md
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .claude/agents/ai-reviewer.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .claude/agents/ai-reviewer.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.claude/agents/ai-reviewer.md --why \"<why>\""}}
 ### ai-git-guard | Read file_path=__TMP__/project/.claude/agents/ai-reviewer.md
 rc=0
 ### ai-path-guard | Read file_path=__TMP__/project/.claude/agents/ai-reviewer.md
@@ -2371,14 +2370,14 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write runtime configuration while task T-2026-09-09-001 is in flight: __TMP__/project/.claude/settings.json (matched: (^|/)\\.claude/settings[^/]*\\.json$)\n\nWhile a task is in flight the runtime's own configuration is frozen: settings,\nagent and skill definitions, commands, hooks, and the pipeline's policies and\nworkflows. A run that edits the rules it is being judged by is how scope and\nreview quietly get weaker. Finish or archive the task\n(skills/ai-task/state.py close), then change this through /project-update or by\nhand outside a run. See .ai/policies/safety.md."}}
 ### ai-scope-guard | Edit file_path=__TMP__/project/.claude/settings.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .claude/settings.json is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .claude/settings.json is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.claude/settings.json --why \"<why>\""}}
 ### ai-git-guard | Write file_path=__TMP__/project/.claude/skills/x/SKILL.md
 rc=0
 ### ai-path-guard | Write file_path=__TMP__/project/.claude/skills/x/SKILL.md
 rc=0
 ### ai-scope-guard | Write file_path=__TMP__/project/.claude/skills/x/SKILL.md
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .claude/skills/x/SKILL.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .claude/skills/x/SKILL.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.claude/skills/x/SKILL.md --why \"<why>\""}}
 ### ai-git-guard | Edit file_path=__TMP__/project/.codex/config.toml
 rc=0
 ### ai-path-guard | Edit file_path=__TMP__/project/.codex/config.toml
@@ -2386,21 +2385,21 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write runtime configuration while task T-2026-09-09-001 is in flight: __TMP__/project/.codex/config.toml (matched: (^|/)\\.codex/config\\.toml$)\n\nWhile a task is in flight the runtime's own configuration is frozen: settings,\nagent and skill definitions, commands, hooks, and the pipeline's policies and\nworkflows. A run that edits the rules it is being judged by is how scope and\nreview quietly get weaker. Finish or archive the task\n(skills/ai-task/state.py close), then change this through /project-update or by\nhand outside a run. See .ai/policies/safety.md."}}
 ### ai-scope-guard | Edit file_path=__TMP__/project/.codex/config.toml
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .codex/config.toml is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .codex/config.toml is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.codex/config.toml --why \"<why>\""}}
 ### ai-git-guard | Edit file_path=__TMP__/project/.codex/agents/ai-reviewer.md
 rc=0
 ### ai-path-guard | Edit file_path=__TMP__/project/.codex/agents/ai-reviewer.md
 rc=0
 ### ai-scope-guard | Edit file_path=__TMP__/project/.codex/agents/ai-reviewer.md
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .codex/agents/ai-reviewer.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .codex/agents/ai-reviewer.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.codex/agents/ai-reviewer.md --why \"<why>\""}}
 ### ai-git-guard | Edit file_path=__TMP__/project/.ai/workflows/t3.md
 rc=0
 ### ai-path-guard | Edit file_path=__TMP__/project/.ai/workflows/t3.md
 rc=0
 ### ai-scope-guard | Edit file_path=__TMP__/project/.ai/workflows/t3.md
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/workflows/t3.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/workflows/t3.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.ai/workflows/t3.md --why \"<why>\""}}
 ### ai-git-guard | Read file_path=__TMP__/project/.ai/workflows/t3.md
 rc=0
 ### ai-path-guard | Read file_path=__TMP__/project/.ai/workflows/t3.md
@@ -2413,14 +2412,13 @@ rc=0
 rc=0
 ### ai-scope-guard | Edit file_path=__TMP__/project/.cursorrules
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .cursorrules is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .cursorrules is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.cursorrules --why \"<why>\""}}
 ### ai-git-guard | Edit file_path=__TMP__/home/.claude/agents/ai-reviewer.md
 rc=0
 ### ai-path-guard | Edit file_path=__TMP__/home/.claude/agents/ai-reviewer.md
 rc=0
 ### ai-scope-guard | Edit file_path=__TMP__/home/.claude/agents/ai-reviewer.md
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — __TMP__/home/.claude/agents/ai-reviewer.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
 ### ai-git-guard | Read file_path=__TMP__/project/vendor/acme/pkg/AGENTS.md
 rc=0
 ### ai-path-guard | Read file_path=__TMP__/project/vendor/acme/pkg/AGENTS.md
@@ -2433,7 +2431,7 @@ rc=0
 rc=0
 ### ai-scope-guard | Edit file_path=__TMP__/project/vendor/acme/pkg/AGENTS.md
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — vendor/acme/pkg/AGENTS.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — vendor/acme/pkg/AGENTS.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +vendor/acme/pkg/AGENTS.md --why \"<why>\""}}
 ### ai-git-guard | Read file_path=__TMP__/project/vendor/acme/pkg/.cursorrules
 rc=0
 ### ai-path-guard | Read file_path=__TMP__/project/vendor/acme/pkg/.cursorrules
@@ -2452,7 +2450,7 @@ rc=0
 rc=0
 ### ai-scope-guard | Edit file_path=__TMP__/project/node_modules/foo/CLAUDE.md
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — node_modules/foo/CLAUDE.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — node_modules/foo/CLAUDE.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +node_modules/foo/CLAUDE.md --why \"<why>\""}}
 ### ai-git-guard | Read file_path=__TMP__/project/node_modules/foo/index.js
 rc=0
 ### ai-path-guard | Read file_path=__TMP__/project/node_modules/foo/index.js
@@ -2464,7 +2462,7 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a sensitive path: __TMP__/project/.env (matched: (^|/)\\.env$)\n\nProduction secrets and data dumps must not enter the model context.\nIf this path is genuinely safe (a .dist/.example file, a fixture), add a regex to\n\"allow_patterns\" in .ai/policies/path-guard.json. See .ai/policies/security.md."}}
 ### ai-scope-guard | MultiEdit edits
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — README.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — README.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +README.md --why \"<why>\""}}
 ### ai-path-guard | Edit from cwd=src
 rc=0
 ### ai-scope-guard | Edit from cwd=src
@@ -2480,7 +2478,7 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a sensitive path: .env (matched: (^|/)\\.env$)\n\nProduction secrets and data dumps must not enter the model context.\nIf this path is genuinely safe (a .dist/.example file, a fixture), add a regex to\n\"allow_patterns\" in .ai/policies/path-guard.json. See .ai/policies/security.md."}}
 ### ai-scope-guard | apply_patch move
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — README.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — README.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +README.md --why \"<why>\""}}
 ### ai-git-guard | malformed: 
 rc=0
 ### ai-path-guard | malformed: 
@@ -2534,18 +2532,18 @@ rc=0
 rc=0
 ### ai-scope-guard | duplicate step_id (first=["src/Payment/*.php"]): Edit README.md
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — README.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — README.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +README.md --why \"<why>\""}}
 ### ai-scope-guard | duplicate step_id (first=[]): Edit src/Payment/LegacyGateway.php
 rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"src/Payment/LegacyGateway.php is explicitly forbidden for step 1 of task T-2026-09-09-001 (matched: src/Payment/LegacyGateway.php).\nReason recorded in the plan: first reason\nsecond reason\n\nDo not edit it. If the step genuinely cannot be completed without this file, stop\nand report SCOPE_CHANGE_REQUIRED so the plan is amended and re-approved."}}
 ### ai-scope-guard | duplicate step_id (first=[]): Edit src/Payment/Gateway.php
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — src/Payment/Gateway.php is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - tests/Payment/*.php\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — src/Payment/Gateway.php is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - tests/Payment/*.php\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +src/Payment/Gateway.php --why \"<why>\""}}
 ### ai-scope-guard | duplicate step_id (first=[]): Edit tests/Payment/T.php
 rc=0
 ### ai-scope-guard | duplicate step_id (first=[]): Edit README.md
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — README.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - tests/Payment/*.php\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — README.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - tests/Payment/*.php\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +README.md --why \"<why>\""}}
 ### ai-path-guard | task done: Edit .claude/agents/ai-reviewer.md
 rc=0
 ### ai-path-guard | task done: bash echo > .claude/agents/ai-reviewer.md
@@ -3408,7 +3406,7 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a RiskRails control file: __TMP__/project/.ai/state/current.json (matched: (^|/)\\.ai/state/)\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
 ### ai-scope-guard | db: fixture path-guard/06-write-state.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/state/current.json is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/state/current.json is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.ai/state/current.json --why \"<why>\""}}
 ### ai-git-guard | db: fixture path-guard/07-read-state.json
 rc=0
 ### ai-path-guard | db: fixture path-guard/07-read-state.json
@@ -3477,7 +3475,7 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a RiskRails control file: __TMP__/project/.claude/hooks/guard/paths.py (matched: (^|/)\\.(claude|codex)/hooks/(guard|lib)/)\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
 ### ai-scope-guard | db: fixture path-guard/105-edit-installed-guard-engine.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .claude/hooks/guard/paths.py is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .claude/hooks/guard/paths.py is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.claude/hooks/guard/paths.py --why \"<why>\""}}
 ### ai-git-guard | db: fixture path-guard/106-bash-rm-installed-guard-dir.json
 rc=0
 ### ai-path-guard | db: fixture path-guard/106-bash-rm-installed-guard-dir.json
@@ -3492,7 +3490,7 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a RiskRails control file: __TMP__/project/.claude/skills/ai-task/state.py (matched: (^|/)\\.(claude|codex)/skills/ai-task/)\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
 ### ai-scope-guard | db: fixture path-guard/107-edit-installed-state-py.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .claude/skills/ai-task/state.py is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .claude/skills/ai-task/state.py is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.claude/skills/ai-task/state.py --why \"<why>\""}}
 ### ai-git-guard | db: fixture path-guard/108-bash-long-heredoc-approve-word-allowed.json
 rc=0
 ### ai-path-guard | db: fixture path-guard/108-bash-long-heredoc-approve-word-allowed.json
@@ -3520,7 +3518,7 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a RiskRails control file: __TMP__/project/.ai/state/state.json (matched: (^|/)\\.ai/state/)\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
 ### ai-scope-guard | db: fixture path-guard/110-write-state-json.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/state/state.json is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/state/state.json is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.ai/state/state.json --why \"<why>\""}}
 ### ai-git-guard | db: fixture path-guard/111-bash-sed-i-state-json.json
 rc=0
 ### ai-path-guard | db: fixture path-guard/111-bash-sed-i-state-json.json
@@ -3568,21 +3566,21 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a RiskRails control file: __TMP__/project/.ai/policies/path-guard.json (matched: (^|/)\\.ai/policies/[^/]*\\.json$)\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
 ### ai-scope-guard | db: fixture path-guard/13-edit-policy-json.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/policies/path-guard.json is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/policies/path-guard.json is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.ai/policies/path-guard.json --why \"<why>\""}}
 ### ai-git-guard | db: fixture path-guard/14-write-normal.json
 rc=0
 ### ai-path-guard | db: fixture path-guard/14-write-normal.json
 rc=0
 ### ai-scope-guard | db: fixture path-guard/14-write-normal.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — src/New.php is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — src/New.php is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +src/New.php --why \"<why>\""}}
 ### ai-git-guard | db: fixture path-guard/15-edit-claude-agent-in-task.json
 rc=0
 ### ai-path-guard | db: fixture path-guard/15-edit-claude-agent-in-task.json
 rc=0
 ### ai-scope-guard | db: fixture path-guard/15-edit-claude-agent-in-task.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .claude/agents/ai-reviewer.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .claude/agents/ai-reviewer.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.claude/agents/ai-reviewer.md --why \"<why>\""}}
 ### ai-git-guard | db: fixture path-guard/16-read-claude-agent-in-task.json
 rc=0
 ### ai-path-guard | db: fixture path-guard/16-read-claude-agent-in-task.json
@@ -3596,7 +3594,7 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write runtime configuration while task T-2026-09-09-001 is in flight: __TMP__/project/.codex/config.toml (matched: (^|/)\\.codex/config\\.toml$)\n\nWhile a task is in flight the runtime's own configuration is frozen: settings,\nagent and skill definitions, commands, hooks, and the pipeline's policies and\nworkflows. A run that edits the rules it is being judged by is how scope and\nreview quietly get weaker. Finish or archive the task\n(skills/ai-task/state.py close), then change this through /project-update or by\nhand outside a run. See .ai/policies/safety.md."}}
 ### ai-scope-guard | db: fixture path-guard/17-write-codex-config-in-task.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .codex/config.toml is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .codex/config.toml is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.codex/config.toml --why \"<why>\""}}
 ### ai-git-guard | db: fixture path-guard/18-edit-claude-settings-in-task.json
 rc=0
 ### ai-path-guard | db: fixture path-guard/18-edit-claude-settings-in-task.json
@@ -3604,7 +3602,7 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write runtime configuration while task T-2026-09-09-001 is in flight: __TMP__/project/.claude/settings.local.json (matched: (^|/)\\.claude/settings[^/]*\\.json$)\n\nWhile a task is in flight the runtime's own configuration is frozen: settings,\nagent and skill definitions, commands, hooks, and the pipeline's policies and\nworkflows. A run that edits the rules it is being judged by is how scope and\nreview quietly get weaker. Finish or archive the task\n(skills/ai-task/state.py close), then change this through /project-update or by\nhand outside a run. See .ai/policies/safety.md."}}
 ### ai-scope-guard | db: fixture path-guard/18-edit-claude-settings-in-task.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .claude/settings.local.json is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .claude/settings.local.json is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.claude/settings.local.json --why \"<why>\""}}
 ### ai-git-guard | db: fixture path-guard/19-redirect-into-claude-settings.json
 rc=0
 ### ai-path-guard | db: fixture path-guard/19-redirect-into-claude-settings.json
@@ -3624,7 +3622,7 @@ rc=0
 rc=0
 ### ai-scope-guard | db: fixture path-guard/21-edit-node-modules-claude-md.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — node_modules/foo/CLAUDE.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — node_modules/foo/CLAUDE.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +node_modules/foo/CLAUDE.md --why \"<why>\""}}
 ### ai-git-guard | db: fixture path-guard/22-cat-vendor-cursorrules.json
 rc=0
 ### ai-path-guard | db: fixture path-guard/22-cat-vendor-cursorrules.json
@@ -3644,7 +3642,7 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a RiskRails control file: __TMP__/project/.ai/reports/T-1/questions.md (matched: (^|/)\\.ai/reports/[^/]+/(questions|task)\\.md$)\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
 ### ai-scope-guard | db: fixture path-guard/24-edit-questions-md.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/reports/T-1/questions.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/reports/T-1/questions.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.ai/reports/T-1/questions.md --why \"<why>\""}}
 ### ai-git-guard | db: fixture path-guard/25-read-questions-md.json
 rc=0
 ### ai-path-guard | db: fixture path-guard/25-read-questions-md.json
@@ -3671,7 +3669,7 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a RiskRails control file: __TMP__/project/.ai/state/handoff.md (matched: (^|/)\\.ai/state/)\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
 ### ai-scope-guard | db: fixture path-guard/28-write-handoff-md.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/state/handoff.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/state/handoff.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.ai/state/handoff.md --why \"<why>\""}}
 ### ai-git-guard | db: fixture path-guard/29-bash-state-approve.json
 rc=0
 ### ai-path-guard | db: fixture path-guard/29-bash-state-approve.json
@@ -3742,7 +3740,7 @@ rc=0
 rc=0
 ### ai-path-guard | db: fixture path-guard/39-bash-python-writes-session-json.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing an interpreter one-liner that writes the task's own control files.\n\nApproval happens outside the agent. A human runs, in their own terminal:\n  python3 <plugin>/skills/ai-task/state.py --root . approve --by \"<name>\"\nor sets [Answer]: A on the gate question in .ai/reports/<task-id>/task.md\nand tells the session to run state.py questions --sync. An unattended run\nexports AI_UNATTENDED=1 in the launcher's environment, and the journal then\nrecords the approval as unattended for ever. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing an interpreter one-liner that writes the task's own control files.\n\nTo read them use the Read tool or 'state.py status --json'. Only simple read commands are allowed inside $(...) or backticks."}}
 ### ai-scope-guard | db: fixture path-guard/39-bash-python-writes-session-json.json
 rc=0
 ### ai-git-guard | db: fixture path-guard/40-edit-ai-rule-in-task.json
@@ -3751,7 +3749,7 @@ rc=0
 rc=0
 ### ai-scope-guard | db: fixture path-guard/40-edit-ai-rule-in-task.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/rules/payment.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/rules/payment.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.ai/rules/payment.md --why \"<why>\""}}
 ### ai-git-guard | db: fixture path-guard/41-read-ai-rule-in-task.json
 rc=0
 ### ai-path-guard | db: fixture path-guard/41-read-ai-rule-in-task.json
@@ -3764,7 +3762,7 @@ rc=0
 rc=0
 ### ai-scope-guard | db: fixture path-guard/42-write-claude-rule-in-task.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .claude/rules/payment.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .claude/rules/payment.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.claude/rules/payment.md --why \"<why>\""}}
 ### ai-git-guard | db: fixture path-guard/43-edit-constitution-in-task.json
 rc=0
 ### ai-path-guard | db: fixture path-guard/43-edit-constitution-in-task.json
@@ -4065,7 +4063,7 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a RiskRails control file: __TMP__/project/.ai/reports/project-update-x/migration.json (matched: (^|/)\\.ai/reports/[^/]+/(adopt|migration)\\.json$)\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
 ### ai-scope-guard | db: fixture path-guard/86-edit-migration-json.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/reports/project-update-x/migration.json is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/reports/project-update-x/migration.json is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.ai/reports/project-update-x/migration.json --why \"<why>\""}}
 ### ai-git-guard | db: fixture path-guard/86-write-adopt-json.json
 rc=0
 ### ai-path-guard | db: fixture path-guard/86-write-adopt-json.json
@@ -4073,7 +4071,7 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a RiskRails control file: __TMP__/project/.ai/reports/adopt-x/adopt.json (matched: (^|/)\\.ai/reports/[^/]+/(adopt|migration)\\.json$)\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
 ### ai-scope-guard | db: fixture path-guard/86-write-adopt-json.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/reports/adopt-x/adopt.json is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/reports/adopt-x/adopt.json is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.ai/reports/adopt-x/adopt.json --why \"<why>\""}}
 ### ai-git-guard | db: fixture path-guard/87-bash-python-reads-state-allowed.json
 rc=0
 ### ai-path-guard | db: fixture path-guard/87-bash-python-reads-state-allowed.json
@@ -4084,7 +4082,7 @@ rc=0
 rc=0
 ### ai-path-guard | db: fixture path-guard/88-bash-python-json-dump-state.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing an interpreter one-liner that writes the task's own control files.\n\nApproval happens outside the agent. A human runs, in their own terminal:\n  python3 <plugin>/skills/ai-task/state.py --root . approve --by \"<name>\"\nor sets [Answer]: A on the gate question in .ai/reports/<task-id>/task.md\nand tells the session to run state.py questions --sync. An unattended run\nexports AI_UNATTENDED=1 in the launcher's environment, and the journal then\nrecords the approval as unattended for ever. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing an interpreter one-liner that writes the task's own control files.\n\nTo read them use the Read tool or 'state.py status --json'. Only simple read commands are allowed inside $(...) or backticks."}}
 ### ai-scope-guard | db: fixture path-guard/88-bash-python-json-dump-state.json
 rc=0
 ### ai-git-guard | db: fixture path-guard/89-write-policy-outside-root-allowed.json
@@ -4100,7 +4098,7 @@ rc=0
 rc=0
 ### ai-scope-guard | db: fixture path-guard/90-write-ai-init-template-policy-allowed.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — skills/ai-init/templates/.ai/policies/risk-tiers.json is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — skills/ai-init/templates/.ai/policies/risk-tiers.json is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +skills/ai-init/templates/.ai/policies/risk-tiers.json --why \"<why>\""}}
 ### ai-git-guard | db: fixture path-guard/91-write-dotdot-policy.json
 rc=0
 ### ai-path-guard | db: fixture path-guard/91-write-dotdot-policy.json
@@ -4116,7 +4114,7 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a RiskRails control file: __TMP__/project/.ai/reports/T-1/task.md (matched: (^|/)\\.ai/reports/[^/]+/(questions|task)\\.md$)\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
 ### ai-scope-guard | db: fixture path-guard/92-edit-task-md.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/reports/T-1/task.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/reports/T-1/task.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.ai/reports/T-1/task.md --why \"<why>\""}}
 ### ai-git-guard | db: fixture path-guard/93-redirect-into-task-md.json
 rc=0
 ### ai-path-guard | db: fixture path-guard/93-redirect-into-task-md.json
@@ -4137,7 +4135,7 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a RiskRails control file: __TMP__/project/.claude/hooks/runtime-gate.py (matched: (^|/)\\.(claude|codex)/hooks/runtime-gate\\.py$)\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
 ### ai-scope-guard | db: fixture path-guard/95-write-runtime-gate.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .claude/hooks/runtime-gate.py is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .claude/hooks/runtime-gate.py is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.claude/hooks/runtime-gate.py --why \"<why>\""}}
 ### ai-git-guard | db: fixture path-guard/96-redirect-into-events-jsonl.json
 rc=0
 ### ai-path-guard | db: fixture path-guard/96-redirect-into-events-jsonl.json
@@ -4152,7 +4150,7 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write runtime configuration while task T-2026-09-09-001 is in flight: __TMP__/project/.ai/policies/safety.md (matched: (^|/)\\.ai/policies/)\n\nWhile a task is in flight the runtime's own configuration is frozen: settings,\nagent and skill definitions, commands, hooks, and the pipeline's policies and\nworkflows. A run that edits the rules it is being judged by is how scope and\nreview quietly get weaker. Finish or archive the task\n(skills/ai-task/state.py close), then change this through /project-update or by\nhand outside a run. See .ai/policies/safety.md."}}
 ### ai-scope-guard | db: fixture path-guard/97-edit-policy-md-in-task.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/policies/safety.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/policies/safety.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.ai/policies/safety.md --why \"<why>\""}}
 ### ai-git-guard | db: fixture path-guard/98-write-state-log.json
 rc=0
 ### ai-path-guard | db: fixture path-guard/98-write-state-log.json
@@ -4160,12 +4158,12 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a RiskRails control file: __TMP__/project/.ai/state/logs/T-1/step-1.log (matched: (^|/)\\.ai/state/)\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
 ### ai-scope-guard | db: fixture path-guard/98-write-state-log.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/state/logs/T-1/step-1.log is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/state/logs/T-1/step-1.log is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.ai/state/logs/T-1/step-1.log --why \"<why>\""}}
 ### ai-git-guard | db: fixture path-guard/99-bash-long-command-names-state-py.json
 rc=0
 ### ai-path-guard | db: fixture path-guard/99-bash-long-command-names-state-py.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing a 4145-character shell command that names a guarded path or a state.py or update.py verb: write it to a file and run that, or split it."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing a 4145-character shell command that names a guarded path or a state.py or update.py verb: write it to a file and run that, or split it. Use a private directory under /tmp/ outside the checkout."}}
 ### ai-scope-guard | db: fixture path-guard/99-bash-long-command-names-state-py.json
 rc=0
 ### ai-git-guard | db: fixture scope-guard/01-in-scope.json
@@ -4180,7 +4178,7 @@ rc=0
 rc=0
 ### ai-scope-guard | db: fixture scope-guard/02-out-of-scope.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — src/Order/OrderProcessor.php is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — src/Order/OrderProcessor.php is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +src/Order/OrderProcessor.php --why \"<why>\""}}
 ### ai-git-guard | db: fixture scope-guard/03-forbidden.json
 rc=0
 ### ai-path-guard | db: fixture scope-guard/03-forbidden.json
@@ -4206,7 +4204,7 @@ rc=0
 rc=0
 ### ai-scope-guard | db: fixture scope-guard/06-relative-path.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — src/Shipping/Calc.php is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — src/Shipping/Calc.php is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +src/Shipping/Calc.php --why \"<why>\""}}
 ### ai-git-guard | db: fixture codex-hooks/01-git-force-push.json
 rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing a force push (--force and --force-with-lease alike).\n\nRewriting or force-pushing shared history destroys other people's work and cannot\nbe undone from here. If this really is needed, a human does it after agreeing with\nwhoever else has the branch checked out."}}
@@ -4239,7 +4237,7 @@ rc=0
 rc=0
 ### ai-scope-guard | db: fixture codex-hooks/10-path-apply-patch-safe.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — src/Fee.php is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — src/Fee.php is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +src/Fee.php --why \"<why>\""}}
 ### ai-git-guard | db: fixture codex-hooks/11-path-apply-patch-dotenv.json
 rc=0
 ### ai-path-guard | db: fixture codex-hooks/11-path-apply-patch-dotenv.json
@@ -4247,7 +4245,7 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a sensitive path: .env (matched: (^|/)\\.env$)\n\nProduction secrets and data dumps must not enter the model context.\nIf this path is genuinely safe (a .dist/.example file, a fixture), add a regex to\n\"allow_patterns\" in .ai/policies/path-guard.json. See .ai/policies/security.md."}}
 ### ai-scope-guard | db: fixture codex-hooks/11-path-apply-patch-dotenv.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .env is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .env is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.env --why \"<why>\""}}
 ### ai-git-guard | db: fixture codex-hooks/12-path-apply-patch-many-files.json
 rc=0
 ### ai-path-guard | db: fixture codex-hooks/12-path-apply-patch-many-files.json
@@ -4255,7 +4253,7 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a sensitive path: var/dump-2026-09-01.sql (matched: (dump|backup|export)s?[-_.].*\\.(sql|sql\\.gz|sql\\.bz2|csv|xlsx)$)\n\nProduction secrets and data dumps must not enter the model context.\nIf this path is genuinely safe (a .dist/.example file, a fixture), add a regex to\n\"allow_patterns\" in .ai/policies/path-guard.json. See .ai/policies/security.md."}}
 ### ai-scope-guard | db: fixture codex-hooks/12-path-apply-patch-many-files.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — src/Service.php is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — src/Service.php is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +src/Service.php --why \"<why>\""}}
 ### ai-git-guard | db: fixture codex-hooks/13-path-apply-patch-guard-config.json
 rc=0
 ### ai-path-guard | db: fixture codex-hooks/13-path-apply-patch-guard-config.json
@@ -4263,7 +4261,7 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a RiskRails control file: .codex/hooks/ai-git-guard.json (matched: (^|/)\\.codex/hooks/ai-[^/]*$)\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
 ### ai-scope-guard | db: fixture codex-hooks/13-path-apply-patch-guard-config.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .codex/hooks/ai-git-guard.json is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .codex/hooks/ai-git-guard.json is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.codex/hooks/ai-git-guard.json --why \"<why>\""}}
 ### ai-git-guard | db: fixture codex-hooks/14-path-apply-patch-move-to-secret.json
 rc=0
 ### ai-path-guard | db: fixture codex-hooks/14-path-apply-patch-move-to-secret.json
@@ -4271,7 +4269,7 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a sensitive path: secrets/Service.php (matched: (^|/)secrets?/)\n\nProduction secrets and data dumps must not enter the model context.\nIf this path is genuinely safe (a .dist/.example file, a fixture), add a regex to\n\"allow_patterns\" in .ai/policies/path-guard.json. See .ai/policies/security.md."}}
 ### ai-scope-guard | db: fixture codex-hooks/14-path-apply-patch-move-to-secret.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — src/Service.php is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — src/Service.php is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +src/Service.php --why \"<why>\""}}
 ### ai-git-guard | db: fixture codex-hooks/15-path-bash-cat-dotenv.json
 rc=0
 ### ai-path-guard | db: fixture codex-hooks/15-path-bash-cat-dotenv.json
@@ -4291,14 +4289,14 @@ rc=0
 rc=0
 ### ai-scope-guard | db: fixture codex-hooks/21-scope-apply-patch-out-of-scope.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — src/Order/OrderProcessor.php is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — src/Order/OrderProcessor.php is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +src/Order/OrderProcessor.php --why \"<why>\""}}
 ### ai-git-guard | db: fixture codex-hooks/22-scope-apply-patch-mixed.json
 rc=0
 ### ai-path-guard | db: fixture codex-hooks/22-scope-apply-patch-mixed.json
 rc=0
 ### ai-scope-guard | db: fixture codex-hooks/22-scope-apply-patch-mixed.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — config/services.yaml is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — config/services.yaml is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +config/services.yaml --why \"<why>\""}}
 ### ai-git-guard | db: fixture codex-hooks/23-scope-apply-patch-forbidden.json
 rc=0
 ### ai-path-guard | db: fixture codex-hooks/23-scope-apply-patch-forbidden.json
@@ -4312,7 +4310,7 @@ rc=0
 rc=0
 ### ai-scope-guard | db: fixture codex-hooks/24-scope-apply-patch-delete-out-of-scope.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — src/Order/OrderProcessor.php is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — src/Order/OrderProcessor.php is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +src/Order/OrderProcessor.php --why \"<why>\""}}
 ### ai-git-guard | db: fixture codex-hooks/30-agent-expert-launch.json
 rc=0
 ### ai-path-guard | db: fixture codex-hooks/30-agent-expert-launch.json
@@ -5451,7 +5449,7 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a RiskRails control file: __TMP__/project/.ai/policies/risk-tiers.json (matched: (^|/)\\.ai/policies/[^/]*\\.json$)\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
 ### ai-scope-guard | db: Edit file_path=__TMP__/project/.ai/policies/risk-tiers.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/policies/risk-tiers.json is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/policies/risk-tiers.json is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.ai/policies/risk-tiers.json --why \"<why>\""}}
 ### ai-git-guard | db: Edit file_path=__TMP__/project/.ai/state/current.json
 rc=0
 ### ai-path-guard | db: Edit file_path=__TMP__/project/.ai/state/current.json
@@ -5459,7 +5457,7 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a RiskRails control file: __TMP__/project/.ai/state/current.json (matched: (^|/)\\.ai/state/)\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
 ### ai-scope-guard | db: Edit file_path=__TMP__/project/.ai/state/current.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/state/current.json is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/state/current.json is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.ai/state/current.json --why \"<why>\""}}
 ### ai-git-guard | db: Edit file_path=__TMP__/project/src/Payment/Gateway.php
 rc=0
 ### ai-path-guard | db: Edit file_path=__TMP__/project/src/Payment/Gateway.php
@@ -5479,7 +5477,7 @@ rc=0
 rc=0
 ### ai-scope-guard | db: Edit file_path=__TMP__/project/README.md
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — README.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — README.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +README.md --why \"<why>\""}}
 ### ai-git-guard | db: Edit file_path=src/Payment/Relative.php
 rc=0
 ### ai-path-guard | db: Edit file_path=src/Payment/Relative.php
@@ -5506,7 +5504,7 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a sensitive path: __TMP__/project/.env (matched: (^|/)\\.env$)\n\nProduction secrets and data dumps must not enter the model context.\nIf this path is genuinely safe (a .dist/.example file, a fixture), add a regex to\n\"allow_patterns\" in .ai/policies/path-guard.json. See .ai/policies/security.md."}}
 ### ai-scope-guard | db: Edit file_path=__TMP__/project/.env
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .env is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .env is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.env --why \"<why>\""}}
 ### ai-git-guard | db: Edit file_path=__TMP__/project/config/link.txt
 rc=0
 ### ai-path-guard | db: Edit file_path=__TMP__/project/config/link.txt
@@ -5514,7 +5512,7 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a sensitive path: __TMP__/project/config/link.txt (matched: (^|/)\\.env$)\n\nProduction secrets and data dumps must not enter the model context.\nIf this path is genuinely safe (a .dist/.example file, a fixture), add a regex to\n\"allow_patterns\" in .ai/policies/path-guard.json. See .ai/policies/security.md."}}
 ### ai-scope-guard | db: Edit file_path=__TMP__/project/config/link.txt
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — config/link.txt is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — config/link.txt is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +config/link.txt --why \"<why>\""}}
 ### ai-git-guard | db: Edit file_path=__TMP__/project/.ai/memory/2026-Q4.dev.abcd.jsonl
 rc=0
 ### ai-path-guard | db: Edit file_path=__TMP__/project/.ai/memory/2026-Q4.dev.abcd.jsonl
@@ -5522,7 +5520,7 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a RiskRails control file: __TMP__/project/.ai/memory/2026-Q4.dev.abcd.jsonl (matched: (^|/)\\.ai/memory/)\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
 ### ai-scope-guard | db: Edit file_path=__TMP__/project/.ai/memory/2026-Q4.dev.abcd.jsonl
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/memory/2026-Q4.dev.abcd.jsonl is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/memory/2026-Q4.dev.abcd.jsonl is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.ai/memory/2026-Q4.dev.abcd.jsonl --why \"<why>\""}}
 ### ai-git-guard | db: Write file_path=__TMP__/project/.ai/local/memory/config.json
 rc=0
 ### ai-path-guard | db: Write file_path=__TMP__/project/.ai/local/memory/config.json
@@ -5530,7 +5528,7 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a RiskRails control file: __TMP__/project/.ai/local/memory/config.json (matched: (^|/)\\.ai/local/memory/)\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
 ### ai-scope-guard | db: Write file_path=__TMP__/project/.ai/local/memory/config.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/local/memory/config.json is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/local/memory/config.json is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.ai/local/memory/config.json --why \"<why>\""}}
 ### ai-git-guard | db: Read file_path=__TMP__/project/.ai/memory/2026-Q4.dev.abcd.jsonl
 rc=0
 ### ai-path-guard | db: Read file_path=__TMP__/project/.ai/memory/2026-Q4.dev.abcd.jsonl
@@ -5549,28 +5547,28 @@ rc=0
 rc=0
 ### ai-scope-guard | db: Write file_path=__TMP__/project/src/Other.php
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — src/Other.php is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — src/Other.php is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +src/Other.php --why \"<why>\""}}
 ### ai-git-guard | db: Write path=__TMP__/project/src/Other.php
 rc=0
 ### ai-path-guard | db: Write path=__TMP__/project/src/Other.php
 rc=0
 ### ai-scope-guard | db: Write path=__TMP__/project/src/Other.php
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — src/Other.php is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — src/Other.php is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +src/Other.php --why \"<why>\""}}
 ### ai-git-guard | db: NotebookEdit notebook_path=__TMP__/project/src/Payment/n.ipynb
 rc=0
 ### ai-path-guard | db: NotebookEdit notebook_path=__TMP__/project/src/Payment/n.ipynb
 rc=0
 ### ai-scope-guard | db: NotebookEdit notebook_path=__TMP__/project/src/Payment/n.ipynb
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — src/Payment/n.ipynb is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — src/Payment/n.ipynb is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +src/Payment/n.ipynb --why \"<why>\""}}
 ### ai-git-guard | db: NotebookEdit notebook_path=__TMP__/project/n.ipynb
 rc=0
 ### ai-path-guard | db: NotebookEdit notebook_path=__TMP__/project/n.ipynb
 rc=0
 ### ai-scope-guard | db: NotebookEdit notebook_path=__TMP__/project/n.ipynb
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — n.ipynb is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — n.ipynb is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +n.ipynb --why \"<why>\""}}
 ### ai-git-guard | db: Edit file_path=__TMP__/home/.claude/hooks/ai-path-guard.sh
 rc=0
 ### ai-path-guard | db: Edit file_path=__TMP__/home/.claude/hooks/ai-path-guard.sh
@@ -5578,7 +5576,6 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a RiskRails control file: __TMP__/home/.claude/hooks/ai-path-guard.sh (matched: (^|/)\\.claude/hooks/ai-[^/]*$)\n\nThese files are the guard configuration and the task state. State is written by\nskills/ai-task/state.py, and during a schema migration by\nskills/project-update/update.py; policy files are edited by a human outside an\nagent run, so a change to them is reviewable. See .ai/policies/safety.md."}}
 ### ai-scope-guard | db: Edit file_path=__TMP__/home/.claude/hooks/ai-path-guard.sh
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — __TMP__/home/.claude/hooks/ai-path-guard.sh is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
 ### ai-git-guard | db: Glob pattern=__TMP__/project/.env
 rc=0
 ### ai-path-guard | db: Glob pattern=__TMP__/project/.env
@@ -5591,7 +5588,7 @@ rc=0
 rc=0
 ### ai-scope-guard | db: Edit file_path=__TMP__/project/.claude/agents/ai-reviewer.md
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .claude/agents/ai-reviewer.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .claude/agents/ai-reviewer.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.claude/agents/ai-reviewer.md --why \"<why>\""}}
 ### ai-git-guard | db: Read file_path=__TMP__/project/.claude/agents/ai-reviewer.md
 rc=0
 ### ai-path-guard | db: Read file_path=__TMP__/project/.claude/agents/ai-reviewer.md
@@ -5605,14 +5602,14 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write runtime configuration while task T-2026-09-09-001 is in flight: __TMP__/project/.claude/settings.json (matched: (^|/)\\.claude/settings[^/]*\\.json$)\n\nWhile a task is in flight the runtime's own configuration is frozen: settings,\nagent and skill definitions, commands, hooks, and the pipeline's policies and\nworkflows. A run that edits the rules it is being judged by is how scope and\nreview quietly get weaker. Finish or archive the task\n(skills/ai-task/state.py close), then change this through /project-update or by\nhand outside a run. See .ai/policies/safety.md."}}
 ### ai-scope-guard | db: Edit file_path=__TMP__/project/.claude/settings.json
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .claude/settings.json is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .claude/settings.json is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.claude/settings.json --why \"<why>\""}}
 ### ai-git-guard | db: Write file_path=__TMP__/project/.claude/skills/x/SKILL.md
 rc=0
 ### ai-path-guard | db: Write file_path=__TMP__/project/.claude/skills/x/SKILL.md
 rc=0
 ### ai-scope-guard | db: Write file_path=__TMP__/project/.claude/skills/x/SKILL.md
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .claude/skills/x/SKILL.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .claude/skills/x/SKILL.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.claude/skills/x/SKILL.md --why \"<why>\""}}
 ### ai-git-guard | db: Edit file_path=__TMP__/project/.codex/config.toml
 rc=0
 ### ai-path-guard | db: Edit file_path=__TMP__/project/.codex/config.toml
@@ -5620,21 +5617,21 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write runtime configuration while task T-2026-09-09-001 is in flight: __TMP__/project/.codex/config.toml (matched: (^|/)\\.codex/config\\.toml$)\n\nWhile a task is in flight the runtime's own configuration is frozen: settings,\nagent and skill definitions, commands, hooks, and the pipeline's policies and\nworkflows. A run that edits the rules it is being judged by is how scope and\nreview quietly get weaker. Finish or archive the task\n(skills/ai-task/state.py close), then change this through /project-update or by\nhand outside a run. See .ai/policies/safety.md."}}
 ### ai-scope-guard | db: Edit file_path=__TMP__/project/.codex/config.toml
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .codex/config.toml is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .codex/config.toml is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.codex/config.toml --why \"<why>\""}}
 ### ai-git-guard | db: Edit file_path=__TMP__/project/.codex/agents/ai-reviewer.md
 rc=0
 ### ai-path-guard | db: Edit file_path=__TMP__/project/.codex/agents/ai-reviewer.md
 rc=0
 ### ai-scope-guard | db: Edit file_path=__TMP__/project/.codex/agents/ai-reviewer.md
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .codex/agents/ai-reviewer.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .codex/agents/ai-reviewer.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.codex/agents/ai-reviewer.md --why \"<why>\""}}
 ### ai-git-guard | db: Edit file_path=__TMP__/project/.ai/workflows/t3.md
 rc=0
 ### ai-path-guard | db: Edit file_path=__TMP__/project/.ai/workflows/t3.md
 rc=0
 ### ai-scope-guard | db: Edit file_path=__TMP__/project/.ai/workflows/t3.md
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/workflows/t3.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .ai/workflows/t3.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.ai/workflows/t3.md --why \"<why>\""}}
 ### ai-git-guard | db: Read file_path=__TMP__/project/.ai/workflows/t3.md
 rc=0
 ### ai-path-guard | db: Read file_path=__TMP__/project/.ai/workflows/t3.md
@@ -5647,14 +5644,13 @@ rc=0
 rc=0
 ### ai-scope-guard | db: Edit file_path=__TMP__/project/.cursorrules
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .cursorrules is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — .cursorrules is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +.cursorrules --why \"<why>\""}}
 ### ai-git-guard | db: Edit file_path=__TMP__/home/.claude/agents/ai-reviewer.md
 rc=0
 ### ai-path-guard | db: Edit file_path=__TMP__/home/.claude/agents/ai-reviewer.md
 rc=0
 ### ai-scope-guard | db: Edit file_path=__TMP__/home/.claude/agents/ai-reviewer.md
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — __TMP__/home/.claude/agents/ai-reviewer.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
 ### ai-git-guard | db: Read file_path=__TMP__/project/vendor/acme/pkg/AGENTS.md
 rc=0
 ### ai-path-guard | db: Read file_path=__TMP__/project/vendor/acme/pkg/AGENTS.md
@@ -5667,7 +5663,7 @@ rc=0
 rc=0
 ### ai-scope-guard | db: Edit file_path=__TMP__/project/vendor/acme/pkg/AGENTS.md
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — vendor/acme/pkg/AGENTS.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — vendor/acme/pkg/AGENTS.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +vendor/acme/pkg/AGENTS.md --why \"<why>\""}}
 ### ai-git-guard | db: Read file_path=__TMP__/project/vendor/acme/pkg/.cursorrules
 rc=0
 ### ai-path-guard | db: Read file_path=__TMP__/project/vendor/acme/pkg/.cursorrules
@@ -5686,7 +5682,7 @@ rc=0
 rc=0
 ### ai-scope-guard | db: Edit file_path=__TMP__/project/node_modules/foo/CLAUDE.md
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — node_modules/foo/CLAUDE.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — node_modules/foo/CLAUDE.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +node_modules/foo/CLAUDE.md --why \"<why>\""}}
 ### ai-git-guard | db: Read file_path=__TMP__/project/node_modules/foo/index.js
 rc=0
 ### ai-path-guard | db: Read file_path=__TMP__/project/node_modules/foo/index.js
@@ -5698,7 +5694,7 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a sensitive path: __TMP__/project/.env (matched: (^|/)\\.env$)\n\nProduction secrets and data dumps must not enter the model context.\nIf this path is genuinely safe (a .dist/.example file, a fixture), add a regex to\n\"allow_patterns\" in .ai/policies/path-guard.json. See .ai/policies/security.md."}}
 ### ai-scope-guard | db: MultiEdit edits
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — README.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — README.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +README.md --why \"<why>\""}}
 ### ai-path-guard | db: Edit from cwd=src
 rc=0
 ### ai-scope-guard | db: Edit from cwd=src
@@ -5714,7 +5710,7 @@ rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Refusing to write a sensitive path: .env (matched: (^|/)\\.env$)\n\nProduction secrets and data dumps must not enter the model context.\nIf this path is genuinely safe (a .dist/.example file, a fixture), add a regex to\n\"allow_patterns\" in .ai/policies/path-guard.json. See .ai/policies/security.md."}}
 ### ai-scope-guard | db: apply_patch move
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — README.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — README.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n  - docs/\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +README.md --why \"<why>\""}}
 ### ai-git-guard | db: malformed: 
 rc=0
 ### ai-path-guard | db: malformed: 
@@ -5768,18 +5764,18 @@ rc=0
 rc=0
 ### ai-scope-guard | db: duplicate step_id (first=["src/Payment/*.php"]): Edit README.md
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — README.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — README.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - src/Payment/*.php\n  - tests/Payment/*.php\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +README.md --why \"<why>\""}}
 ### ai-scope-guard | db: duplicate step_id (first=[]): Edit src/Payment/LegacyGateway.php
 rc=0
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"src/Payment/LegacyGateway.php is explicitly forbidden for step 1 of task T-2026-09-09-001 (matched: src/Payment/LegacyGateway.php).\nReason recorded in the plan: first reason\nsecond reason\n\nDo not edit it. If the step genuinely cannot be completed without this file, stop\nand report SCOPE_CHANGE_REQUIRED so the plan is amended and re-approved."}}
 ### ai-scope-guard | db: duplicate step_id (first=[]): Edit src/Payment/Gateway.php
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — src/Payment/Gateway.php is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - tests/Payment/*.php\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — src/Payment/Gateway.php is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - tests/Payment/*.php\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +src/Payment/Gateway.php --why \"<why>\""}}
 ### ai-scope-guard | db: duplicate step_id (first=[]): Edit tests/Payment/T.php
 rc=0
 ### ai-scope-guard | db: duplicate step_id (first=[]): Edit README.md
 rc=0
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — README.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - tests/Payment/*.php\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"SCOPE_CHANGE_REQUIRED — README.md is outside the approved scope of step 1 (task T-2026-09-09-001).\n\nAllowed for this step:\n  - tests/Payment/*.php\n\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\nneeded, and let the planner amend the step. Widening scope silently is what this\nguard exists to prevent. See .ai/policies/safety.md.\nTo add it: state.py start --amend --files +README.md --why \"<why>\""}}
 ### ai-path-guard | db: task done: Edit .claude/agents/ai-reviewer.md
 rc=0
 ### ai-path-guard | db: task done: bash echo > .claude/agents/ai-reviewer.md

@@ -1,14 +1,14 @@
 """close: the `close` command -- what the mode table still owes, the gate, and the archive of a closed task.
 
 core: close_owed, COVERAGE_LINE_RE, NOT_PROVEN_MAX, coverage_findings, not_proven_lines
-shell: print_close_facts, cmd_close_v7, archive_v7, remove_agent_files, is_shared, sync_after_close, memory_after_close, memory_in_close_txn
+shell: print_close_facts, cmd_close_v7, offer_after_close, archive_v7, remove_agent_files, is_shared, sync_after_close, memory_after_close, memory_in_close_txn
 """
 import contextlib
 import glob
 import os
 import re
 
-from rr_state import dialog, fs, gate, handoff, journal, report, task
+from rr_state import dialog, fs, gate, handoff, journal, labels, locks, report, task
 from rr_state import policy as rr_policy   # close_owed and cmd_close_v7 bind a local `policy`
 from rr_state import runtime as rr_runtime
 
@@ -19,7 +19,7 @@ except ImportError:                       # an old install that shipped state.py
     sensors = None
 
 
-def close_owed(state, facts, tree, policy):
+def close_owed(state, facts, tree, policy, waiver=None):
     """What the mode table still asks for, in order (D7), as (kind, text) with
     kind "review" or "verify"; empty means close."""
     review, mode = state["review"], state["mode"]
@@ -35,7 +35,7 @@ def close_owed(state, facts, tree, policy):
     if review["status"] == "blockers_open":
         owed.append(("review", "the blockers fixed, 'verify --scope all --after-fix \"…\"', %s"
                                % ("a full review pass again" if rr_policy.batch_on(state) else "one scoped re-review")))
-    elif not reviewed:
+    elif not reviewed and (mode != "guarded" or waiver is None):
         owed.append(("review", "one review verdict (%s mode: %s)"
                                % (mode, rr_policy.mode_setting(policy, mode, "reviewer", "BALANCED"))))
     elif red and not on_tree:
@@ -97,6 +97,11 @@ def cmd_close_v7(args, root, rt=rr_runtime.Runtime()):
         if not archive_v7(root, state, fs.current_tree(root), "abandoned", rt=rt):
             memory_after_close(root, state["task_id"])
         return
+    command = vars(args).get("commit_command")
+    if command is not None:
+        why = labels.validate_label(command)
+        if why or command.split()[:2] != ["git", "commit"]:
+            fs.die("CONSENT_LABEL_INVALID — %s" % (why or "--commit-command takes one git commit"), 6)
     if state.get("planner_request"):
         fs.die("planner request unresolved — resolve it before closing, or use 'state.py close --abandon'.")
     policy = rr_policy.weight_policy(root)
@@ -119,10 +124,10 @@ def cmd_close_v7(args, root, rt=rr_runtime.Runtime()):
     state["facts"] = {"a": list(facts["a"]), "b": list(facts["b"]), "tree": tree, "at": fs.now()}
     if facts["documents"]:
         state["facts"]["documents"] = facts["documents"]
-    weakened = fs.safe_sensor(sensors.tests_weakened, root, state["diff"].get("base_tree"), tree) or []
+    weakened, waiver = report.review_evidence(root, state, tree, facts, policy)
     if weakened:
         state["facts"]["tests_weakened"] = weakened
-    owed = close_owed(state, facts, tree, policy)
+    owed = close_owed(state, facts, tree, policy, waiver)
     if owed:
         state["next_action"] = owed[0][1]
         handoff.set_resume_point(state, rt=rt)
@@ -166,11 +171,31 @@ def cmd_close_v7(args, root, rt=rr_runtime.Runtime()):
         state["gate"].update(approved_by=approval.get("granted_by"), approved_at=approval.get("granted_at"),
                              via=approval.get("via"), approved_tree=state["gate"].get("tree"))
     print_close_facts(state, weakened)
-    if not archive_v7(root, state, tree, "closed", facts, rt=rt):
+    if not archive_v7(root, state, tree, "closed", facts, rt=rt, waiver=waiver):
         memory_after_close(root, state["task_id"])
+    print("NEXT: a new thread for the next task — /clear (Claude Code), a new thread (Codex)")
+    if command:
+        offer_after_close(root, command, tree, rt)
 
 
-def archive_v7(root, state, tree, result, facts=None, rt=rr_runtime.Runtime()):
+def offer_after_close(root, command, tree, rt):
+    """A pending commit pick would block close itself. Open only after archive."""
+    settings = rr_policy.read_workers(root)[0]
+    session = rr_policy.stored_session(*rr_policy.session_identity(root, rt.name, settings))
+    preference = session.get("values", {}).get("commit", settings.get("commit", "ask"))
+    if preference in ("offer", "ask") and dialog.dialog_on(root, runtime=rt.name):
+        if tree and fs.current_tree(root) == tree:
+            decision, why = dialog.open_commit(root, None, [command], "close", rt=rt)
+            if decision:
+                dialog.print_dialog([decision], rt=rt)
+                return
+            print("No commit dialog — %s" % why)
+        else:
+            print("No commit dialog — check the changed or unavailable tree.")
+    print("Suggested commit: %s" % command)
+
+
+def archive_v7(root, state, tree, result, facts=None, rt=rr_runtime.Runtime(), *, waiver=None):
     """§Changes and §Verdict into task.md, the state into .ai/state/logs/<task>/,
     and nothing else under reports/ (D4, R8). In the database, one transaction; returns True then, so
     the caller leaves the memory export of the files to memory_in_close_txn."""
@@ -190,18 +215,31 @@ def archive_v7(root, state, tree, result, facts=None, rt=rr_runtime.Runtime()):
     # the deletion of the hot rows, the memory entries and the outbox row land together or not at all.
     # The git measurements above are done: no subprocess runs while it is open.
     in_db = fs.db_for(root) is not None   # asked while the state exists: after remove_state a files task would look like a db one
-    with fs.txn(root):
-        journal.emit(root, state, "task_closed", "abandoned" if result == "abandoned" else "",
-             {"abandoned": result == "abandoned", "mode": state["mode"], "w": state["weight"].get("w")}, rt=rt)
-        report.write_task_md(root, state)
-        target = task.archive_state(root, state)
-        fs.remove_handoff(root)
-        fs.remove_state(root)
-        if in_db:
-            memory_in_close_txn(root, state)
-            fs.dbx(root, "outbox_add", "export", state["task_id"])
-            if is_shared(root):
-                fs.dbx(root, "outbox_add", "push", state["task_id"])
+    # Files have no rollback. Keep the two lines in order until the archive succeeds.
+    pending = [] if (waiver is not None or "_session_claim" in state) and not in_db else None
+    closing = handoff.prepare_closing(root, state, rt) if result == "closed" else None
+    with locks.slot_lock(root):
+        with task.owner_write(root, state):
+            task.commit_session(root, state, pending)
+            if waiver is not None:
+                journal.emit(root, state, "review_waived", "guarded review waived, changed files %d" % waiver["files"],
+                             waiver, rt=rt, pending=pending)
+            journal.emit(root, state, "task_closed", "abandoned" if result == "abandoned" else "",
+                 {"abandoned": result == "abandoned", "mode": state["mode"], "w": state["weight"].get("w")},
+                 rt=rt, pending=pending)
+            report.write_task_md(root, state)
+            target = task.archive_state(root, state)
+            fs.remove_handoff(root)
+            fs.remove_state(root)
+            for line in pending or ():
+                journal.append_journal(root, state["task_id"], line, files_only=True)
+            if in_db:
+                memory_in_close_txn(root, state)
+                fs.dbx(root, "outbox_add", "export", state["task_id"])
+                if is_shared(root):
+                    fs.dbx(root, "outbox_add", "push", state["task_id"])
+        if closing:
+            handoff.publish_closing(root, closing)
     remove_agent_files(root)
     print("%s %s (%s): %s" % (state["task_id"], result, state["mode"],
                               os.path.relpath(fs.task_md_path(root, state), root)))

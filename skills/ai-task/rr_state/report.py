@@ -64,7 +64,7 @@ def two_facts(root, state, tree):
             a = (True, "suite green on %s (run %d)" % (tree[:9], green[-1]["n"]))
     diff = fs.safe_sensor(sensors.diff_files, root, state["diff"].get("base_tree"), tree)
     allowed = task.task_files(state)
-    outside = [d["path"] for d in diff or [] if not sensors.scope_any(d["path"], allowed)]
+    outside = [d["path"] for d in diff or [] if not sensors.scope_any(d["path"], allowed, state.get("scope_pins", ()))]
     if diff is None:
         b = (False, "the diff since the base tree cannot be measured")
     elif outside:
@@ -139,10 +139,29 @@ def waiting_line(root, state, wait):
     return "waiting on you: " + "; ".join(parts)
 
 
+def review_evidence(root, state, tree, facts, policy):
+    """Keep unknown weakening evidence distinct from a measured empty list."""
+    strict = state["mode"] == "guarded" and rr_policy.mode_setting(policy, "guarded", "review") == "by_files"
+    weakened = fs.safe_sensor(sensors.tests_weakened, root, state["diff"].get("base_tree"), tree,
+                              strict=strict, diff=facts["diff"])
+    return weakened, rr_policy.review_waiver(state, facts, tree, policy, weakened)
+
+
+def status_action(root, state, tree, facts, wait, policy=None):
+    policy = policy if policy is not None else rr_policy.weight_policy(root)
+    if (wait["on"] == "agent" and state["mode"] == "guarded"
+            and rr_policy.mode_setting(policy, "guarded", "review") == "by_files"):
+        _, waiver = review_evidence(root, state, tree, facts, policy)
+        if waiver is not None:
+            return rr_policy.review_next_action(state, waiver)
+    return state.get("next_action")
+
+
 def status_lines(root, state):
     """≤ 20 lines; read-only (the facts are measured, nothing is written)."""
     pending = pending_questions(root, state)
-    head = waiting_line(root, state, waiting(root, state, pending))
+    wait = waiting(root, state, pending)
+    head = waiting_line(root, state, wait)
     lines = ([head] if head else []) + ["root: %s" % root]
     if not state or not state.get("task_id"):
         return lines + ["task: none — no task in flight", schema_line(root)]
@@ -159,6 +178,9 @@ def status_lines(root, state):
         policy = rr_policy.weight_policy(root)
         tree = fs.current_tree(root)
         facts = two_facts(root, state, tree)
+        state = dict(state, next_action=status_action(root, state, tree, facts, wait, policy))
+        if head:
+            lines[0] = waiting_line(root, state, wait)
         steps = state.get("steps") or []
         cur = next((s for s in steps if s.get("status") == "in_progress"), None)
         review, ver, gate = state["review"], state["verify"], state.get("gate") or {}
@@ -177,9 +199,7 @@ def status_lines(root, state):
             "files: %d in scope — %s" % (len(task.task_files(state)), ", ".join(task.task_files(state)[:4])
                                          + (" (+%d more)" % (len(task.task_files(state)) - 4)
                                             if len(task.task_files(state)) > 4 else "")),
-            "verify: suite %s · runs %d/%s · e2e %s" % (ver["status"], ver["suite_runs"],
-                                                        rr_policy.budget(policy, state, "max_suite_runs")[0],
-                                                        ver.get("e2e")),
+            "verify: suite %s · %s · e2e %s" % (ver["status"], rr_policy.suite_usage(policy, state), ver.get("e2e")),
             "facts: (a) %s — %s" % ("green" if facts["a"][0] else "RED", facts["a"][1]),
             "       (b) %s — %s" % ("green" if facts["b"][0] else "RED", facts["b"][1]),
             "review: %s (%d of %s%s) · tier %s%s" % (review["status"], review["passes"],
@@ -269,10 +289,10 @@ def task_md_lines(root, state):
                                                         (r.get("tree") or "-")[:9], md_cell(r.get("log")),
                                                         "yes" if r.get("expected_fail") else "no"))
     out.append("")
-    out.append("suite %s · e2e %s%s · suite runs %d" % (
+    out.append("suite %s · e2e %s%s · %s" % (
         state["verify"]["status"], state["verify"].get("e2e"),
         " (%s)" % fs.one_line(state["verify"]["e2e_why"]) if state["verify"].get("e2e_why") else "",
-        state["verify"]["suite_runs"]))
+        rr_policy.suite_usage(weight.load_policy(root)[0], state)))
     out += ["finding: %s" % fs.one_line(f, 300) for f in state.get("findings") or []]
     out += ["", "## Review", ""]
     for p in state["review"]["log"]:

@@ -8,6 +8,7 @@ project-update: <ROOT> (applied)
   regenerate .ai/AGENTS.md                     unchanged since it was installed
   regenerate .ai/policies/coding.md            unchanged since it was installed
   regenerate .ai/policies/safety.md            unchanged since it was installed
+  create    .ai/policies/scope.json           
   regenerate .ai/policies/security.md          unchanged since it was installed
   regenerate .ai/policies/testing.md           unchanged since it was installed
   regenerate .ai/rules/README.md               unchanged since it was installed
@@ -18,13 +19,14 @@ project-update: <ROOT> (applied)
   delete    .ai/policies/weight.json          [split] superseded by .ai/policies/weight.project.json; the plugin's table is read from the plugin
   regenerate .ai/VERSION                       schema 12
   hint      Kept the legacy .ai/project/ layout. Run /rr-setup --consolidate to preview the migration.
+  hint      Guarded tasks keep one review. To opt in, set modes.guarded.review to by_files in .ai/policies/weight.project.json (limit 20 files).
   hint      .ai/memory/ and .ai/reports/ are local now. Files git already tracks stay tracked: 'git rm -r --cached --ignore-unmatch .ai/memory .ai/reports' untracks them (yours to run); 'state.py memory enable --share git' keeps sharing them.
   hint      .ai/policies/verification.md: verify_command is empty — the feedback loop needs it
   hint      .ai/policies/verification.md: step_test_command is empty — a step runs only its own tests
   hint      .ai/policies/verification.md: e2e_command is empty — e2e runs once at the end of a task; write 'none' if there is no suite
   hint      .ai/policies/verification.md: lint_command is empty — a sensor reads it; read the project's config files for it, and write 'none' if there is none
   hint      .ai/policies/verification.md: typecheck_command is empty — a sensor reads it; read the project's config files for it, and write 'none' if there is none
-14 automatic
+15 automatic
 --- stderr
 
 ##### files of the project tree after the run
@@ -36,10 +38,11 @@ dac90781793b8a1c8e5f3e0307665b6394d922140c3831c5508d019f79e1ed0a  - .ai/policies
 164cd34c182de88c33de7df35beb29200d792419e1c13a5f0b2104f944e57be7  - .ai/policies/dialog.json
 099f3debfe1ce808502661de4a31c3a349f149f5fe7246691d41a4966179a63c  - .ai/policies/path-guard.json
 f8da1b5bee76b5b0c8ed831e76336a7694acaa46b80b041e1ad58fa0c93e531b  - .ai/policies/safety.md
+bf5dff6ab7eae8a1eae3514b42812911f1e4a9035ef62f6516bcd12e31de4565  - .ai/policies/scope.json
 7dd031b33801ead4a8639ec6ce8229fa8157a0bf8e388b1bc36e787cc57c4bf0  - .ai/policies/security.md
 375b17e70d934970165fbee74327f50482c53b900b4d82bde540693afb7421b3  - .ai/policies/testing.md
 bacec6707b05b552640f17cd219ae8e298c34ec2e626ac223e958bcecfd1a53b  - .ai/policies/verification.md
-08417bd4a2bf1cd0ddce98734ab70842b536db84a687f0320644f3f087b6bd54  - .ai/policies/weight.md
+a4a56e07b18974c6c87c9031089a1817469da66b923c9cc7d72a18f783cceb12  - .ai/policies/weight.md
 7f834103e9d97aea44e76717bcdcbbe349c560e5b81a42ce85a1cec341041281  - .ai/policies/weight.project.json
 5cbaaabe2c8d0e24582877aab05eeaaf4d53cb5e9515e81cd18368d13d2fe79e  - .ai/project/architecture.md
 ab13c708e91c1de2adbc9ccdb1caec5c320197708bcaaa6d5cfd30c18a7dac34  - .ai/project/business-rules.md
@@ -63,6 +66,7 @@ exit 0
 project-update: <ROOT> (dry run, nothing written; --apply to write)
   up to date with the installed plugin
   hint      Kept the legacy .ai/project/ layout. Run /rr-setup --consolidate to preview the migration.
+  hint      Guarded tasks keep one review. To opt in, set modes.guarded.review to by_files in .ai/policies/weight.project.json (limit 20 files).
   hint      .ai/policies/verification.md: verify_command is empty — the feedback loop needs it
   hint      .ai/policies/verification.md: step_test_command is empty — a step runs only its own tests
   hint      .ai/policies/verification.md: e2e_command is empty — e2e runs once at the end of a task; write 'none' if there is no suite
@@ -90,6 +94,7 @@ project-update: <ROOT> (applied)
   regenerate .ai/policies/coding.md                          edited here: 1 line(s) of yours are not in the plugin's version (`- Money is integer cents, never a float (ours).`); original kept at .ai/reports/project-update-<DATE>/original/.ai/policies/coding.md
   regenerate .ai/policies/path-guard.json                    edited here: 8 line(s) of yours are not in the plugin's version (`"_comment": "ours",`; `"deny_patterns": [`; `"\\.vault$",`); drops 3 deny/allow pattern(s); original kept at .ai/reports/project-update-<DATE>/original/.ai/policies/path-guard.json
   regenerate .ai/policies/safety.md                          unchanged since it was installed
+  create    .ai/policies/scope.json                         
   regenerate .ai/policies/security.md                        unchanged since it was installed
   regenerate .ai/policies/testing.md                         edited here: 14 line(s) of yours are not in the plugin's version (`verify_command:      python3 -m unittest discove…`; `step_test_command:   python3 -m unittest {files}`; `# continuation line kept with its field`); original kept at .ai/reports/project-update-<DATE>/original/.ai/policies/testing.md
   regenerate .ai/rules/README.md                             unchanged since it was installed
@@ -103,12 +108,13 @@ project-update: <ROOT> (applied)
   delete    .ai/local/plugin-update/.ai/policies/coding.md  [local] the old merge's cache, not written any more
   regenerate .ai/VERSION                                     schema 12
   hint      Kept the legacy .ai/project/ layout. Run /rr-setup --consolidate to preview the migration.
+  hint      Guarded tasks keep one review. To opt in, set modes.guarded.review to by_files in .ai/policies/weight.project.json (limit 20 files).
   hint      1 file(s) override the plugin's shared copy and no longer receive its changes: .ai/policies/git.md — diff each against <PLUGIN_ROOT>/ai/<path>; `ai-path <path>` shows which applies; delete one when it adds nothing
   hint      .ai/memory/ and .ai/reports/ are local now. Files git already tracks stay tracked: 'git rm -r --cached --ignore-unmatch .ai/memory .ai/reports' untracks them (yours to run); 'state.py memory enable --share git' keeps sharing them.
   hint      .ai/policies/verification.md: lint_command is empty — a sensor reads it; read the project's config files for it, and write 'none' if there is none
   hint      .ai/policies/verification.md: typecheck_command is empty — a sensor reads it; read the project's config files for it, and write 'none' if there is none
   hint      .ai/state/state.json: a task is in flight while files are regenerated — check that the files its current step may touch still exist afterwards
-20 automatic
+21 automatic
 --- stderr
 
 ##### files of the project tree after the run
@@ -124,10 +130,11 @@ ba3760a257e9f80ae4b5f229f14c0e78fe0323cd553f5aec5b16b7cba94f1cbb  - .ai/policies
 d63a548c927cbcbce2ba1c9d0915b0d285b16aeb5a652c68c1525ed58d11970a  - .ai/policies/memory.json
 099f3debfe1ce808502661de4a31c3a349f149f5fe7246691d41a4966179a63c  - .ai/policies/path-guard.json
 f8da1b5bee76b5b0c8ed831e76336a7694acaa46b80b041e1ad58fa0c93e531b  - .ai/policies/safety.md
+bf5dff6ab7eae8a1eae3514b42812911f1e4a9035ef62f6516bcd12e31de4565  - .ai/policies/scope.json
 7dd031b33801ead4a8639ec6ce8229fa8157a0bf8e388b1bc36e787cc57c4bf0  - .ai/policies/security.md
 375b17e70d934970165fbee74327f50482c53b900b4d82bde540693afb7421b3  - .ai/policies/testing.md
 d3ec8c7411bf5647fbad367ceba3212a00b7d9decdedd0436d646df8012357d3  - .ai/policies/verification.md
-4397635c51722aadd2e200426f2c549cfbad20bc8fae86e1773f89f1ee0e60f8  - .ai/policies/weight.md
+9f2047b1371754d81f0b81d72cc976acafd8740cffbccf2751fe7855f39a6006  - .ai/policies/weight.md
 15941a6bdb8cc0b889155ef20c7d7d1d32376a5c9375e0dcb11fcc77f1b3603d  - .ai/policies/weight.project.json
 5cbaaabe2c8d0e24582877aab05eeaaf4d53cb5e9515e81cd18368d13d2fe79e  - .ai/project/architecture.md
 ab13c708e91c1de2adbc9ccdb1caec5c320197708bcaaa6d5cfd30c18a7dac34  - .ai/project/business-rules.md
@@ -165,6 +172,7 @@ exit 0
 project-update: <ROOT> (dry run, nothing written; --apply to write)
   up to date with the installed plugin
   hint      Kept the legacy .ai/project/ layout. Run /rr-setup --consolidate to preview the migration.
+  hint      Guarded tasks keep one review. To opt in, set modes.guarded.review to by_files in .ai/policies/weight.project.json (limit 20 files).
   hint      1 file(s) override the plugin's shared copy and no longer receive its changes: .ai/policies/git.md — diff each against <PLUGIN_ROOT>/ai/<path>; `ai-path <path>` shows which applies; delete one when it adds nothing
   hint      .ai/policies/verification.md: lint_command is empty — a sensor reads it; read the project's config files for it, and write 'none' if there is none
   hint      .ai/policies/verification.md: typecheck_command is empty — a sensor reads it; read the project's config files for it, and write 'none' if there is none
@@ -187,6 +195,7 @@ project-update: <ROOT> (applied)
   regenerate .ai/AGENTS.md                     unchanged since it was installed
   regenerate .ai/policies/coding.md            unchanged since it was installed
   regenerate .ai/policies/safety.md            unchanged since it was installed
+  create    .ai/policies/scope.json           
   regenerate .ai/policies/security.md          unchanged since it was installed
   regenerate .ai/policies/testing.md           unchanged since it was installed
   regenerate .ai/rules/README.md               unchanged since it was installed
@@ -198,13 +207,14 @@ project-update: <ROOT> (applied)
   delete    .ai/policies/weight.json          [split] superseded by .ai/policies/weight.project.json; the plugin's table is read from the plugin
   regenerate .ai/VERSION                       schema 12
   hint      Kept the legacy .ai/project/ layout. Run /rr-setup --consolidate to preview the migration.
+  hint      Guarded tasks keep one review. To opt in, set modes.guarded.review to by_files in .ai/policies/weight.project.json (limit 20 files).
   hint      .ai/memory/ and .ai/reports/ are local now. Files git already tracks stay tracked: 'git rm -r --cached --ignore-unmatch .ai/memory .ai/reports' untracks them (yours to run); 'state.py memory enable --share git' keeps sharing them.
   hint      .ai/policies/verification.md: verify_command is empty — the feedback loop needs it
   hint      .ai/policies/verification.md: step_test_command is empty — a step runs only its own tests
   hint      .ai/policies/verification.md: e2e_command is empty — e2e runs once at the end of a task; write 'none' if there is no suite
   hint      .ai/policies/verification.md: lint_command is empty — a sensor reads it; read the project's config files for it, and write 'none' if there is none
   hint      .ai/policies/verification.md: typecheck_command is empty — a sensor reads it; read the project's config files for it, and write 'none' if there is none
-15 automatic
+16 automatic
 --- stderr
 
 ##### files of the project tree after the run
@@ -217,10 +227,11 @@ dac90781793b8a1c8e5f3e0307665b6394d922140c3831c5508d019f79e1ed0a  - .ai/policies
 164cd34c182de88c33de7df35beb29200d792419e1c13a5f0b2104f944e57be7  - .ai/policies/dialog.json
 099f3debfe1ce808502661de4a31c3a349f149f5fe7246691d41a4966179a63c  - .ai/policies/path-guard.json
 f8da1b5bee76b5b0c8ed831e76336a7694acaa46b80b041e1ad58fa0c93e531b  - .ai/policies/safety.md
+bf5dff6ab7eae8a1eae3514b42812911f1e4a9035ef62f6516bcd12e31de4565  - .ai/policies/scope.json
 7dd031b33801ead4a8639ec6ce8229fa8157a0bf8e388b1bc36e787cc57c4bf0  - .ai/policies/security.md
 375b17e70d934970165fbee74327f50482c53b900b4d82bde540693afb7421b3  - .ai/policies/testing.md
 bacec6707b05b552640f17cd219ae8e298c34ec2e626ac223e958bcecfd1a53b  - .ai/policies/verification.md
-08417bd4a2bf1cd0ddce98734ab70842b536db84a687f0320644f3f087b6bd54  - .ai/policies/weight.md
+a4a56e07b18974c6c87c9031089a1817469da66b923c9cc7d72a18f783cceb12  - .ai/policies/weight.md
 7f834103e9d97aea44e76717bcdcbbe349c560e5b81a42ce85a1cec341041281  - .ai/policies/weight.project.json
 5cbaaabe2c8d0e24582877aab05eeaaf4d53cb5e9515e81cd18368d13d2fe79e  - .ai/project/architecture.md
 ab13c708e91c1de2adbc9ccdb1caec5c320197708bcaaa6d5cfd30c18a7dac34  - .ai/project/business-rules.md
@@ -244,6 +255,7 @@ exit 0
 project-update: <ROOT> (dry run, nothing written; --apply to write)
   up to date with the installed plugin
   hint      Kept the legacy .ai/project/ layout. Run /rr-setup --consolidate to preview the migration.
+  hint      Guarded tasks keep one review. To opt in, set modes.guarded.review to by_files in .ai/policies/weight.project.json (limit 20 files).
   hint      .ai/policies/verification.md: verify_command is empty — the feedback loop needs it
   hint      .ai/policies/verification.md: step_test_command is empty — a step runs only its own tests
   hint      .ai/policies/verification.md: e2e_command is empty — e2e runs once at the end of a task; write 'none' if there is no suite
@@ -264,6 +276,7 @@ exit 0
 --- stdout
 project-update: <ROOT> (applied)
   up to date with the installed plugin
+  hint      Guarded tasks keep one review. To opt in, set modes.guarded.review to by_files in .ai/policies/weight.project.json (limit 20 files).
 0 automatic
 --- stderr
 
@@ -279,10 +292,11 @@ dac90781793b8a1c8e5f3e0307665b6394d922140c3831c5508d019f79e1ed0a  - .ai/policies
 d63a548c927cbcbce2ba1c9d0915b0d285b16aeb5a652c68c1525ed58d11970a  - .ai/policies/memory.json
 099f3debfe1ce808502661de4a31c3a349f149f5fe7246691d41a4966179a63c  - .ai/policies/path-guard.json
 f8da1b5bee76b5b0c8ed831e76336a7694acaa46b80b041e1ad58fa0c93e531b  - .ai/policies/safety.md
+bf5dff6ab7eae8a1eae3514b42812911f1e4a9035ef62f6516bcd12e31de4565  - .ai/policies/scope.json
 7dd031b33801ead4a8639ec6ce8229fa8157a0bf8e388b1bc36e787cc57c4bf0  - .ai/policies/security.md
 375b17e70d934970165fbee74327f50482c53b900b4d82bde540693afb7421b3  - .ai/policies/testing.md
 1fe215bdd21b1d4761fd72392e3141ff56880c8c1ea13d8056713d15cfb96262  - .ai/policies/verification.md
-2f6bfa6ae620c1f0d6c2003d3dc60de493333caac3dabd7055ce9863add94ac0  - .ai/policies/weight.md
+b535ed2d2becd26e2f30d83b2567f6bb69b89cd8221311c378fa34b07f8e9f21  - .ai/policies/weight.md
 466b88a9f466be8801bb4104135fa12f9454abcc115f38fe9bbdcecebfcf6ad5  - .ai/policies/weight.project.json
 0b8f373e2c87666a6d0128b4c8e1f6c119d64bbfa2fa1d92b962b893ee52491a  - .ai/project/context.md
 ba14a457e83f9dde65e4190fdfab83b912f7398c1442a2a1cb3d89bfac741cf3  - .ai/project/initial-assessment.md
@@ -303,6 +317,7 @@ exit 0
 --- stdout
 project-update: <ROOT> (dry run, nothing written; --apply to write)
   up to date with the installed plugin
+  hint      Guarded tasks keep one review. To opt in, set modes.guarded.review to by_files in .ai/policies/weight.project.json (limit 20 files).
 0 automatic
 --- stderr
 

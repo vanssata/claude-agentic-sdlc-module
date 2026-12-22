@@ -67,6 +67,10 @@ def state_label_ok(argv):
     dry run, --resume, --abort and `storage set` are not labels); note bind|unbind <name> --sha <12 hex>, exactly. hooks/guard/dialog.py keeps the same
     rule; tests/test_dialog_contract.py pins the two equal."""
     rest = subcommand(argv)
+    if rest[:1] == ["park"]:
+        return (len(rest) == 7 and rest[1::2] == ["--id", "--by", "--revision"]
+                and bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", rest[2])) and ".." not in rest[2]
+                and bool(rest[4].strip()) and not rest[4].startswith("-") and bool(re.fullmatch("[0-9a-f]{64}", rest[6])))
     if rest[:1] == ["note"]:
         return (len(rest) == 5 and rest[1] in ("bind", "unbind") and bool(NOTE_NAME_RE.fullmatch(rest[2]))
                 and rest[3] == "--sha" and bool(NOTE_SHA_RE.fullmatch(rest[4])))

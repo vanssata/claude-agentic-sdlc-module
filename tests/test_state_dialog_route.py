@@ -342,11 +342,92 @@ class TestDialogRoute(DialogBase):  # pylint: disable=too-many-public-methods  #
     this very command; close and the budget refusals open the decisions (R36.3);
     the dialog off is today, byte for byte (R36.2)."""
 
-    def full_gate(self):
+    def full_gate(self, *extra):
         self.p.start("--mode", "full", "--by", "test")
         self.p.ok("verify", "--scope", "all")
         self.p.ok("review", "--verdict", "pass", "--tier", "STRONG", "--report", "-", stdin=CLEAN)
-        return self.p.ok("close")
+        return self.p.ok("close", *extra)
+
+    def commit_preference(self, value):
+        out = self.p.ok("choice", "session").stdout
+        questions = json.loads(out.split(" ", 1)[1])["questions"]
+        commit = next(q for q in questions if q["header"] == "Commit")
+        letter = next(k for k, opt in zip("AB", commit["options"]) if opt["label"].startswith(value))
+        self.p.ok("answer", "--session", "--via", "picker", commit["id"] + "=" + letter)
+
+    def test_commit_never_opens_no_decision(self):
+        self.commit_preference("never")
+        self.p.start()
+        self.p.ok("verify", "--scope", "all")
+        command = "git commit -m 'fix it' -- src/widget.py"
+        done = self.p.ok("close", "--commit-command", command)
+        self.assertIn(command, done.stdout)
+        self.assertNotIn("DIALOG_PENDING", done.stdout)
+        self.assertEqual(self.p.decisions(), [])
+
+    def test_commit_offer_after_close(self):
+        self.commit_preference("offer")
+        command = "git commit -m 'fix it' -- src/widget.py"
+        args = ("--commit-command", command)
+        ready = self.full_gate(*args)
+        self.assertNotIn(command, ready.stdout)
+        self.assertEqual([d["kind"] for d in self.p.decisions()], ["approval"])
+        self.p.pick("D1", 2)
+        self.p.ok(*self.argv(self.label("D1", 2)))
+        done = self.p.ok("close", *args)
+        self.assertFalse(self.p.in_flight())
+        self.assertEqual(done.stdout.count("DIALOG_PENDING"), 1)
+        self.assertLess(done.stdout.index(" closed "), done.stdout.index("DIALOG_PENDING"))
+        [opened] = self.p.decisions()
+        self.assertEqual((opened["kind"], opened["task"], self.label(opened["id"], 2)), ("commit", None, command))
+        self.assertFalse(any(e.get("decision") == opened["id"] for e in self.p.ledger()))
+
+    def test_failed_close_does_not_offer_commit(self):
+        self.commit_preference("offer")
+        self.p.start("--mode", "full", "--by", "test")
+        for command in ("git push origin main", "git commit -m x && true", "git commit -m x"):
+            done = self.p.run("close", "--commit-command", command)
+            self.assertNotEqual(done.returncode, 0)
+            self.assertTrue(self.p.in_flight())
+            self.assertEqual(self.p.decisions(), [])
+        self.p.ok("close", "--abandon", "--commit-command", "git commit -m x")
+        self.assertEqual(self.p.decisions(), [])
+
+    def test_close_rejects_non_commit_before_archive(self):
+        self.p.start()
+        self.p.ok("verify", "--scope", "all")
+        done = self.p.run("close", "--commit-command", "git push origin main")
+        self.assertEqual(done.returncode, 6)
+        self.assertIn("CONSENT_LABEL_INVALID", done.stderr)
+        self.assertTrue(self.p.in_flight())
+
+    def test_task_scope_keeps_per_task_commit_dialog(self):
+        self.commit_preference("never")
+        self.p.write(".ai/policies/workers.json", json.dumps({"ask_scope": "task"}))
+        self.p.start()
+        self.p.ok("verify", "--scope", "all")
+        done = self.p.ok("close", "--commit-command", "git commit -m x")
+        self.assertEqual(done.stdout.count("DIALOG_PENDING"), 1)
+        self.assertEqual([d["kind"] for d in self.p.decisions()], ["commit"])
+
+    def test_oversized_command_can_close_without_offer(self):
+        self.p.start()
+        self.p.ok("verify", "--scope", "all")
+        done = self.p.run("close", "--commit-command", "git commit -m " + "x" * 400)
+        self.assertEqual(done.returncode, 6)
+        self.assertTrue(self.p.in_flight())
+        self.p.ok("close")
+        self.assertFalse(self.p.in_flight())
+        self.assertEqual(self.p.decisions(), [])
+
+    def test_offer_without_dialog_is_a_suggestion(self):
+        self.commit_preference("offer")
+        self.p.start()
+        self.p.ok("verify", "--scope", "all")
+        done = self.p.ok("close", "--commit-command", "git commit -m x",
+                         env={"CLAUDE_CODE_SESSION_ATTENDED": "0"})
+        self.assertIn("Suggested commit: git commit -m x", done.stdout)
+        self.assertEqual(self.p.decisions(), [])
 
     def name(self):
         return subprocess.run(["git", "-C", self.p.root, "config", "user.name"], capture_output=True, text=True,
@@ -651,6 +732,7 @@ class TestDialogRoute(DialogBase):  # pylint: disable=too-many-public-methods  #
         self.assertFalse(self.p.state()["human_approval"]["granted"])
 
     def test_suite_budget_opens_human_set(self):
+        self.p.write(".ai/policies/weight.project.json", '{"tests":{"budget":"count"}}')
         self.p.start()
         self.p.ok("verify", "--scope", "suite")
         self.p.ok("verify", "--scope", "suite")

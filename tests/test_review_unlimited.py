@@ -221,6 +221,7 @@ class TestLift(UnlimitedBase):
         self.assertEqual(self.review().returncode, 0)           # the lift is the task's, not the loop's
 
     def test_the_suite_budget_is_unchanged(self):
+        self.p.write(".ai/policies/weight.project.json", '{"tests":{"budget":"count"}}')
         self.spend()
         self.lift()
         for _ in range(2):

@@ -110,7 +110,7 @@ def _ident(rel):
     return base if base.startswith(".") else base.split(".", 1)[0]
 
 
-def _scope(root, files, existing, axis, tests, listing, notes):
+def _scope(root, files, existing, axis, tests, listing, notes, pins=()):
     """max over the declared files of their reference band; hot_paths → 2."""
     deadline, best, why, unknown = time.monotonic() + GREP_SECONDS, 0, "no references", False
     low, high = (axis.get("bands") or [0, 5])[:2]
@@ -128,7 +128,7 @@ def _scope(root, files, existing, axis, tests, listing, notes):
             if hits is None:
                 value, line, unknown = 1, "%s not measured (grep budget %gs)" % (rel, GREP_SECONDS), True
             else:
-                count = len({h for h in hits if h != rel and not match(h, tests)})
+                count = len({h for h in hits if h != rel and h not in pins and not match(h, tests)})
                 if len(listing) >= COMMON_MIN and count > COMMON_SHARE * len(listing):
                     value, unknown = 1, True
                     line = "%s: '%s' is in %d of %d files — a word, not a reference" % (
@@ -146,14 +146,14 @@ def _first(files, patterns):
     return next(((f, p) for f in files for p in [match(f, patterns)] if p), None)
 
 
-def _measure(root, files, goal, policy, listing, notes):
+def _measure(root, files, goal, policy, listing, notes, pins=()):
     """{axis: (value, evidence, unknown)} before hints and declarations; an
     axis only the session can judge is absent."""
     axes = policy["axes"]
     existing = {f for f in files if os.path.isfile(os.path.join(root, f))}
     tests = (axes.get("coverage") or {}).get("test_globs") or []
     tests_only = bool(files) and all(match(f, tests) for f in files)
-    out = {"scope": _scope(root, files, existing, axes.get("scope") or {}, tests, listing, notes)}
+    out = {"scope": _scope(root, files, existing, axes.get("scope") or {}, tests, listing, notes, pins)}
 
     keywords = (axes.get("behaviour") or {}).get("keywords") or []
     kw_hit = next(("keyword '%s' in %s" % (kw, source)
@@ -203,7 +203,7 @@ def _declared(root, path):
     return rel
 
 
-def compute(root, files, declared, goal="", policy=None):
+def compute(root, files, declared, goal="", policy=None, pins=()):
     """Score repo-relative `files` with the session's `declared` {axis: (n, evidence)}; a lower one is replaced."""
     root = os.path.abspath(root)
     policy = policy or load_policy(root)[0]
@@ -212,7 +212,7 @@ def compute(root, files, declared, goal="", policy=None):
             raise ValueError("cannot declare %s=%r: axes are %s, values 0-2" % (axis, n, ", ".join(AXES)))
     files = list(dict.fromkeys(_declared(root, f.strip()) for f in files if f.strip()))
     notes, hints, unknown, hinted = [], [], [], set()
-    measured = _measure(root, files, goal, policy, tree_files(root), notes)
+    measured = _measure(root, files, goal, policy, tree_files(root), notes, pins)
     rules = policy.get("rules") or {}
     raise_by, unknown_scores = int(rules.get("hint_raises_by", 1)), int(rules.get("unknown_scores", 1))
     for hint in policy.get("hints") or []:
@@ -285,6 +285,8 @@ def mirror(source):
         out.append("| %s | %s | %s |" % (axis, how, table.replace("|", "\\|") or "—"))
     out += ["", "| Mode | When | Plan | Review | Reviewer | Human stops | Suite |", "|---|---|---|---|---|---|---|"]
     for name, mode in (policy.get("modes") or {}).items():
+        if name == "guarded" and mode.get("review") == "by_files":
+            mode = dict(mode, review="by_files (limit %s)" % mode.get("review_free_max_files", 20))
         when = mode.get("when") or ("W ≤ %s" % mode["max_w"] if "max_w" in mode else
                                     "W ≥ %s or %s = 2" % (mode.get("min_w"), " or ".join(mode.get("hard_axes", []))))
         out.append("| %s | %s |" % (name, when) + "".join(" %s |" % mode.get(k, "as full") for k in
@@ -297,4 +299,6 @@ def mirror(source):
             "Budgets: review_rounds_max %s · remediation_rounds %s · tests %s%s" % (
                 policy.get("review_rounds_max"), policy.get("remediation_rounds"), json.dumps(policy.get("tests") or {}),
                 " · batch %s" % json.dumps(policy["batch"]) if isinstance(policy.get("batch"), dict) else "")]
+    out += ["", "Stale task prompt after %s hours (tasks.stale_hours)." % (policy.get("tasks") or {}).get("stale_hours", 4)]
+    out += ["", "New specifications: %s lines (docs.spec_max_lines)." % (policy.get("docs") or {}).get("spec_max_lines", 250)]
     return "\n".join(out) + "\n"

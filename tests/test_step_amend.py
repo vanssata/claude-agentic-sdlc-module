@@ -79,7 +79,7 @@ class TestStepAmend(unittest.TestCase):
         data = [e for e in self.p.events(s["task_id"]) if e["event"] == "scope_change"][0]
         self.assertEqual(data["actor"], "agent")
         self.assertEqual(data["detail"], "s2: +files src/e.py · +tests tests/test_e.py · +after s1 — s2 needs e")
-        self.assertEqual(data["data"], {"added": ["src/e.py", "tests/test_e.py"], "why": "s2 needs e", "step": "s2",
+        self.assertEqual(data["data"], {"kind": "other", "added": ["src/e.py", "tests/test_e.py"], "why": "s2 needs e", "step": "s2",
                                         "files": ["src/e.py"], "tests": ["tests/test_e.py"], "after": ["s1"],
                                         "implied": []})
         self.assertEqual(s["amendments"][0]["step"], "s2")
@@ -238,7 +238,7 @@ class TestStepAmend(unittest.TestCase):
         done = self.p.ok("start", "--amend", "--files", "+src/e.py", "--why", "w")
         self.assertIn("scope amended: +src/e.py", done.stdout)
         data = [e for e in self.p.events(self.task_id()) if e["event"] == "scope_change"][0]["data"]
-        self.assertEqual(data, {"added": ["src/e.py"], "why": "w"})
+        self.assertEqual(data, {"kind": "other", "added": ["src/e.py"], "why": "w"})
         self.assertRegex(self.p.task_md(self.task_id()), r"(?m)^amended \S+: \+src/e\.py — w$")
 
     def test_success_and_different_cause_break_the_failure_sequence(self):

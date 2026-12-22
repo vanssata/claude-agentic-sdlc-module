@@ -240,7 +240,9 @@ def main(argv):
         if legacy and rel in (".ai/project/context.md", ".ai/project/rules.md"):
             continue
         dst = os.path.join(root, rel)
-        if os.path.exists(dst) or (rel == ".ai/VERSION" and had_ai):
+        # Existing projects get their overlay and effective mirror from the updater.
+        if os.path.exists(dst) or (had_ai and rel in (
+                ".ai/VERSION", ".ai/policies/weight.project.json", ".ai/policies/weight.md")):
             continue
         if rel == SHIPPED_WEIGHT:   # A2: the plugin's table is read from the plugin, never copied
             continue

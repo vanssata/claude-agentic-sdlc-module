@@ -52,6 +52,52 @@ def reason(out):
         return out
 
 
+class TestStale(tas.DialogBase):
+    def stale(self):
+        state = self.p.state()
+        state["updated_at"] = "2020-01-01T00:00:00Z"
+        self.p.write(".ai/state/state.json", json.dumps(state))
+        result = self.p.run("start", "--check-stale") if self.p.picks else self.p.run(
+            "start", "--goal", "other", "--workflow", "feature", "--files", "other")
+        self.assertIn("TASK_STALE", result.stderr)
+        self.assertIn("Stale task", result.stdout)
+        return self.p.decisions()[0]
+
+    def test_stale_choices(self):
+        self.p.start()
+        tid = self.p.state()["task_id"]
+        for option in (2, 3, 1):
+            decision = self.stale()
+            self.assertEqual([o["label"] for o in decision["options"][1:]], ["Resume it", "Keep and stop"])
+            self.p.pick(decision["id"], option)
+            if option == 1:
+                before = self.p.state()
+                self.p.ok("decision", "show")
+                self.assertEqual(self.p.state(), before)
+            if option != 1:
+                self.p.ok("decision", "settle", "--id", decision["id"])
+                self.assertEqual(self.p.state()["task_id"], tid)
+                continue
+            command = decision["options"][0]["label"]
+            self.assertEqual(decision_of(guard(self.p, command)), "allow")
+            argv = shlex.split(command)[4:]
+            self.p.ok(*argv)
+            self.assertFalse(self.p.in_flight())
+            self.assertEqual(self.p.run(*argv).returncode, 5)
+            self.p.start("--task-id", "other")
+
+    def test_changed_task_invalidates_pick(self):
+        self.p.start()
+        decision = self.stale()
+        self.p.pick(decision["id"], 1)
+        state = self.p.state()
+        state["goal"] = "new goal"
+        self.p.write(".ai/state/state.json", json.dumps(state))
+        argv = shlex.split(decision["options"][0]["label"])[4:]
+        self.assertEqual(self.p.run(*argv).returncode, 5)
+        self.assertTrue(self.p.in_flight())
+
+
 class TestInstallDecision(tas.DialogBase):
     """R4: the install decision, its texts, and the picked command's way through the gate."""
 

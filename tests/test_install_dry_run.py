@@ -216,6 +216,37 @@ process.stdout.write(JSON.stringify(planModelUpdate({current: {availableModels: 
                 self.assertIn("allowance", architect)
                 self.assertIn("collapsed" if fable == "no" else "strongest", architect)
 
+    def test_preview_matches_applied_models_with_a_local_entry(self):
+        home = pathlib.Path(self.claude())
+        settings = home / "settings.json"
+        live = json.loads(settings.read_text())
+        live["availableModels"].append("custom-model")
+        settings.write_text(json.dumps(live))
+
+        def snapshot():
+            return {p.relative_to(home): p.read_bytes() if p.is_file() else None
+                    for p in home.rglob("*")}
+
+        args = ("--target", "claude", "--plan", "max", "--fable", "no", "--yes")
+        before = snapshot()
+        rc, output = self.dry(*args, CLAUDE_DIR=home)
+        self.assertEqual(rc, 0, output)
+        self.assertEqual(snapshot(), before)
+        match = re.search(r"^ +availableModels: (.+) -> (.+)$", output, re.MULTILINE)
+        self.assertIsNotNone(match, output)
+        self.assertEqual(json.loads(match[1]), live["availableModels"])
+
+        rc, output = run(*args, CLAUDE_DIR=home)
+        self.assertEqual(rc, 0, output)
+        applied = settings.read_bytes()
+        models = json.loads(applied)["availableModels"]
+        self.assertIn("custom-model", models)
+        self.assertNotIn("fable[1m]", models)
+        self.assertEqual(json.loads(match[2]), models)
+        rc, output = run(*args, CLAUDE_DIR=home)
+        self.assertEqual(rc, 0, output)
+        self.assertEqual(settings.read_bytes(), applied)
+
     def test_existing_custom_model_array_is_preserved(self):
         root = pathlib.Path(__file__).resolve().parent.parent
         with tempfile.TemporaryDirectory() as tmp:

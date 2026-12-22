@@ -50,6 +50,7 @@ def state_verb_re(verb):
             + "(" + verb + ")|" + BOUND + "(python3?[[:space:]]+)?" + Q + VAR + Q + ARGS + "(" + verb + ")")
 
 
+PARK_RE = state_verb_re("([[:space:]]+--)?[[:space:]]+" + Q + "(park|unpark)" + END)
 HUMAN_BY_RE = state_verb_re(HUMAN_BY_VERB)
 START_LIGHT_RE = state_verb_re(START_LIGHT_VERB)
 

@@ -46,7 +46,7 @@ LOCAL_CACHE = ".ai/local/plugin-update"
 GENERATED = (ROUTER_FILE, ".ai/policies/path-guard.json", ".ai/policies/coding.md", ".ai/policies/safety.md",
              ".ai/policies/security.md", TESTING_MD, ".ai/rules/README.md", ".ai/state/README.md")
 # Template files created when missing and never touched again: the project's own from then on.
-CREATE_ONLY = (VERIFICATION_MD, WEIGHT_PROJECT, ".ai/reports/.gitkeep")
+CREATE_ONLY = (VERIFICATION_MD, WEIGHT_PROJECT, ".ai/policies/scope.json", ".ai/reports/.gitkeep")
 CREATE_ONLY_DIRS = (".ai/project/",)
 PROJECT_OVERVIEW = ".ai/project/overview.md"
 PROJECT_CONTEXT = ".ai/project/context.md"
@@ -54,7 +54,7 @@ PROJECT_RULES = ".ai/project/rules.md"
 # Template files that are not copied: written last, the plugin's own table, the human's switch.
 NOT_COPIED = (VERSION_FILE, WEIGHT_JSON, WEIGHT_MD, ".ai/policies/dialog.json")
 KEPT = (".ai/project/", ".ai/reports/", ".ai/memory/", ".ai/state/", "docs/sdlc/", ".ai/local/memory/",
-        WEIGHT_PROJECT, VERIFICATION_MD, ".ai/policies/dialog.json", ".ai/policies/memory.json",
+        WEIGHT_PROJECT, VERIFICATION_MD, ".ai/policies/scope.json", ".ai/policies/dialog.json", ".ai/policies/memory.json",
         ".ai/policies/storage.json", ".claude/settings.json", ".codex/config.toml", ".gitignore")
 
 

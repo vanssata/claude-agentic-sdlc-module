@@ -36,6 +36,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from datetime import datetime, timezone
 
 GREEN, RED, UNAVAILABLE, NOT_APPLICABLE = "green", "red", "unavailable", "not_applicable"
@@ -184,6 +185,90 @@ def diff_files(root, from_tree, to_tree):
 # ------------------------------------------------------------------- matching
 
 
+def scope_pins(root, files, steps, coverage, tests=()):
+    """Keep even stalled filesystem reads outside the caller's two-second budget."""
+    deadline = time.monotonic() + 2
+    try:
+        payload = json.dumps([os.path.abspath(root), files, steps, coverage, tests]).encode()
+        scan = subprocess.run([sys.executable, "-I", "-S", os.path.abspath(__file__), "--scan-pins"],
+                              cwd=root, input=payload, capture_output=True, check=True, timeout=deadline - time.monotonic())
+        pins, reason = json.loads(scan.stdout)
+        return (pins, reason) if time.monotonic() < deadline else ({}, "timeout (2 s)")
+    except subprocess.TimeoutExpired:
+        return {}, "timeout (2 s)"
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return {}, "search failed"
+
+
+def scan_pins(root, files, steps, coverage, tests):
+    """Return {literal path: matching step ids} or discard the whole scan on failure."""
+    import weight  # pylint: disable=import-outside-toplevel
+    deadline = time.monotonic() + 2
+
+    def relative(path):
+        return os.path.relpath(os.path.join(root, path), root)
+
+    declared = [relative(f) for f in tests]
+    scopes = {}
+    for step in steps:
+        scopes[step["id"]] = [relative(f) for f in step["files"]]
+        declared.extend(relative(f) for f in step.get("tests", []))
+    sources = {relative(f) for f in files}
+    sources.update(path for patterns in scopes.values() for path in patterns)
+    declared.extend(sources)
+
+    needles = {}
+    for path in sources:
+        if path.startswith("../") or any(c in path for c in "*?[") or os.path.isdir(os.path.join(root, path)):
+            continue
+        owners = {key for key, patterns in scopes.items() if scope_any(path, patterns)}
+        for name in (path, os.path.basename(path)):
+            needles.setdefault(name.encode(), set()).update(owners or {None})
+    if not needles:
+        return {}, ""
+    pins = {}
+    overlap = max(map(len, needles)) - 1
+    try:
+        globs = coverage.get("test_globs", []) + coverage.get("golden_globs", [])
+        if not isinstance(globs, list) or not all(isinstance(g, str) and g for g in globs):
+            return {}, "invalid coverage globs"
+        paths = subprocess.run(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+                               cwd=root, capture_output=True, check=True, timeout=deadline - time.monotonic())
+        for rel in sorted(set(paths.stdout.decode().split("\0"))):
+            if time.monotonic() >= deadline:
+                return {}, "timeout (2 s)"
+            if (not rel or rel != rel.strip() or rel.startswith("+") or any(c in rel for c in ",*?[]()\\")
+                    or not rel.isprintable() or not weight.match(rel, globs) or scope_any(rel, declared)):
+                continue
+            path = os.path.join(root, rel)
+            if not os.path.isfile(path) or os.path.realpath(path) != os.path.join(os.path.realpath(root), rel):
+                continue
+            hits = set()
+            tail = b""
+            with open(path, "rb") as source:
+                while chunk := source.read(65536):
+                    block = tail + chunk
+                    for needle, owners in needles.items():
+                        if time.monotonic() >= deadline:
+                            return {}, "timeout (2 s)"
+                        if needle in block:
+                            hits.update(owners)
+                    if hits and scopes.keys() <= hits:
+                        break
+                    tail = block[-overlap:] if overlap else b""
+            if hits:
+                if len(json.dumps([rel]).encode()) > 3000:
+                    return {}, "path too long for journal"
+                pins[rel] = sorted(h for h in hits if h is not None)
+                if len(pins) > 40:
+                    return {}, "over 40 matches"
+    except subprocess.TimeoutExpired:
+        return {}, "timeout (2 s)"
+    except (OSError, subprocess.SubprocessError, ValueError, TypeError, re.error):
+        return {}, "search failed"
+    return (pins, "") if time.monotonic() < deadline else ({}, "timeout (2 s)")
+
+
 def scope_match(path, pattern):
     """The scope guard's semantics, exactly: bash `[[ $path == $pattern ]]`,
     where `*` crosses `/`, plus the directory-prefix rule. A file the guard
@@ -195,9 +280,9 @@ def scope_match(path, pattern):
     return bool(directory) and path.startswith(directory + "/")
 
 
-def scope_any(path, patterns):
+def scope_any(path, patterns, pins=()):
     for pattern in patterns or []:
-        if pattern.strip() and scope_match(path, pattern):
+        if pattern.strip() and (path == pattern if pattern in pins else scope_match(path, pattern)):
             return pattern
     return None
 
@@ -518,25 +603,32 @@ def _raw_blob_ids(root, from_tree, to_tree):
     return old_ids, added
 
 
-def tests_weakened(root, from_tree, to_tree, test_globs=None):
+def tests_weakened(root, from_tree, to_tree, test_globs=None, *, strict=False, diff=None):
     """[{path, reason}] for the test files the task deleted, or changed by more than
     WEAKENED_RATIO of their original lines (deleted lines over the original line count;
     git counts an edited line as one deleted and one added). A fact, never a refusal.
 
     `test_globs` default to the weight table's `axes.coverage.test_globs`. Any broken
-    input (no tree, no git, no table, an unreadable file) gives [] and never raises.
+    input gives [] by default. A strict waiver check returns None for missing evidence.
     """
     try:
-        if not from_tree or not to_tree or from_tree == to_tree:
+        if not from_tree or not to_tree:
+            return None if strict else []
+        if from_tree == to_tree:
             return []
         import weight  # pylint: disable=import-outside-toplevel  # beside this file, as in tests_config
         if test_globs is None:
             test_globs = ((weight.load_policy(root)[0].get("axes") or {}).get("coverage") or {}).get("test_globs")
-        names = diff_files(root, from_tree, to_tree) or []
-        tests = [d for d in names if weight.match(d["path"], test_globs or [])]
-        stats = {f["path"]: f for f in (numstat(root, from_tree, to_tree) or [])}
+        names = diff_files(root, from_tree, to_tree) if diff is None else diff
+        if strict and (names is None or not isinstance(test_globs, list) or not test_globs):
+            return None
+        tests = [d for d in names or [] if weight.match(d["path"], test_globs or [])]
+        counts = numstat(root, from_tree, to_tree)
+        if strict and (counts is None or len(tests) > WEAKENED_MAX_FILES):
+            return None
+        stats = {f["path"]: f for f in counts or []}
     except Exception:  # pylint: disable=broad-except
-        return []
+        return None if strict else []
     shown = tests[:WEAKENED_MAX_FILES]
     old_ids, added = {}, set()
     if any(item["status"] == "D" for item in shown):
@@ -549,10 +641,14 @@ def tests_weakened(root, from_tree, to_tree, test_globs=None):
                 out.append({"path": path, "reason": "deleted"})
             continue
         stat = stats.get(path)
+        if strict and (status not in ("A", "M") or not stat or stat.get("binary")):
+            return None
         if status != "M" or not stat or stat.get("binary") or not stat.get("deleted"):
             continue
         code, original = git(root, ["show", "%s:./%s" % (from_tree, path)])
         lines = len(original.splitlines()) if code == 0 and len(original) <= WEAKENED_FILE_BYTES else 0
+        if strict and not lines:
+            return None
         if lines and stat["deleted"] / lines > WEAKENED_RATIO:
             out.append({"path": path, "reason": "%d of %d lines removed or rewritten (%d%%)"
                                                 % (stat["deleted"], lines, round(100 * stat["deleted"] / lines))})
@@ -628,4 +724,8 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--scan-pins"]:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        print(json.dumps(scan_pins(*json.load(sys.stdin))))
+        sys.exit(0)
     sys.exit(main())

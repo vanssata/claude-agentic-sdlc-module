@@ -84,6 +84,14 @@ class TestLedgerContract(unittest.TestCase):
                 for text in ('{"answers": ', "[" * 200000)]
         self.assertEqual(seen, [[[]], [[]]])
 
+    def test_only_revision_bound_park_is_a_label(self):
+        prefix = "python3 %s --root /p " % os.path.abspath(state_mod.__file__)
+        command = "park --id T-1 --by Rita --revision " + "a" * 64
+        for tail in (command, command[:-1], command + " --by Bob", command.replace("T-1", "../x"),
+                     "unpark --id T-1", "park --by Rita"):
+            for validator in (dialog.validate_label, rr_labels.validate_label):
+                self.assertEqual(validator(prefix + tail) is None, tail == command)
+
     def test_both_label_rules_agree(self):
         """Review L1: the hooks' validate_label and state.py's, over labels that
         name this repository's state.py (state.py also checks the path)."""

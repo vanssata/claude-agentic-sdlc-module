@@ -100,15 +100,7 @@ def decision_open(args, root, rt=rr_runtime.Runtime()):
             "suggest the commands; the human runs them outside the agent")
     state = task.load(root, required=False, claim=False, rt=rt)
     state = state if state and task.is_v7(state) else None
-    head = dialog.task_facts(root, state) + "\n" if state else ""
-    question = "%sbranch %s · %s\nRun these, in this order?\n%s" % (
-        head, fs.run_text(root, ["git", "rev-parse", "--abbrev-ref", "HEAD"]) or "?",
-        fs.run_text(root, ["git", "diff", "--shortstat", "HEAD"]) or "no uncommitted change",
-        "\n".join("  %s" % c for c in args.commands))
-    options = [{"kind": "choice", "effect": "defer", "label": "Not now — commit nothing"}] + \
-        [{"kind": "command", "label": c} for c in args.commands]
-    decision, why = dialog.open_decision(root, state, "commit", "Commit", question, options, "decision open",
-                                  multi=len(args.commands) > 1, rt=rt)
+    decision, why = dialog.open_commit(root, state, args.commands, "decision open", rt=rt)
     if decision is None:
         fs.die(why, 6)
     dialog.print_dialog([decision], rt=rt)

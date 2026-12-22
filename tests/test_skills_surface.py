@@ -8,6 +8,7 @@ redesign removes.
 re-run this file under python3.
 """
 import glob
+import json
 import os
 import re
 import subprocess
@@ -294,6 +295,28 @@ class TestNewSkills(unittest.TestCase):
                 self.assertIn("MEDIUM", bullet)
                 self.assertIn("regression", bullet)
                 self.assertNotIn("the MEDIUMs worth it", text)
+
+    def test_light_route_weight_first(self):
+        body = read("rr-build").split("**No task in flight:**", 1)[1].split("**`$STATE status", 1)[0]
+        self.assertLess(body.index("$STATE weight"), body.index("/rr-plan"))
+        self.assertIn("start → verify --scope all → close", body)
+        self.assertIn("no plan document", body)
+        self.assertIn("no workers, research or architect questions", body)
+
+    def test_review_tiers_explicit(self):
+        text = read("rr-review")
+        for tier in ("BALANCED", "STRONG"):
+            self.assertIn("model: $($STATE profile --tier %s)" % tier, text)
+        self.assertIn("review waived", read("rr-build"))
+        route = re.search(r"Codex BALANCED: `agent_type: (\w+)`, `fork_turns: none`, "
+                          r"`model: \$\(\$STATE profile --tier BALANCED\)`", text)
+        self.assertIsNotNone(route)
+        for path in glob.glob(os.path.join(ROOT, "profiles", "codex-*.json")):
+            with open(path, encoding="utf-8") as fh:
+                profile = json.load(fh)
+            if "roles" in profile:
+                pinned = profile["roles"].get(route.group(1), {}).get("tier", "BALANCED")
+                self.assertEqual(pinned, "BALANCED", path)
 
     def test_the_reviewer_is_bounded(self):
         """R11 (3): the reviewer runs only the named tests and stops at about 40 tool calls in

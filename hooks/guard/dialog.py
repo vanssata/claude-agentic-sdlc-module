@@ -350,6 +350,10 @@ def state_label_ok(tokens):
     rest = tokens[i + 1:]
     while rest[:1] in (["--root"], ["--runtime"]) and len(rest) >= 2:
         rest = rest[2:]
+    if rest[:1] == ["park"]:
+        return (len(rest) == 7 and rest[1::2] == ["--id", "--by", "--revision"]
+                and bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", rest[2])) and ".." not in rest[2]
+                and bool(rest[4].strip()) and not rest[4].startswith("-") and bool(re.fullmatch("[0-9a-f]{64}", rest[6])))
     if rest[:1] == ["note"]:
         return (len(rest) == 5 and rest[1] in ("bind", "unbind") and bool(NOTE_NAME_RE.fullmatch(rest[2]))
                 and rest[3] == "--sha" and bool(NOTE_SHA_RE.fullmatch(rest[4])))
@@ -711,7 +715,7 @@ def unanswered_offer(ledger, session, tool_use_id, decision_ids):
 GIT_CONSENT_RE = re.compile(
     r"(?:^|[|;&(\n]|\$\()\s*(?:(?:[A-Za-z_][A-Za-z0-9_]*=\S*|env|command|exec|nohup|time|sudo)\s+)*"
     r"git(?:\s+(?:-[Cc]\s+\S+|--?[A-Za-z][\w-]*(?:=\S+)?))*\s+(commit|push)(?=$|[\s|;&)])([^|;&\n)]*)")
-HUMAN_VERB_RE = re.compile(r"(^|\s)(approve|reject)(\s|$)|(^|\s)profile\s+set(\s|$)|"
+HUMAN_VERB_RE = re.compile(r"(^|\s)(approve|reject|park|unpark)(\s|$)|(^|\s)profile\s+set(\s|$)|"
                            r"(^|\s)(verify|review|start)(\s.*)?\s--by(\s|=|$)|(^|\s)note\s+(bind|unbind)(\s|$)")
 DECISION_VERBS = ("show", "settle", "fallback")
 

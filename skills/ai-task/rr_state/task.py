@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 
 from rr_state import fs
 from rr_state import journal
+from rr_state import locks
 from rr_state import runtime as rr_runtime
 
 try:
@@ -77,6 +78,10 @@ def load(root, required=True, claim=None, rt=rr_runtime.Runtime()):
         # Loud on purpose: a corrupt state file must never be silently replaced,
         # because ai-scope-guard's boundaries are derived from it.
         fs.die("%s is unreadable (%s). Inspect it by hand; do not delete it blindly." % (path, exc))
+    if is_v7(data) and data.get("task_id"):
+        tid = valid_task_id(data["task_id"])
+        if os.path.exists(os.path.join(root, ".ai", "state", "parked", tid + ".json")):
+            fs.die("transfer incomplete for %s; retry the interrupted park or unpark before continuing" % tid)
     state = apply_defaults(data)
     # Ownership is taken before the command's own events, so the journal and
     # history both show the handoff ahead of the work it covers.
@@ -102,6 +107,14 @@ def claim_runtime(root, state, rt=rr_runtime.Runtime()):
         # move itself was journaled when it was made, so there is no second event.
         state["handoff"]["pending_to"] = None
         state["handoff"]["pending_since"] = None
+    # Loading precedes validation. A refused command must leave no transfer
+    # in the journal. Save and direct close consume this once, before encoding.
+    if rt.name in rr_runtime.RUNTIMES:
+        old = state.get("owner_session")
+        new = session_owner(rt.name)
+        if (not isinstance(old, dict) or old.get("runtime") != rt.name
+                or (new["id"] and new["id"] != old.get("id"))):
+            state["_session_claim"] = new
     previous = state.get("owner_runtime")
     if rt.name not in rr_runtime.RUNTIMES or previous == rt.name:
         return
@@ -111,11 +124,48 @@ def claim_runtime(root, state, rt=rr_runtime.Runtime()):
     state["owner_runtime"] = rt.name
 
 
-def save(root, state):
+def session_owner(runtime):
+    sid = os.environ.get(rr_runtime.SESSION_ID_ENV.get(runtime, ""), "").strip()
+    return {"runtime": runtime, "id": sid if sid and sid != "unknown" else None, "since": fs.now()}
+
+
+def commit_session(root, state, pending):
+    new = state.pop("_session_claim", None)
+    if not new:
+        return
+    old = state.get("owner_session")
+    if isinstance(old, dict) and old.get("id") and new["id"]:
+        runtime = new["runtime"]
+        journal.emit(root, state, "session_handoff", "%s -> %s" % (old.get("runtime"), runtime),
+                     {"from": old, "to": new}, rt=rr_runtime.Runtime(name=runtime), pending=pending)
+    state["owner_session"] = new
+
+
+@contextlib.contextmanager
+def owner_write(root, state, starting=False):
+    """Recheck the loaded owner after long work, under the same lock as task.md.
+    This lock is reentrant for commands that already hold it, including in SQLite."""
+    with locks.question_lock(fs.task_md_path(root, state)):
+        current = load(root, required=False, claim=False)
+        if starting:
+            if current and current.get("current_stage") != "done":
+                fs.die("another task started in this checkout; resume with /rr-build or use a git worktree")
+        elif (not current or current.get("task_id") != state.get("task_id")
+              or current.get("owner_session") != state.get("owner_session")):
+            fs.die("task or session owner changed during this command; check state.py status before retrying")
+        yield
+
+
+def save(root, state, *, starting=False):
     state["updated_at"] = fs.now()
     path = fs.state_path(root)
     try:
-        fs.write_state(root, state)
+        pending = []
+        with owner_write(root, state, starting):
+            commit_session(root, state, pending)
+            fs.write_state(root, state)
+            for line in pending:
+                journal.append_journal(root, state["task_id"], line)
     except OSError as exc:
         fs.die("cannot write %s (%s) — the state is the contract, so nothing was recorded" % (path, exc))
 

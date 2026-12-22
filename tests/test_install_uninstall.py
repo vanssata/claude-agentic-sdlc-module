@@ -69,6 +69,54 @@ def build_seeded_claude(home):
 
 class Uninstall(ScratchCase):
 
+    def test_legacy_agent_ownership(self):
+        # Rendered by v4.8.0 (8d1948aa) with --target both --plan pro
+        # --codex-plan pro-100 --yes. Only the temporary HOME was replaced.
+        for runtime, plan, name in (("claude", "pro", "ai-discovery.md"),
+                                    ("codex", "pro-100", "ai-discovery.toml")):
+            fixture = read(os.path.join(os.path.dirname(__file__), "fixtures", "install", "v4.8.0", name))
+            for case in ("original", "body", "path", "placeholder", "unknown", "link"):
+                with self.subTest(runtime=runtime, case=case):
+                    root = self.path("legacy", runtime, case)
+                    home = os.path.join(root, "." + runtime)
+                    profile = {"runtime": runtime, "plan": plan,
+                               "plugin_version": "4.7.0" if case == "unknown" else "4.8.0"}
+                    write(os.path.join(home, "riskrails/profile.json"), json.dumps(profile))
+                    rel = "agents/" + name
+                    agent = os.path.join(home, rel)
+                    content = fixture.replace("<HOME>", root)
+                    if case == "body":
+                        content += "\nlocal edit\n"
+                    elif case == "path":
+                        content = content.replace(home, os.path.join(root, runtime))
+                    elif case == "placeholder":
+                        content = content.replace(home, "<HOME>/" + runtime)
+                    if case == "link":
+                        write(os.path.join(home, "local"), content)
+                        os.makedirs(os.path.dirname(agent))
+                        os.symlink("../local", agent)
+                    else:
+                        write(agent, content)
+
+                    env = env_with(HOME=root, RISKRAILS_NOW=CLOCK)
+                    args = ("--uninstall", "--target", runtime, "--yes")
+                    before = files(root)
+                    code, preview = install(*args, "--dry-run", env=env)
+                    self.assertEqual(code, 0, preview)
+                    self.assertEqual(files(root), before)
+                    code, output = install(*args, env=env)
+                    self.assertEqual(code, 0, output)
+                    self.assertEqual(plan_lines(preview), plan_lines(output))
+                    backup = os.path.join(home, "backups", CLOCK[:10], rel)
+                    if case == "original":
+                        self.assertIn("moved: " + rel, output)
+                        self.assertFalse(os.path.lexists(agent))
+                        self.assertEqual(read_bytes(backup), content.encode())
+                    else:
+                        self.assertIn("kept: " + rel, output)
+                        self.assertEqual(read_bytes(agent), content.encode())
+                        self.assertFalse(os.path.lexists(backup))
+
     def test_downgraded_client_can_uninstall_fable(self):
         home = self.path("downgrade")
         client = self.path("tools/claude")

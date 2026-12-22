@@ -1,16 +1,20 @@
 $ state.py --help
 exit 0
 --- stdout
-usage: state.py [-h] [--root ROOT] [--runtime {claude,codex,antigravity}] {step-start,step-done,ask,answer,choice,questions,handoff,profile,weight,event,approve,reject,close,start,steps,worker-brief,pre-review,review-diff,batch,verify,review,status,decision,consent,recall,memory,note,storage} ...
+usage: state.py [-h] [--root ROOT] [--runtime {claude,codex,antigravity}] {doc,step-start,step-done,ask,answer,choice,questions,commit-message,handoff,profile,weight,event,approve,reject,park,unpark,close,start,steps,worker-brief,pre-review,review-diff,batch,verify,review,status,decision,consent,recall,memory,note,storage} ...
 
 Task state for /rr-build — the small, machine-readable record of one task.
 
 positional arguments:
-  {step-start,step-done,ask,answer,choice,questions,handoff,profile,weight,event,approve,reject,close,start,steps,worker-brief,pre-review,review-diff,batch,verify,review,status,decision,consent,recall,memory,note,storage}
+  {doc,step-start,step-done,ask,answer,choice,questions,commit-message,handoff,profile,weight,event,approve,reject,park,unpark,close,start,steps,worker-brief,pre-review,review-diff,batch,verify,review,status,decision,consent,recall,memory,note,storage}
+    doc                 check a new specification
     step-start          mark a step as handed to a worker: it leaves 'steps
                         --ready'
     choice              the workers, research, simplify and architect picks
                         (docs/sdlc/specs/parallel-light-workers.md)
+    commit-message      print the commit body from task.md
+    park                park the active task without changing the worktree
+    unpark              restore a parked task into an empty slot
     worker-brief        a worker's brief: the prefix every step shares, then
                         this step's suffix
     pre-review          0-token checks before a reviewer: lint, typecheck,
@@ -29,6 +33,21 @@ options:
   --root ROOT           project directory (default: search upwards for .ai/)
   --runtime {claude,codex,antigravity}
                         overrides AI_RUNTIME and detection for this call
+--- stderr
+
+$ state.py doc --help
+exit 0
+--- stdout
+usage: state.py doc [-h] --kind {spec} [--research] {check} path
+
+positional arguments:
+  {check}
+  path
+
+options:
+  -h, --help     show this help message and exit
+  --kind {spec}
+  --research
 --- stderr
 
 $ state.py step-start --help
@@ -81,13 +100,14 @@ options:
 $ state.py answer --help
 exit 0
 --- stdout
-usage: state.py answer [-h] [--prose PROSE] [--by BY] [--via {picker,prose,self}] [--topic TOPIC] [assignment ...]
+usage: state.py answer [-h] [--session] [--prose PROSE] [--by BY] [--via {picker,prose,self}] [--topic TOPIC] [assignment ...]
 
 positional arguments:
   assignment
 
 options:
   -h, --help            show this help message and exit
+  --session             relay keyed session preferences from the picker
   --prose PROSE
   --by BY
   --via {picker,prose,self}
@@ -97,18 +117,33 @@ options:
 $ state.py choice --help
 exit 0
 --- stdout
-usage: state.py choice [-h] {show,ask,set} ...
+usage: state.py choice [-h] {session,show,ask,complete,set} ...
 
 positional arguments:
-  {show,ask,set}
-    show          what applies now: each pick with its source, and the cap
-    ask           resolve a pick at a stage: one line, or a keyed question
-                  (CHOICE_ASK Qn)
-    set           record a pick: <kind>=<value> (workers on|off|every,
-                  research on|off, simplify run|skip|done, architect on|off)
+  {session,show,ask,complete,set}
+    session             ask once for this session's preferences
+    show                what applies now: each pick with its source, and the
+                        cap
+    ask                 resolve a pick at a stage: one line, or a keyed
+                        question (CHOICE_ASK Qn)
+    complete            record a completed architect design
+    set                 record a pick: <kind>=<value> (workers on|off|every,
+                        research on|off, simplify run|skip|done, architect
+                        on|off)
 
 options:
-  -h, --help      show this help message and exit
+  -h, --help            show this help message and exit
+--- stderr
+
+$ state.py choice session --help
+exit 0
+--- stdout
+usage: state.py choice session [-h] [--reset | --defer]
+
+options:
+  -h, --help  show this help message and exit
+  --reset     forget this session's preferences
+  --defer     use task questions for unanswered preferences
 --- stderr
 
 $ state.py choice show --help
@@ -125,13 +160,32 @@ options:
 $ state.py choice ask --help
 exit 0
 --- stdout
-usage: state.py choice ask [-h] --kind KIND --stage {intent,spec,plan,build,close} [--topic TOPIC]
+usage: state.py choice ask [-h] --kind KIND --stage {intent,spec,plan,build,close} [--topic TOPIC] [--mode {light,guarded,full,full_irreversible}] [--project-requires-architect] [--novelty {0,1,2}] [--work WORK]
 
 options:
   -h, --help            show this help message and exit
   --kind KIND           workers[,research], research, simplify or architect
   --stage {intent,spec,plan,build,close}
   --topic TOPIC
+  --mode {light,guarded,full,full_irreversible}
+  --project-requires-architect
+                        the project explicitly requires an architect even for
+                        this Codex mode
+  --novelty {0,1,2}
+  --work WORK
+--- stderr
+
+$ state.py choice complete --help
+exit 0
+--- stdout
+usage: state.py choice complete [-h] --topic TOPIC [--stage {intent,spec,plan,build,close}] [--work WORK] --input INPUT
+
+options:
+  -h, --help            show this help message and exit
+  --topic TOPIC
+  --stage {intent,spec,plan,build,close}
+  --work WORK
+  --input INPUT
 --- stderr
 
 $ state.py choice set --help
@@ -162,6 +216,16 @@ options:
   --topic TOPIC
   --by BY
   --format {md,prose,json}
+--- stderr
+
+$ state.py commit-message --help
+exit 0
+--- stdout
+usage: state.py commit-message [-h] [--task-id TASK_ID]
+
+options:
+  -h, --help         show this help message and exit
+  --task-id TASK_ID
 --- stderr
 
 $ state.py handoff --help
@@ -249,20 +313,45 @@ options:
   --why WHY
 --- stderr
 
-$ state.py close --help
+$ state.py park --help
 exit 0
 --- stdout
-usage: state.py close [-h] [--abandon]
+usage: state.py park [-h] --by BY [--id ID] [--revision REVISION]
+
+options:
+  -h, --help           show this help message and exit
+  --by BY
+  --id ID
+  --revision REVISION
+--- stderr
+
+$ state.py unpark --help
+exit 0
+--- stdout
+usage: state.py unpark [-h] --id ID
 
 options:
   -h, --help  show this help message and exit
-  --abandon   archive without the checks
+  --id ID
+--- stderr
+
+$ state.py close --help
+exit 0
+--- stdout
+usage: state.py close [-h] [--abandon] [--commit-command COMMIT_COMMAND]
+
+options:
+  -h, --help            show this help message and exit
+  --abandon             archive without the checks
+  --commit-command COMMIT_COMMAND
+                        exact git commit command to suggest or offer after
+                        successful close
 --- stderr
 
 $ state.py start --help
 exit 0
 --- stdout
-usage: state.py start [-h] [--goal GOAL] [--workflow WORKFLOW] [--files FILES] [--tests TESTS] [--declare DECLARE] [--mode MODE] [--by BY] [--why WHY] [--steps STEPS] [--plan-file PLAN_FILE] [--task-id TASK_ID] [--slug SLUG] [--amend] [--step STEP] [--after AFTER] [--batch] [--no-batch] [--from-topic SLUG] [--choice KIND=VALUE] [--plan-doc PATH|-]
+usage: state.py start [-h] [--goal GOAL] [--workflow WORKFLOW] [--files FILES] [--tests TESTS] [--declare DECLARE] [--mode MODE] [--by BY] [--why WHY] [--steps STEPS] [--plan-file PLAN_FILE] [--task-id TASK_ID] [--slug SLUG] [--check-stale] [--amend] [--human] [--step STEP] [--after AFTER] [--batch] [--no-batch] [--from-topic SLUG] [--choice KIND=VALUE] [--plan-doc PATH|-]
 
 options:
   -h, --help            show this help message and exit
@@ -281,7 +370,9 @@ options:
   --slug SLUG           3-24 characters of [a-z0-9] words joined by '-': the
                         id becomes T-YYYY-MM-DD-HHMM-<slug> (UTC). Default:
                         derived from --goal
+  --check-stale         offer stale choices without starting a task
   --amend
+  --human               attribute added files to the recorded human turn
   --step STEP           with --amend: the one step to widen (--files, --tests,
                         --after)
   --after AFTER         with --amend --step: the steps it now waits for

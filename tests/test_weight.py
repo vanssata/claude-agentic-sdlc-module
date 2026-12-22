@@ -341,6 +341,9 @@ class TestTable(unittest.TestCase):
         policy = json.loads(text)
         self.assertEqual(set(policy["axes"]), set(weight.AXES))
         self.assertEqual(policy["tests"]["max_suite_runs"], 2)
+        self.assertEqual(policy["tests"]["budget"], "time")
+        self.assertEqual(policy["tests"]["suite_seconds_max"], 600)
+        self.assertEqual(policy["tests"]["suite_runs_ceiling"], 20)
         self.assertEqual((policy["review_rounds_max"], policy["remediation_rounds"]), (2, 2))
 
     def test_shipped_batch_section(self):
@@ -364,12 +367,14 @@ class TestTable(unittest.TestCase):
 
     def test_mirror_fresh(self):
         src, md = os.path.join(SHIPPED_DIR, "weight.json"), os.path.join(SHIPPED_DIR, "weight.md")
-        with open(src, "rb") as fh:
-            sha = hashlib.sha256(fh.read()).hexdigest()
+        table = weight.load_policy(os.path.dirname(os.path.dirname(SHIPPED_DIR)))[0]
+        sha = hashlib.sha256(json.dumps(table, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
         with open(md, encoding="utf-8") as fh:
             text = fh.read()
         self.assertIn("sha256: %s" % sha, text, "run: state.py --root skills/ai-init/templates weight --mirror")
-        self.assertEqual(text, weight.mirror(src))
+        self.assertEqual(text, weight.mirror(table))
+        self.assertIn("| by_files (limit 20) |", text)
+        self.assertIn("| one | BALANCED |", weight.mirror(src))
 
 
 class TestOverlay(unittest.TestCase):
@@ -480,6 +485,7 @@ class TestCLI(RunState):
                               "--declare", "domain=0:no money", "--declare", "novelty=0:pattern exists")
         self.assertEqual(done.returncode, 0, done.stderr)
         lines = done.stdout.splitlines()
+        self.assertRegex(lines.pop(), r"^scope: [ +]*[0-9]+ pinned .*tests/")
         self.assertEqual(len(lines), 7)
         self.assertTrue(re.match(r"^W 3 → guarded ", lines[-1]), lines[-1])
 

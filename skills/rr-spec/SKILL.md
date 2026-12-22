@@ -1,6 +1,6 @@
 ---
 name: rr-spec
-description: Turn a rough idea into one file, docs/sdlc/specs/<slug>.md — an `## Intent` section (problem, outcome, affected users and systems, constraints, decisions taken) from a short one-question-at-a-time brainstorm recorded through state.py, then requirements and design from the architect agent on the STRONG tier, checked against the project's constitution, instruction files, skills and ADRs, ending with explicitly flagged concerns (especially contradicting policies). Accepts an existing docs/sdlc/intent/<slug>.md instead of the brainstorm. Use when starting a feature, "write the spec", "let's define what we want", "design this", before any plan or code.
+description: Turn a rough idea into one file, docs/sdlc/specs/<slug>.md — an `## Intent` section (problem, outcome, affected users and systems, constraints, decisions taken) from a short one-question-at-a-time brainstorm recorded through state.py, then requirements and design following the architect dispatch decision, checked against the project's constitution, instruction files, skills and ADRs, ending with explicitly flagged concerns (especially contradicting policies). Accepts an existing docs/sdlc/intent/<slug>.md instead of the brainstorm. Use when starting a feature, "write the spec", "let's define what we want", "design this", before any plan or code.
 argument-hint: <topic or one-line idea> | <path to docs/sdlc/intent/<slug>.md>
 ---
 
@@ -45,17 +45,18 @@ design — and skip to step 3 with it as the intent.
 
 ## 2. Brainstorm, on the record
 
-The brainstorm and the design (§4) run inside the runtime's native plan mode,
+The brainstorm and research run inside the runtime's native plan mode,
 read-only: under Claude Code call `EnterPlanMode` (if the tool is not
 available, ask the human for Shift+Tab or `/plan`); under Codex one line asks
 the human to enter `/plan`, and never claim a plan mode you did not observe.
-The spec file is written after leaving plan mode (§5). Questions are recorded
+Leave plan mode before saving design inputs (§4). Questions are recorded
 live through `state.py` when plan mode lets the command run (the spike leaves
 this open: `docs/plan-mode-spike.md`, M3); otherwise in one batch right after
 leaving it.
 
-At the intent stage, before the first question, record the two picks the
-human owns:
+At intent, in an initialized project run `$STATE choice session` and handle
+the picker as in `/rr-build`. Resolve the two picks below. Reuse session
+answers for research at the spec stage. Keep explicit topic picks.
 
 ```bash
 $STATE choice ask --kind workers,research --stage intent --topic <slug>
@@ -119,15 +120,25 @@ Still in plan mode. At the spec stage ask once more:
 `$STATE choice ask --kind research --stage spec --topic <slug>`; on, the
 readers of `ai/workers.md` §Research gather the facts first.
 
-Before the delegation ask which model designs:
-`$STATE choice ask --kind architect --stage spec --topic <slug>`. It prints
+Leave read-only mode. Flush any deferred questions and answers. Save research in `docs/sdlc/specs/<slug>.facts.md`. For a brainstorm save the draft
+`## Intent` section in the spec before asking. Keep it stable through completion.
+Resolve all questions first. Append `--mode <mode> --novelty <score>` when weighed.
+Before delegation check dispatch and model:
+`$STATE choice ask --kind architect --stage spec --topic <slug>`. Read `ARCHITECT_RUN` first.
+On no, wait for pending answers and ask again, reuse an unchanged design, or design
+in session for Codex outside full mode and novelty 2. Surface any conflicting
+project requirement before dispatch. Only if the project explicitly mandates an
+architect for this task, repeat the Codex mode refusal with
+`--project-requires-architect` and follow that result. Never dispatch with pending questions.
+After resolving a model question ask again for a fresh dispatch decision.
+When resolving a model it prints
 `CHOICE architect=on|off …` (or `CHOICE_ASK Q<n> architect`, or
 `CHOICE_UNRECORDED architect`) and then `ARCHITECT_MODEL on=<model>
 off=<model>`. On `CHOICE_ASK` send its dialog and wait, as in §2. With the
 plan's strongest model equal to STRONG nothing is asked, and unattended under
 `ask` the pick is off.
 
-Delegate to `architect`. On `off`: the STRONG tier
+On yes with a resolved model, delegate to `architect`. On `off`: the STRONG tier
 (`model: $($STATE profile --tier STRONG)` under Claude Code; under Codex the
 agent file's model is the tier). Under Claude Code pass the selected `off=` or
 `on=` model explicitly with effort `high`. On `on` under Codex the agent file pins its model, so
@@ -144,9 +155,14 @@ or an EXPERT trigger from `<home>/riskrails/routing.md` — an irreversible
 data-model or API decision — moves this to the top tier. An EXPERT launch may
 still ask the human for a permission confirmation, also with `on`.
 
+Only after saving a completed architect design record its ARCHITECT_INPUT with
+`$STATE choice complete --topic <slug> --stage spec --input <hash>` (plan uses
+`--stage plan` and the same `--work` if supplied). Skip this without a token,
+after interruption or for session design.
+
 ## 5. Write
 
-Copy the template (§1) to `docs/sdlc/specs/<slug>.md`, creating the folder, replace
+Preserve the draft intent and reuse existing sections when refining. For a new spec apply the template (§1) to `docs/sdlc/specs/<slug>.md`, creating the folder, replace
 `{{TITLE}}` and `{{SLUG}}`. Replace the template's `Intent:` line with:
 
 ```markdown
@@ -163,10 +179,11 @@ the plan)
 `### Decisions taken` from `docs/sdlc/intent/<slug>.questions.md`: each answered
 question with the option chosen, in the order asked. It stops the plan from
 reopening a settled question. Every `file:line` written into the spec is grepped when written. Then fill every template
-section from the architect's output and your policy pass, listing each policy in **Policy
+section from the design and your policy pass, listing each policy in **Policy
 conformance** with one line on how the design honours it.
 
-**Flagged concerns** is mandatory and last: policy against policy, policy
+Include a `## Not in version 1` list of explicit exclusions. Keep new specs to 250 lines
+by default. Leave older specs alone. **Flagged concerns** is mandatory and last: policy against policy, policy
 against intent, requirements that cannot be met, assumptions the intent left
 open, security and data-protection questions. Write `none` only when the list is
 genuinely empty, and say why. Contradictions are never resolved silently.
@@ -174,6 +191,8 @@ genuinely empty, and say why. Contradictions are never resolved silently.
 ## 6. Confirm and hand off
 
 Show **Flagged concerns** first, then the rest; take one round of corrections.
+For a new spec run `$STATE doc check --kind spec docs/sdlc/specs/<slug>.md`
+with `--research` if research ran. Fix all findings before handoff.
 Suggest `git add docs/sdlc/specs/<slug>.md docs/sdlc/intent/<slug>.questions.md`
 and a commit `spec: <title>` — the questions file is the evidence behind the
 decisions. Next: `/rr-plan docs/sdlc/specs/<slug>.md`.

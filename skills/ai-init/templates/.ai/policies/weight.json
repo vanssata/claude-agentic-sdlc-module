@@ -15,6 +15,7 @@
                 "manifests": ["composer.json", "requirements*.txt", "package.json", "pyproject.toml", "Gemfile"]},
     "coverage": {"measure": "tests-map",
                  "code_globs": ["**/*.php", "**/*.py", "**/*.js", "**/*.ts", "**/*.sh"],
+                 "golden_globs": ["tests/fixtures/**", "**/__snapshots__/**", "**/*.golden*"],
                  "test_globs": ["tests/**", "spec/**", "**/*Test.php", "**/*.test.*", "**/*.spec.*", "**/test_*.py"],
                  "map": {}}
   },
@@ -38,7 +39,9 @@
             "steps_advice_over": 8},
   "review_rounds_max": 2,
   "remediation_rounds": 2,
-  "tests": {"max_suite_runs": 2, "timeout_seconds": 1800, "env_retries": 1, "log_max_bytes": 2097152},
+  "docs": {"spec_max_lines": 250},
+  "tasks": {"stale_hours": 4},
+  "tests": {"budget": "time", "suite_seconds_max": 600, "suite_runs_ceiling": 20, "max_suite_runs": 2, "timeout_seconds": 1800, "env_retries": 1, "log_max_bytes": 2097152},
   "batch": {"default": false, "review_rounds_max": 3, "max_suite_runs": 8, "parallel": 3, "tier": "BALANCED"},
   "examples": {
     "light": ["a font or copy change in one template", "a test-only change", "a message-text change"],

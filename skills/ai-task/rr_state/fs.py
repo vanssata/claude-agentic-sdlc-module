@@ -5,11 +5,14 @@ core: session_path, journal_path, _split_files, SLUG_RE, one_line, handoff_path,
 """
 
 import contextlib
+import hashlib
 import json
 import os
 import re
+import stat
 import subprocess
 import sys
+import tempfile
 from datetime import datetime, timezone
 
 try:
@@ -115,6 +118,15 @@ def task_in_db(root, task_id):
     return db_for(root) is not None and dbx(root, "task_known", task_id)
 
 
+def archived_task(root, task_id):
+    con = db_for(root)
+    if con is None:
+        return os.path.exists(os.path.join(logs_dir(root, task_id), "state.json"))
+    with rr_store.exit_on_failure():
+        return con.execute("SELECT 1 FROM tasks WHERE task_id=? AND archived_state IS NOT NULL",
+                           (task_id,)).fetchone() is not None
+
+
 def put_doc(path, text):
     """Store task.md in the database when it lives there; False when `path` is a file."""
     target = doc_target(path)
@@ -174,6 +186,59 @@ def remove_state(root):
         return
     with contextlib.suppress(FileNotFoundError):
         os.remove(os.path.join(root, ".ai", "state", "state.json"))
+
+
+def preference_path(root, runtime, sid):
+    """Keep host IDs out of paths. Never follow a redirected sessions directory."""
+    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}", sid):
+        return None
+    directory = os.path.join(root, ".ai", "state", "sessions")
+    if os.path.realpath(directory) != os.path.join(os.path.realpath(root), ".ai", "state", "sessions"):
+        return None
+    key = hashlib.sha256((runtime + ":" + sid).encode()).hexdigest()
+    return os.path.join(directory, key + ".json")
+
+
+def closing_path(root):
+    # SQLite checkouts keep .ai/state free of task files.
+    parent = "local" if rr_store and rr_store.mode(root)["store"] == "db" else "state"
+    directory = os.path.join(root, ".ai", parent, "sessions")
+    if os.path.realpath(directory) != os.path.join(os.path.realpath(root), ".ai", parent, "sessions"):
+        return None
+    return os.path.join(directory, "closing.json")
+
+
+def read_preferences(path):
+    if not path or os.path.islink(path):
+        return {}
+    try:
+        info = os.stat(path, follow_symlinks=False)
+        if not stat.S_ISREG(info.st_mode) or stat.S_IMODE(info.st_mode) != 0o600 or info.st_size > 8192:
+            return {}
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError, RecursionError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def write_preferences(path, data):
+    """Under question_lock, publish a private sidecar only after Git ignores it."""
+    directory = os.path.dirname(path)
+    ignore = os.path.join(directory, ".gitignore")
+    if not os.path.lexists(ignore):
+        with open(ignore, "x", encoding="utf-8") as fh:
+            fh.write("*\n")
+    if os.path.islink(ignore) or read_text(directory, ".gitignore").strip() != "*":
+        die("sessions/.gitignore must exclude every session record")
+    fd, tmp = tempfile.mkstemp(dir=directory)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, ensure_ascii=False)
+        os.replace(tmp, path)
+    finally:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(tmp)
 
 
 def session_path(root):
@@ -401,3 +466,31 @@ def log_path(root, task_id, name):
 
 def task_md_path(root, state):
     return os.path.join(root, ".ai", "reports", state["task_id"], "task.md")
+
+
+def design_text(root, path):
+    """Read the whole input, never a truncated prefix that could hide a change."""
+    if not os.path.realpath(path).startswith(os.path.realpath(root) + os.sep):
+        die("design input outside project: %s" % path)
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return handle.read()
+    except FileNotFoundError:
+        return None
+    except (OSError, UnicodeError) as exc:
+        die("cannot read design input: %s" % exc)
+
+
+def save_design(path, digest):
+    tmp = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", dir=os.path.dirname(path), delete=False) as handle:
+            tmp = handle.name
+            json.dump({"input": digest, "at": now()}, handle)
+            handle.write("\n")
+        os.replace(tmp, path)
+    except OSError as exc:
+        if tmp:
+            with contextlib.suppress(OSError):
+                os.unlink(tmp)
+        die("cannot record completed design: %s" % exc)

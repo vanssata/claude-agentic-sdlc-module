@@ -211,7 +211,7 @@ class TestExcerpt(unittest.TestCase):
                          [("step", True), ("suite", False)])              # light mode runs no e2e
         self.assertTrue(all(r["log"].startswith("log:.ai/state/logs/") for r in runs))
         self.assertTrue(all(r["command"] for r in runs))
-        self.assertEqual(len(c.seal["verify_runs"]), 2)
+        self.assertEqual(len(c.seal["verify_runs"]), 3)  # includes the successful precheck
 
 
 class TestSealSize(Fixture):
