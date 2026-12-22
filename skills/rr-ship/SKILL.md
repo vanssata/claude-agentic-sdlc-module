@@ -25,7 +25,9 @@ checks. Say what was left unfinished, and stop.
 
 ## 0. Simplify
 
-In every mode, before close, after the review and the last green verify:
+In every mode, after review and the last green verify, run `$STATE choice session`.
+Handle remaining picker questions as in `/rr-build`, then resolve Simplify.
+An offer preference gives no approval or permission to commit.
 
 ```bash
 $STATE choice ask --kind simplify --stage close
@@ -47,14 +49,18 @@ the second line: "has not started" means steps 1–4, "was already started" mean
 
 ## 1. Close
 
-`$STATE close` finishes any open step, re-scores reversibility and domain and
-checks the current tree for a green whole suite and only in-scope changes.
+Check §3 paths. Stage new task files only if authorized.
+Set `command="git commit -m '…' -- <files>"` per §3.
+Run `$STATE close --commit-command "$command"`. Retry unchanged.
+For unstaged new files or invalid labels (one printable line, max 400
+characters), use `$STATE close` and suggest manually. After `closed`
+send the dialog for `offer` or `ask`. For `never` suggest only.
 
 | Exit | Means | Do |
 |---|---|---|
 | 0, `closed` | archived: `task.md` holds the changes and the verdict | §3 |
 | 0, `ready for approval` | full mode: the gate is requested | §2 |
-| 2 `review required` whose text holds `only documents changed since run …` (read this row first) | a green suite, then documents only | `$STATE verify --scope step --files "<doc_tests>" && $STATE verify --scope e2e && $STATE close` — `close` prints the files comma-joined; use its text |
+| 2 `review required` whose text holds `only documents changed since run …` (read this row first) | a green suite, then documents only | `$STATE verify --scope step --files "<doc_tests>" && $STATE verify --scope e2e && $STATE close --commit-command "$command"` (same exceptions) |
 | 2 `review required`, any other reason | light with a red fact, or guarded/full without its review | `/rr-review` |
 | 2 `verify required` | e2e owed, or not on this tree | `$STATE verify --scope all` (or `--scope e2e`, or `--e2e not-applicable "<why>"`) |
 | 4 | a question is pending | show it; §4 |
@@ -78,7 +84,7 @@ operation in their own words with `--confirm "<what it does, naming DROP …>"`.
 
 Approval covers only the presented tree. After edits the human rejects with
 `reject --by "<name>" --why "the tree changed"`. Any rejection is journaled.
-Address it before closing again. Once approved, `$STATE close` archives.
+Address it before closing again. Once approved, repeat §1 to archive.
 
 **Dialog protocol** (`.ai/policies/dialog.json` enabled): on `DIALOG_PENDING D<n>`
 send exactly the printed JSON to AskUserQuestion (`$STATE decision show --json`
@@ -86,18 +92,16 @@ reprints it). Process answers in order. Run picked commands verbatim, once,
 checked against the pick. For each decline, "Keep …" or non-command choice use
 `$STATE decision settle --id D<n>` before continuing.
 If unavailable, `$STATE decision fallback --id D<n> --why "…"` prints terminal
-commands. Inspect picks with `$STATE consent [audit]`. After the task use
-`$STATE decision open --kind commit --command "git commit -m '…' -- <files>" [--command "git push <remote> <branch>"]`.
+commands. Inspect picks with `$STATE consent [audit]`. Reject expired or changed picks.
+For an explicit push use `$STATE decision open --kind commit --command "git push <remote> <branch>"`.
 
 ## 3. The commit message
 
-Summarize `.ai/reports/<task-id>/task.md` without new opinions: changes and
-invariants, suite and e2e commands and results, verdict and unresolved findings
-with reasons, `git revert <commit>` and remaining rollback steps, risks recorded
-or closed by rkey (`state.py memory risks`).
+Use `$STATE commit-message` for the body from task.md (`--task-id <id>` after close).
+Keep it separate from the exact one-line command. Check invariants, rollback
+(`git revert <commit>` and remaining steps) and risks by rkey.
 
-Suggest `git add` for task files and `git commit` with that body. Include
-`.ai/reports/<task-id>/` and in packages mode `.ai/memory/` only where
+Include `.ai/reports/<task-id>/` and in packages mode `.ai/memory/` only where
 `git check-ignore -q <path>` exits 1 per path. Ignored by default, these are
 shared in files-shared-full or after `state.py memory enable --share git`.
 Packages pre-push then requires them. Never merge or deploy. Commit, push
@@ -109,4 +113,4 @@ Exit 4 blocks close until the human answers. Follow `/rr-build` §5.
 
 ## 5. After
 
-Suggest `/clear` before the next task. The record and journal carry decisions.
+Relay `NEXT:` after close. Start a new thread for the next task.

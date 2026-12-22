@@ -1604,6 +1604,15 @@ class TestWorkersCommand(OptionsProject):
         with open(self.path(WORKERS_JSON), encoding="utf-8") as fh:
             return json.load(fh)
 
+    def test_session_defaults_merge(self):
+        self.assertEqual(self.workers("--set", "commit=never", "ask_scope=task", "preselect.workers=on").returncode, 0)
+        self.assertEqual(self.workers("--set", "preselect.simplify=run").returncode, 0)
+        data = self.stored()
+        self.assertEqual(data["preselect"], {"workers": "on", "simplify": "run"})
+        self.assertEqual((data["commit"], data["ask_scope"]), ("never", "task"))
+        self.assertNotEqual(self.workers("--set", "commit=approve").returncode, 0)
+        self.assertEqual(data, self.stored())
+
     def test_show_defaults_and_where_each_value_comes_from(self):
         done = self.workers()
         self.assertEqual((done.returncode, done.stderr), (0, ""))

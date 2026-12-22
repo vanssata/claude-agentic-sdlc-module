@@ -4,6 +4,12 @@ Notable changes to RiskRails (npm package `riskrails`). Format: [Keep a Changelo
 
 ## [Unreleased]
 
+### Changed
+- Fresh projects can skip guarded review for up to 20 changed files when all
+  [verification and risk checks](docs/weight.md#when-guarded-work-can-skip-review)
+  pass. Existing projects keep one review. To opt in, set `modes.guarded.review`
+  to `by_files` in `.ai/policies/weight.project.json`.
+
 ### Removed
 - Retired four agent files (context, release, risk and security) and six templates, reducing `riskrails/ai` from 27 files to 17. Updates preserve local copies. Security reviews now use `## Security` in `ai/agents/reviewer.md`.
 

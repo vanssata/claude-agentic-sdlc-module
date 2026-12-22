@@ -15,8 +15,11 @@ staying as written.
 """
 import os
 import re
+import shlex
+import stat
+import time
 
-from guard.common import (Deny, JqError, abs_path, b_bytes, bytes_b, chomp_all, find_ai_root,
+from guard.common import (Deny, JqError, abs_path, b_bytes, bytes_b, chomp_all, env_b, find_ai_root,
                           herestring_lines, is_file, is_jq_string, jq_iter, jq_raw, jq_tostring,
                           load_json_file, parse_stream, read_lines, text_to_b)
 
@@ -299,7 +302,7 @@ def jq_index_safe(value, key):
 
 
 def read_state(path, body=None):
-    """(step id, task id, allowed, forbidden, reason) as the guard read them: from the file at `path`, or
+    """Scope and its source document from the same snapshot at `path`, or
     from `body`, the bytes of the database's `state` slot."""
     loaded = load_json_file(path) if body is None else parse_stream(body.decode("utf-8", "replace"))
     text = []
@@ -324,7 +327,8 @@ def read_state(path, body=None):
             forbidden += line[2:] + "\n"
         elif line == "r":
             in_reason = True
-    return step_id, task_id, chomp_all(allowed), chomp_all(forbidden), chomp_all(reason)
+    doc = next((d for d in (loaded[0] if loaded else ()) if isinstance(d, dict)), {})
+    return step_id, task_id, chomp_all(allowed), chomp_all(forbidden), chomp_all(reason), doc
 
 
 # ------------------------------------------------------------------ per-step scope (WP2)
@@ -344,10 +348,8 @@ def _to_b(value):
     return value
 
 
-def _state_doc(state, body):
-    """(task id, open steps) as bstr, from the file or the `state` slot's body; (None, []) when unreadable."""
-    loaded = load_json_file(state) if body is None else parse_stream(body.decode("utf-8", "replace"))
-    doc = next((d for d in (loaded[0] if loaded is not None else ()) if isinstance(d, dict)), {})
+def _state_doc(doc):
+    """(task id, open steps) as bstr."""
     steps = doc.get("steps")
     steps = [_to_b(s) for s in steps if isinstance(s, dict) and isinstance(s.get("id"), str)
              and s.get("status") != "done"] if isinstance(steps, list) else []
@@ -378,11 +380,35 @@ def _bound_step(root, agent_id, task, steps, dispatched):
                % (task, rel, ", ".join(s["id"] for s in dispatched)))
 
 
-def _check_bound(ctx, root, state, body):
+def _amend_hint(payload, rel, primary, step=None):
+    # --files splits on commas, strips leading pluses and treats entries as globs.
+    # A shell quote alone cannot make such a path a literal scope entry.
+    if (not rel or rel.startswith(("/", "+")) or rel != rel.strip() or ".." in rel.split("/")
+            or any(c in rel for c in ",*?[]()\\\r\n\t")):
+        return ""
+    # target_paths splits embedded newlines. Never suggest adding a fragment.
+    keys = ("file_path", "notebook_path", "path", "Path", "TargetFile", "AbsolutePath")
+    for event in payload.values:
+        if not isinstance(event, dict):
+            continue
+        args = event["toolCall"].get("args") if payload.is_antigravity else event.get("tool_input")
+        if not isinstance(args, dict):
+            continue
+        edits = args.get("edits")
+        for item in [args] + (edits if isinstance(edits, list) else []):
+            if isinstance(item, dict) and any(isinstance(item.get(k), str) and "\n" in item[k] for k in keys):
+                return ""
+    # Antigravity can find the task via AI_PROJECT_ROOT from another worktree.
+    project = " --root " + shlex.quote(primary) if payload.is_antigravity else ""
+    target = " --step " + shlex.quote(step) if step else ""
+    return '\nTo add it: state.py%s start --amend%s --files %s --why "<why>"' % (project, target, shlex.quote("+" + rel))
+
+
+def _check_bound(ctx, root, doc, targets, primary):
     """Per-step scope for a subagent: True when handled (allowed), False to fall through to the
     task-wide check (no dispatched step); raises Deny otherwise."""
     p = ctx.payload
-    task, steps = _state_doc(state, body)
+    task, steps = _state_doc(doc)
     dispatched = [s for s in steps if s.get("started_at")]     # as guard/step_bind.py dispatched()
     if not dispatched:
         return False
@@ -393,11 +419,7 @@ def _check_bound(ctx, root, state, body):
     def hit(rel, patterns):
         return any(glob.match(rel, x) or glob.match(rel, x.rstrip("/") + "/*") for x in patterns)
 
-    for f in p.target_paths():
-        if not f:
-            continue
-        a = abs_path(f, p.cwd)
-        rel = a[len(root) + 1:] if a.startswith(root + "/") else a
+    for rel in targets:
         if hit(rel, allowed):
             continue
         owners = [s["id"] for s in steps if s is not step and hit(rel, _step_files(s))]
@@ -410,11 +432,115 @@ def _check_bound(ctx, root, state, body):
         raise Deny(_SCR + "%s is outside step %s of task %s.\n\n"
                    "Allowed for this step:\n%s\nStop implementing, report SCOPE_CHANGE_REQUIRED with the reason this "
                    "file is needed, and let the planner amend the step. See .ai/policies/safety.md."
-                   % (rel, step["id"], task, listed))
+                   % (rel, step["id"], task, listed) + _amend_hint(p, rel, primary, step["id"]))
     return True
 
 
 # ------------------------------------------------------------------ the check
+
+_PROJECT_SCRATCH = ".ai/local/scratch/"
+_LIVE = {".git", ".ai", ".claude", ".codex", ".agents", "vendor", "node_modules"}
+
+
+def scratch_policy(root):
+    """Missing policy uses the shipped defaults. Unreadable policies grant nothing."""
+    path = root + "/.ai/policies/scope.json"
+    try:
+        policy = os.lstat(b_bytes(path))
+    except FileNotFoundError:
+        return True, [_PROJECT_SCRATCH], True
+    except OSError:
+        return False, [], True
+    if not stat.S_ISREG(policy.st_mode):
+        return False, [], True
+    loaded = load_json_file(path)
+    if loaded and loaded[1] and len(loaded[0]) == 1 and isinstance(loaded[0][0], dict):
+        binding = loaded[0][0].get("session_binding") != "off"
+        config = loaded[0][0].get("scratch", {})
+        if isinstance(config, dict):
+            dirs = config.get("project_dirs", [_PROJECT_SCRATCH])
+            if isinstance(dirs, list) and all(isinstance(d, str) for d in dirs):
+                return config.get("temp", True) is True, [text_to_b(d) for d in dirs], binding
+        return False, [], binding
+    return False, [], True
+
+
+def _real(path):
+    return bytes_b(os.path.realpath(b_bytes(path), strict=getattr(os.path, "ALLOW_MISSING", False)))
+
+
+def _under(path, directory):
+    """A descendant at a component boundary, including the filesystem root."""
+    return path != directory and path.startswith(directory.rstrip("/") + "/")
+
+
+def scratch_hint(root):
+    """Prefer a private subdirectory of a standard temp root outside the checkout."""
+    if scratch_policy(root)[0]:
+        try:
+            project = _real(root)
+            for base in ("/tmp", "/var/tmp"):
+                directory = _real(base)
+                if directory not in ("/", project) and not _under(directory, project) and not _under(base, root):
+                    return base + "/"
+        except (OSError, RuntimeError, ValueError):
+            pass
+    return None
+
+
+def _project_scratch(root, rel, dirs, deadline):
+    # Git checks the spelling supplied to it. Never let an ignored symlink
+    # stand in for its destination, or a declaration cover a live subtree.
+    parts = rel.split("/")
+    if rel.startswith(_PROJECT_SCRATCH):
+        parts = parts[3:]
+    if _LIVE.intersection(parts):
+        return False
+    for directory in dirs:
+        prefix = directory.rstrip("/")
+        if {"", ".", ".."}.intersection(prefix.split("/")) or not rel.startswith(prefix + "/"):
+            continue
+        from guard.git import git_out  # pylint: disable=import-outside-toplevel
+        remaining = deadline - time.monotonic()
+        return remaining > 0 and git_out(root, "check-ignore", "-q", "--", b_bytes(rel), timeout=remaining)[1]
+    return False
+
+
+def _scratch(root, primary, target, policy, check_forbidden):
+    temp, dirs, deadline = policy
+    try:
+        logical = os.path.normpath(target)
+        inside = _under(logical, root)
+        if not inside and (not temp or _under(target, root)):
+            return False
+        project = _real(root)
+        resolved = _real(target)
+        if inside:
+            rel = logical[len(root.rstrip("/")) + 1:]
+            # Only a single, canonical project name may receive Git's answer.
+            if resolved != os.path.join(project, rel) or ".." in target.split("/"):
+                return False
+            if logical != target or root == "/":
+                check_forbidden(rel)
+            return _project_scratch(root, rel, dirs, deadline)
+        if resolved == project or _under(resolved, project):
+            return False
+        if primary != root:
+            # A linked checkout and its task's primary tree may both be under /tmp.
+            origin = _real(primary)
+            if _under(logical, primary) or resolved == origin or _under(resolved, origin):
+                return False
+        for base in ("/tmp", "/var/tmp", env_b("TMPDIR")):
+            if not base.startswith("/"):
+                continue
+            directory = _real(base)
+            if directory != "/" and _under(resolved, directory):
+                check_forbidden(resolved)
+                return True
+    except (OSError, RuntimeError, ValueError):
+        return False
+    return False
+
 
 def linked_root(cwd, primary):
     """Use a linked checkout only when Git confirms the primary repository."""
@@ -424,6 +550,24 @@ def linked_root(cwd, primary):
     if ok and len(parts) == 2 and os.path.realpath(b_bytes(parts[0])) == os.path.realpath(b_bytes(primary + "/.git")):
         return parts[1]
     return primary
+
+
+def foreign_session(ctx, doc):
+    owner = doc.get("owner_session")
+    if not isinstance(owner, dict) or owner.get("runtime") not in ("claude", "codex"):
+        return False
+    if doc.get("owner_runtime") and doc["owner_runtime"] != owner["runtime"]:
+        return False  # Explicit runtime handoff, receiver has yet to claim a session.
+    p = ctx.payload
+    if p.is_antigravity or len(p.values) != 1 or not isinstance(p.values[0], dict):
+        return False
+    raw = p.values[0]
+    for sid in (owner.get("id"), raw.get("session_id")):
+        if not is_jq_string(sid) or sid.strip() in ("", "unknown"):
+            return False
+    from guard import dialog  # pylint: disable=import-outside-toplevel
+    runtime = dialog.payload_runtime(raw, os.fsdecode(b_bytes(ctx.hook_dir)))
+    return (runtime, raw["session_id"]) != (owner["runtime"], owner["id"])
 
 
 def check(ctx):
@@ -444,13 +588,12 @@ def check(ctx):
         if row is None:
             return
         body = row[0]
-    step_id, task_id, allowed, forbidden, reason = read_state(state, body)
+    step_id, task_id, allowed, forbidden, reason, doc = read_state(state, body)
     if not step_id:
         return
+    primary = root
     if p.is_antigravity and os.environ.get("AI_PROJECT_ROOT"):
         root = linked_root(p.cwd, root)
-    if p.agent_id and _check_bound(ctx, root, state, body):
-        return
     glob = Glob(ctx.loc)
 
     def match_glob(subject, patterns):
@@ -461,11 +604,7 @@ def check(ctx):
                 return pattern
         return None
 
-    for f in p.target_paths():
-        if not f:
-            continue
-        a = abs_path(f, p.cwd)
-        rel = a[len(root) + 1:] if a.startswith(root + "/") else a
+    def check_forbidden(rel):
         if forbidden:
             hit = match_glob(rel, forbidden)
             if hit is not None:
@@ -474,6 +613,33 @@ def check(ctx):
                            "Do not edit it. If the step genuinely cannot be completed without this file, stop\n"
                            "and report SCOPE_CHANGE_REQUIRED so the plan is amended and re-approved."
                            % (rel, step_id, task_id, hit, reason))
+
+    temp, dirs, binding = scratch_policy(primary)
+
+    def scoped_targets():
+        # A patch can name many files. Give all Git lookups one two-second budget.
+        policy = (temp, dirs, time.monotonic() + 2)
+        for f in p.target_paths():
+            if not f:
+                continue
+            a = abs_path(f, p.cwd)
+            rel = a[len(root) + 1:] if a.startswith(root + "/") else a
+            check_forbidden(rel)
+            if not _scratch(root, primary, a, policy, check_forbidden):
+                yield rel
+
+    targets = scoped_targets()
+    if binding and foreign_session(ctx, doc):
+        # Exhaust the patch so explicit prohibitions keep priority on every target.
+        ordinary = list(targets)
+        if ordinary:
+            raise Deny(_SCR + "%s: task %s belongs to another session (%s). Only scratch writes are allowed. "
+                       "Resume the task with /rr-build or use a separate git worktree."
+                       % (ordinary[0], task_id, doc["owner_session"]["runtime"]))
+        return
+    if p.agent_id and _check_bound(ctx, root, doc, targets, primary):
+        return
+    for rel in targets:
         if allowed and match_glob(rel, allowed) is None:
             words = [w for w in allowed.replace("\t", " ").replace("\n", " ").split(" ") if w]
             listed = []
@@ -485,7 +651,7 @@ def check(ctx):
                        "Stop implementing, report SCOPE_CHANGE_REQUIRED with the reason this file is\n"
                        "needed, and let the planner amend the step. Widening scope silently is what this\n"
                        "guard exists to prevent. See .ai/policies/safety.md."
-                       % (rel, step_id, task_id, lines))
+                       % (rel, step_id, task_id, lines) + _amend_hint(p, rel, primary))
 
 
 def glob_strip_spaces(pattern, loc):

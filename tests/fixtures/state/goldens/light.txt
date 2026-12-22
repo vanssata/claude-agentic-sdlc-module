@@ -30,7 +30,7 @@ $ state.py --root <ROOT> start --goal 'tweak the widget' --workflow feature --fi
 exit 1
 --- stdout
 --- stderr
-state.py: task <ID1> is in flight: finish it with 'state.py close' (or 'close --abandon'), or widen it with 'state.py start --amend --files "+a" --why "…"'
+state.py: task <ID1> is in flight: resume it with /rr-build or start a separate task in another checkout or git worktree. Finish it with 'state.py close', widen it with 'state.py start --amend' or park it from your terminal with 'state.py park --by <name>'.
 
 $ state.py --root <ROOT> status
 exit 0
@@ -43,7 +43,7 @@ axes: scope 0 behaviour 0 reversibility 0 domain 0 novelty 0 coverage 0
 stage: build · next: edit, then 'state.py verify --scope all', then 'state.py close'
 steps: one scope
 files: 2 in scope — src/widget.py, tests/test_widget.py
-verify: suite not_run · runs 0/2 · e2e not_run
+verify: suite not_run · suite time used: 0s of 600s · runs 0 of 20 · e2e not_run
 facts: (a) RED — no whole-suite 'verify --scope suite|all' has run
        (b) green — 0 changed files, all in the task's files
 review: not_started (0 of 2) · tier -
@@ -77,7 +77,8 @@ exit 0
     "status": "not_run",
     "e2e": "not_run",
     "suite_runs": 0,
-    "runs": []
+    "runs": [],
+    "suite_seconds": 0
   },
   "review": {
     "status": "not_started",
@@ -214,7 +215,7 @@ $ state.py --root <ROOT> event no_such_event
 exit 1
 --- stdout
 --- stderr
-state.py: unknown event type 'no_such_event' (have: task_started, stage_started, tier_set, tier_raised, plan_registered, scope_change, step_started, step_done, field_set, question_asked, question_answered, gate_requested, gate_approved, gate_rejected, note, handoff_written, runtime_handoff, model_fallback, missed_reroute, schema_migrated, task_closed, findings_closed, review_budget_refused, human_set, weight_set, weight_raised, mode_set, verify_run, review_verdict, decision_opened, consent_recorded, consent_used, consent_voided, decision_declined, decision_settled, decision_fallback, plan_drift, risk_recorded, batch_set, review_budget_lifted, choice_set, pre_review)
+state.py: unknown event type 'no_such_event' (have: task_started, stage_started, tier_set, tier_raised, plan_registered, scope_change, scope_pins, step_started, step_done, field_set, question_asked, question_answered, gate_requested, gate_approved, gate_rejected, note, handoff_written, runtime_handoff, session_handoff, model_fallback, missed_reroute, schema_migrated, task_closed, findings_closed, review_budget_refused, human_set, weight_set, weight_raised, mode_set, verify_run, review_verdict, review_waived, decision_opened, consent_recorded, consent_used, consent_voided, decision_declined, decision_settled, decision_fallback, plan_drift, risk_recorded, batch_set, review_budget_lifted, choice_set, pre_review)
 
 $ state.py --root <ROOT> ask 'Which cache key?' --option 'A: per locale' --option 'B: global' --recommend A --context src/widget.py:1
 exit 0
@@ -315,6 +316,7 @@ exit 0
 Goal: tweak the widget
 Next: edit, then 'state.py verify --scope all', then 'state.py close'   ← resume point (step task: src/widget.py, tests/test_widget.py)
 Pending questions: none
+suite time used: 0s of 600s · runs 0 of 20
 ## Decisions (latest 3)
 - none
 ## Rejected (latest 3)
@@ -362,22 +364,28 @@ log: .ai/state/logs/<ID1>/step-1.log
 $ state.py --root <ROOT> verify --scope all
 exit 1
 --- stdout
-suite run 2: exit 1 <DURATION>
+step run 2: exit 0 <DURATION>
+command: sh -c 'test ! -e "$GOLDEN_FLAGS/stepred"' tests/test_widget.py
+log: .ai/state/logs/<ID1>/step-2.log
+suite run 3: exit 1 <DURATION>
 command: sh -c 'test ! -e "$GOLDEN_FLAGS/red"' {files}
-log: .ai/state/logs/<ID1>/suite-2.log
+log: .ai/state/logs/<ID1>/suite-3.log
 e2e: not run — the suite is red
-suite runs used: 1 of 2
+suite time used: 0s of 600s · runs 1 of 20
 --- stderr
 
 # flag red off
 $ state.py --root <ROOT> verify --scope all
 exit 0
 --- stdout
-suite run 3: exit 0 <DURATION>
+step run 4: exit 0 <DURATION>
+command: sh -c 'test ! -e "$GOLDEN_FLAGS/stepred"' tests/test_widget.py
+log: .ai/state/logs/<ID1>/step-4.log
+suite run 5: exit 0 <DURATION>
 command: sh -c 'test ! -e "$GOLDEN_FLAGS/red"' {files}
-log: .ai/state/logs/<ID1>/suite-3.log
+log: .ai/state/logs/<ID1>/suite-5.log
 e2e: not required in light mode
-suite runs used: 2 of 2
+suite time used: 0s of 600s · runs 2 of 20
 --- stderr
 
 $ state.py --root <ROOT> status
@@ -391,8 +399,8 @@ axes: scope 0 behaviour 0 reversibility 0 domain 0 novelty 0 coverage 0
 stage: verify · next: edit, then 'state.py verify --scope all', then 'state.py close'
 steps: one scope
 files: 2 in scope — src/widget.py, tests/test_widget.py
-verify: suite passing · runs 2/2 · e2e not_required
-facts: (a) green — suite green on <TREE9> (run 3)
+verify: suite passing · suite time used: 0s of 600s · runs 2 of 20 · e2e not_required
+facts: (a) green — suite green on <TREE9> (run 5)
        (b) green — 1 changed files, all in the task's files
 review: not_started (0 of 2) · tier -
 gate: none in light mode
@@ -413,6 +421,7 @@ exit 0
 --- stdout
 <ID1> closed (light): .ai/reports/<ID1>/task.md
 state: .ai/state/logs/<ID1>/state.json
+NEXT: a new thread for the next task — /clear (Claude Code), a new thread (Codex)
 --- stderr
 
 $ state.py --root <ROOT> status
@@ -439,17 +448,20 @@ e2e_command: sh -c 'test ! -e "$GOLDEN_FLAGS/e2ered"'
 {"ts": "<TS>", "task": "<ID1>", "event": "task_started", "actor": "agent", "runtime": "claude", "stage": "implementation", "detail": "tweak the widget", "data": {"goal": "tweak the widget", "workflow": "feature", "mode": "light", "schema": 7}}
 {"ts": "<TS>", "task": "<ID1>", "event": "weight_set", "actor": "agent", "runtime": "claude", "stage": "implementation", "detail": "W 0 → light", "data": {"w": 0, "mode": "light", "axes": {"scope": 0, "behaviour": 0, "reversibility": 0, "domain": 0, "novelty": 0, "coverage": 0}, "hints": [], "unknown": []}}
 {"ts": "<TS>", "task": "<ID1>", "event": "tier_set", "actor": "agent", "runtime": "claude", "stage": "implementation", "detail": "T2 (mode light, compat)", "data": {"tier": "T2", "mode": "light", "w": 0}}
-{"ts": "<TS>", "task": "<ID1>", "event": "handoff_written", "actor": "agent", "runtime": "claude", "stage": "implementation", "detail": "start", "data": {"reason": "start", "lines": 12}}
+{"ts": "<TS>", "task": "<ID1>", "event": "handoff_written", "actor": "agent", "runtime": "claude", "stage": "implementation", "detail": "start", "data": {"reason": "start", "lines": 13}}
 {"ts": "<TS>", "task": "<ID1>", "event": "note", "actor": "agent", "runtime": "claude", "stage": "implementation", "detail": "a note for the journal", "data": {"k": 1}}
 {"ts": "<TS>", "task": "<ID1>", "event": "question_asked", "actor": "agent", "runtime": "claude", "stage": "implementation", "detail": "Q1: Which cache key?", "data": {"id": "Q1", "options": ["A", "B"], "recommended": "A", "gate": null}}
-{"ts": "<TS>", "task": "<ID1>", "event": "handoff_written", "actor": "agent", "runtime": "claude", "stage": "implementation", "detail": "stage", "data": {"reason": "stage", "lines": 12}}
+{"ts": "<TS>", "task": "<ID1>", "event": "handoff_written", "actor": "agent", "runtime": "claude", "stage": "implementation", "detail": "stage", "data": {"reason": "stage", "lines": 13}}
 {"ts": "<TS>", "task": "<ID1>", "event": "question_answered", "actor": "agent", "runtime": "claude", "stage": "implementation", "detail": "Q1 = A", "data": {"id": "Q1", "choice": "A", "text": null, "via": "prose", "by": "ivan"}}
-{"ts": "<TS>", "task": "<ID1>", "event": "handoff_written", "actor": "agent", "runtime": "claude", "stage": "implementation", "detail": "stage", "data": {"reason": "stage", "lines": 12}}
-{"ts": "<TS>", "task": "<ID1>", "event": "handoff_written", "actor": "agent", "runtime": "claude", "stage": "implementation", "detail": "manual", "data": {"reason": "manual", "lines": 12}}
+{"ts": "<TS>", "task": "<ID1>", "event": "handoff_written", "actor": "agent", "runtime": "claude", "stage": "implementation", "detail": "stage", "data": {"reason": "stage", "lines": 13}}
+{"ts": "<TS>", "task": "<ID1>", "event": "handoff_written", "actor": "agent", "runtime": "claude", "stage": "implementation", "detail": "manual", "data": {"reason": "manual", "lines": 13}}
 {"ts": "<TS>", "task": "<ID1>", "event": "verify_run", "actor": "agent", "runtime": "claude", "stage": "implementation", "detail": "step run 1: exit 0", "data": {"n": 1, "scope": "step", "exit": 0, "tree": "<TREE40>", "log": ".ai/state/logs/<ID1>/step-1.log", "expected_fail": false}}
-{"ts": "<TS>", "task": "<ID1>", "event": "verify_run", "actor": "agent", "runtime": "claude", "stage": "implementation", "detail": "suite run 2: exit 1", "data": {"n": 2, "scope": "suite", "exit": 1, "tree": "<TREE40>", "log": ".ai/state/logs/<ID1>/suite-2.log", "expected_fail": false}}
-{"ts": "<TS>", "task": "<ID1>", "event": "verify_run", "actor": "agent", "runtime": "claude", "stage": "implementation", "detail": "suite run 3: exit 0", "data": {"n": 3, "scope": "suite", "exit": 0, "tree": "<TREE40>", "log": ".ai/state/logs/<ID1>/suite-3.log", "expected_fail": false}}
-{"ts": "<TS>", "task": "<ID1>", "event": "handoff_written", "actor": "agent", "runtime": "claude", "stage": "implementation", "detail": "verify", "data": {"reason": "verify", "lines": 12}}
+{"ts": "<TS>", "task": "<ID1>", "event": "verify_run", "actor": "agent", "runtime": "claude", "stage": "implementation", "detail": "step run 2: exit 0", "data": {"n": 2, "scope": "step", "exit": 0, "tree": "<TREE40>", "log": ".ai/state/logs/<ID1>/step-2.log", "expected_fail": false}}
+{"ts": "<TS>", "task": "<ID1>", "event": "verify_run", "actor": "agent", "runtime": "claude", "stage": "implementation", "detail": "suite run 3: exit 1", "data": {"n": 3, "scope": "suite", "exit": 1, "tree": "<TREE40>", "log": ".ai/state/logs/<ID1>/suite-3.log", "expected_fail": false}}
+{"ts": "<TS>", "task": "<ID1>", "event": "handoff_written", "actor": "agent", "runtime": "claude", "stage": "implementation", "detail": "verify", "data": {"reason": "verify", "lines": 13}}
+{"ts": "<TS>", "task": "<ID1>", "event": "verify_run", "actor": "agent", "runtime": "claude", "stage": "implementation", "detail": "step run 4: exit 0", "data": {"n": 4, "scope": "step", "exit": 0, "tree": "<TREE40>", "log": ".ai/state/logs/<ID1>/step-4.log", "expected_fail": false}}
+{"ts": "<TS>", "task": "<ID1>", "event": "verify_run", "actor": "agent", "runtime": "claude", "stage": "implementation", "detail": "suite run 5: exit 0", "data": {"n": 5, "scope": "suite", "exit": 0, "tree": "<TREE40>", "log": ".ai/state/logs/<ID1>/suite-5.log", "expected_fail": false}}
+{"ts": "<TS>", "task": "<ID1>", "event": "handoff_written", "actor": "agent", "runtime": "claude", "stage": "implementation", "detail": "verify", "data": {"reason": "verify", "lines": 13}}
 {"ts": "<TS>", "task": "<ID1>", "event": "task_closed", "actor": "agent", "runtime": "claude", "stage": "done", "detail": "", "data": {"abandoned": false, "mode": "light", "w": 0}}
 === .ai/reports/<ID1>/task.md
 # <ID1> — tweak the widget
@@ -491,10 +503,12 @@ X. Other — answer as `X: <text>`
 | n | scope | exit | tree | log | expected_fail |
 |---|---|---|---|---|---|
 | 1 | step | 0 | <TREE9> | .ai/state/logs/<ID1>/step-1.log | no |
-| 2 | suite | 1 | <TREE9> | .ai/state/logs/<ID1>/suite-2.log | no |
-| 3 | suite | 0 | <TREE9> | .ai/state/logs/<ID1>/suite-3.log | no |
+| 2 | step | 0 | <TREE9> | .ai/state/logs/<ID1>/step-2.log | no |
+| 3 | suite | 1 | <TREE9> | .ai/state/logs/<ID1>/suite-3.log | no |
+| 4 | step | 0 | <TREE9> | .ai/state/logs/<ID1>/step-4.log | no |
+| 5 | suite | 0 | <TREE9> | .ai/state/logs/<ID1>/suite-5.log | no |
 
-suite passing · e2e not_required · suite runs 2
+suite passing · e2e not_required · suite time used: 0s of 600s · runs 2 of 20
 
 ## Review
 
@@ -511,10 +525,10 @@ none yet
 ## Verdict
 
 close: closed
-facts: (a) green — suite green on <TREE9> (run 3) · (b) green — 1 changed files, all in the task's files
+facts: (a) green — suite green on <TREE9> (run 5) · (b) green — 1 changed files, all in the task's files
 gate: none
 confirm: none
-handoffs: 5 · suite runs: 2 · review passes: 0
+handoffs: 6 · suite runs: 2 · review passes: 0
 === .ai/state/logs/.gitignore
 *
 === .ai/state/logs/<ID1>/state.json
@@ -585,6 +599,11 @@ handoffs: 5 · suite runs: 2 · review passes: 0
   },
   "gate": null,
   "owner_runtime": "claude",
+  "owner_session": {
+    "runtime": "claude",
+    "id": null,
+    "since": "<TS>"
+  },
   "created": "<TS>",
   "created_at": "<TS>",
   "history": [
@@ -621,12 +640,22 @@ handoffs: 5 · suite runs: 2 · review passes: 0
     {
       "at": "<TS>",
       "event": "verify_run",
-      "detail": "suite run 2: exit 1"
+      "detail": "step run 2: exit 0"
     },
     {
       "at": "<TS>",
       "event": "verify_run",
-      "detail": "suite run 3: exit 0"
+      "detail": "suite run 3: exit 1"
+    },
+    {
+      "at": "<TS>",
+      "event": "verify_run",
+      "detail": "step run 4: exit 0"
+    },
+    {
+      "at": "<TS>",
+      "event": "verify_run",
+      "detail": "suite run 5: exit 0"
     },
     {
       "at": "<TS>",
@@ -691,11 +720,30 @@ handoffs: 5 · suite runs: 2 · review passes: 0
       },
       {
         "n": 2,
+        "scope": "step",
+        "exit": 0,
+        "tree": "<TREE40>",
+        "tree_moved": false,
+        "log": ".ai/state/logs/<ID1>/step-2.log",
+        "ts": "<TS>",
+        "expected_fail": false,
+        "runtime": "claude",
+        "command": "sh -c 'test ! -e \"$GOLDEN_FLAGS/stepred\"' tests/test_widget.py",
+        "duration_s": 0,
+        "after_fix": null,
+        "files": [
+          "tests/test_widget.py"
+        ],
+        "step_id": "task",
+        "revision": "e459c05df403adf08feac759ed43e7fde98a8253c6674e0764668a3353b9081a"
+      },
+      {
+        "n": 3,
         "scope": "suite",
         "exit": 1,
         "tree": "<TREE40>",
         "tree_moved": false,
-        "log": ".ai/state/logs/<ID1>/suite-2.log",
+        "log": ".ai/state/logs/<ID1>/suite-3.log",
         "ts": "<TS>",
         "expected_fail": false,
         "runtime": "claude",
@@ -705,12 +753,31 @@ handoffs: 5 · suite runs: 2 · review passes: 0
         "files": []
       },
       {
-        "n": 3,
+        "n": 4,
+        "scope": "step",
+        "exit": 0,
+        "tree": "<TREE40>",
+        "tree_moved": false,
+        "log": ".ai/state/logs/<ID1>/step-4.log",
+        "ts": "<TS>",
+        "expected_fail": false,
+        "runtime": "claude",
+        "command": "sh -c 'test ! -e \"$GOLDEN_FLAGS/stepred\"' tests/test_widget.py",
+        "duration_s": 0,
+        "after_fix": null,
+        "files": [
+          "tests/test_widget.py"
+        ],
+        "step_id": "task",
+        "revision": "e459c05df403adf08feac759ed43e7fde98a8253c6674e0764668a3353b9081a"
+      },
+      {
+        "n": 5,
         "scope": "suite",
         "exit": 0,
         "tree": "<TREE40>",
         "tree_moved": false,
-        "log": ".ai/state/logs/<ID1>/suite-3.log",
+        "log": ".ai/state/logs/<ID1>/suite-5.log",
         "ts": "<TS>",
         "expected_fail": false,
         "runtime": "claude",
@@ -756,7 +823,7 @@ handoffs: 5 · suite runs: 2 · review passes: 0
   "facts": {
     "a": [
       true,
-      "suite green on <TREE9> (run 3)"
+      "suite green on <TREE9> (run 5)"
     ],
     "b": [
       true,
@@ -778,5 +845,11 @@ handoffs: 5 · suite runs: 2 · review passes: 0
   "closed_at": "<TS>"
 }
 === .ai/state/logs/<ID1>/step-1.log
-=== .ai/state/logs/<ID1>/suite-2.log
+=== .ai/state/logs/<ID1>/step-2.log
+=== .ai/state/logs/<ID1>/step-4.log
 === .ai/state/logs/<ID1>/suite-3.log
+=== .ai/state/logs/<ID1>/suite-5.log
+=== .ai/state/sessions/.gitignore
+*
+=== .ai/state/sessions/closing.json
+{"project": "<ROOT>", "task_id": "<ID1>", "mode": "light", "closed_at": "<TS>"}

@@ -47,6 +47,7 @@ def site_start(p):
 
 
 def site_verify(p):
+    p.write(".ai/policies/weight.project.json", '{"tests":{"budget":"count"}}')
     p.start()
     for _ in range(2):
         p.ok("verify", "--scope", "suite")
@@ -188,6 +189,7 @@ class TestDialogFirst(unittest.TestCase):
         """Under AI_UNATTENDED no dialog is on and the human route passes; the budgets' no-`--by` text is today's."""
         p = tas.DialogProject()
         self.addCleanup(p.close)
+        p.write(".ai/policies/weight.project.json", '{"tests":{"budget":"count"}}')
         p.start()
         for _ in range(2):
             p.ok("verify", "--scope", "suite")

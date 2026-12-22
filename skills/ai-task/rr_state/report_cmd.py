@@ -9,6 +9,7 @@ import os
 import sys
 
 from rr_state import dialog, fs, handoff, journal, profile, report, task
+from rr_state import policy as rr_policy
 from rr_state import runtime as rr_runtime
 
 
@@ -198,9 +199,41 @@ def cmd_event(args, root, rt=rr_runtime.Runtime()):
     print("%s recorded" % args.type)
 
 
+def cmd_commit_message(args, root, rt=rr_runtime.Runtime()):
+    """Read the report alone. Never construct or authorize a git command."""
+    tid = task.valid_task_id(args.task_id if args.task_id is not None else task.load(root, claim=False, rt=rt)["task_id"])
+    doc = fs.read_task_doc(root, tid, "task.md")
+    if not doc:
+        fs.die("no task.md for %s" % tid)
+    lines = doc.splitlines()
+    body = [lines[0].removeprefix("# "), ""]
+    full_sections = ("Verify", "Review", "Changes")
+    section = fence = ""
+    for line in lines[1:]:
+        if line.startswith("```"):
+            if not fence:
+                fence = line
+            elif line == fence:
+                fence = ""
+        elif not fence and line.startswith("## "):
+            section = line[3:]
+            if section in full_sections or section == "Verdict":
+                body.append(line)
+            continue
+        if section in full_sections or (
+                section == "Verdict" and line.startswith(("close:", "facts:", "handoffs:"))):
+            body.append(line)
+    print("\n".join(body).rstrip())
+
+
 def cmd_handoff(args, root, rt=rr_runtime.Runtime()):
     if args.to:
         handoff.handoff_to(args, root, rt=rt)
+        return
+    if args.print_it and args.reason == "session-start" and not fs.state_exists(root):
+        text = handoff.take_closing(root, rt)
+        if text:
+            print(text)
         return
     state = task.load(root, rt=rt)
     lines = handoff.write_handoff(root, state, args.reason, rt=rt)
@@ -226,11 +259,14 @@ def cmd_status(args, root, rt=rr_runtime.Runtime()):
             out.update({k: state.get(k) for k in ("goal", "workflow", "mode", "stage", "next_action",
                                                   "files", "tests", "steps", "verify", "review", "gate",
                                                   "mode_override", "findings")})
+            out["verify"] = dict(state["verify"], suite_seconds=rr_policy.suite_seconds(state))
             out["weight"] = {k: (state.get("weight") or {}).get(k) for k in ("w", "axes", "hints", "unknown",
                                                                             "operations")}
             out["facts"] = {"a": list(facts["a"]), "b": list(facts["b"]), "tree": tree}
             out["questions_pending"] = len((state.get("questions") or {}).get("pending") or [])
         wait = report.waiting(root, state, report.pending_questions(root, state))
+        if task.is_v7(state):
+            out["next_action"] = report.status_action(root, state, tree, facts, wait)
         out["waiting"] = dict(wait, decisions=[d.get("id") for d in wait["decisions"]])
         print(json.dumps(out, indent=2, ensure_ascii=False))
         return

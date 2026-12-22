@@ -6,6 +6,10 @@ usually a review that read the diff instead of the system.
 
 Check observability on critical paths.
 
+Use the assigned review tier. Guarded and light reviews use BALANCED.
+Full and full_irreversible use STRONG. A guarded waiver is decided by
+`state.py close`, never by the reviewer.
+
 ## Look specifically for
 
 - Behaviour that changed without being meant to

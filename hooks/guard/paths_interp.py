@@ -7,7 +7,7 @@ Moved from paths.py in WP5 (small-oop-modules), unchanged.
 """
 import re
 from guard.common import Deny
-from guard.paths_base import WHY_APPROVE, WHY_PROTECTED, WHY_SENSITIVE
+from guard.paths_base import WHY_PROTECTED, WHY_SENSITIVE
 from guard.paths_shell import shell_segments
 
 
@@ -125,7 +125,7 @@ WRITE_CALL_RE = (
     "execFileSync|spawn|spawnSync|popen|passthru|shell_exec|proc_open|fork|eval|copy_into|move_into)"
     "([[:space:]]*\\(|[[:space:]]+['\"$])|(^|[^A-Za-z0-9_.])copy[[:space:]]*\\(")
 WRITE_WORD_RE = ("subprocess|shutil|child_process|FileUtils|Open3|O_(WRONLY|RDWR|CREAT|APPEND|TRUNC)|os\\.replace|"
-                 "inplace|`|\\$\\(|%x[^A-Za-z0-9_[:space:]]|(^|[^A-Za-z0-9_])qx[^A-Za-z0-9_[:space:]]")
+                 "inplace|%x[^A-Za-z0-9_[:space:]]|(^|[^A-Za-z0-9_])qx[^A-Za-z0-9_[:space:]]")
 FIRST_ARG = "([^,()'\"]|'[^']*'|\"[^\"]*\"|\\(([^()]|\\([^()]*\\))*\\))*"
 WRITE_PATHREPL_RE = "\\.replace[[:space:]]*\\(" + FIRST_ARG + "\\)"
 WRITE_PATHCOPY_RE = "\\.copy[[:space:]]*\\([[:space:]]*[^)[:space:]]"
@@ -153,11 +153,73 @@ def inplace_edit(self, cmd):
     return m.ere_match(INPLACE_RE, "\n".join(keep))
 
 
-def _writes_files(m, cmd):
+# Unlike _TEXT_TOOLS, exclude search tools with configurable executors (e.g. rg --pre).
+_READ_TOOLS = {"ls", "pwd", "cat", "head", "tail", "wc", "grep", "egrep", "fgrep", "echo", "printf"}
+_LITERAL_PROGRAM = re.compile(
+    r"""[ \t]*(?:python3?|perl|ruby|node|php)[ \t]+-[cer][ \t]+(?:'[^'`]*'|"[^"$`\\]*")[ \t]+""")
+
+
+def _read_body(body):
+    """Only flat commands. Compare before and after splitting because shell_segments
+    strips wrappers and assignments, and drops empty commands."""
+    if not re.fullmatch(r"[a-zA-Z0-9_./:=,+@% \t;&|-]+", body):
+        return False
+    raw = re.split(r"&&|\|\|?|;", body)
+    if any("&" in part or not part.strip() for part in raw):
+        return False
+    segments = shell_segments(body).split("\n")
+    if [part.strip() for part in raw] != [seg.strip() for seg in segments]:
+        return False
+    for seg in segments:
+        tool, *args = seg.split()
+        name = _tool_word(tool)
+        if name not in _READ_TOOLS:
+            return False
+        if name == "printf" and any(a.startswith("-") for a in args):
+            return False
+    return True
+
+
+def _read_substitutions(cmd):
+    """Recognize simple outer shell substitutions only. No recursive parsing."""
+    # Substitution output must be data, never the source passed to -c/-e/-r.
+    program = _LITERAL_PROGRAM.match(cmd)
+    if not program or "$(" in program[0]:
+        return False
+    # Perl and Ruby also accept additional -e operands.
+    if program[0].lstrip().startswith(("perl", "ruby")) and "-" in cmd[program.end():]:
+        return False
+    quote = ""
+    i = program.end()
+    while i < len(cmd):
+        c = cmd[i]
+        if c == "`" or cmd.startswith("$(", i):
+            if quote == "'":
+                return False
+            start = i + (1 if c == "`" else 2)
+            end = cmd.find("`" if c == "`" else ")", start)
+            if end < 0 or not _read_body(cmd[start:end]):
+                return False
+            i = end + 1
+            continue
+        if c == quote:
+            quote = ""
+        elif not quote and c in "'\"":
+            quote = c
+        elif c == "\\" and quote != "'":
+            return False
+        elif not quote and c in "|&;<>\n()#":
+            return False
+        i += 1
+    return not quote
+
+
+def _writes_files(m, cmd, *, control=False):
     """The write words of an interpreter one-liner: a write call, a write mode, a path replace or copy."""
     scan = _STD_WRITE.sub(" ", cmd.replace("stdout.write", " ").replace("stderr.write", " "))
     pscan = cmd.replace("copy.copy(", " ")
     return bool(m.ere_match(WRITE_CALL_RE, scan) or m.ere_match(WRITE_WORD_RE, cmd)
+                or (("`" in cmd or "$(" in cmd) and (not control or not _read_substitutions(cmd)))
                 or (m.ere_match("Path", cmd)
                     and (m.ere_match(WRITE_PATHREPL_RE, cmd) or m.ere_match(WRITE_PATHCOPY_RE, pscan)))
                 or (m.ere_match("open|new|FileIO", cmd) and m.ere_match(WRITE_MODE_RE, cmd)))
@@ -171,12 +233,11 @@ def interpreter_text(self, cmd):
     if (is_eval or is_interp) and m.ere_match(SECRET_TEXT_RE, cmd):
         raise Deny("Refusing an interpreter one-liner that references a sensitive path." + WHY_SENSITIVE)
     if m.ere_match(CONTROL_TEXT_RE, cmd):
-        if is_eval or self.inplace_edit(cmd):
-            raise Deny("Refusing an interpreter one-liner that writes the task's own control files." + WHY_APPROVE)
-        if is_interp:
-            if _writes_files(m, cmd) or m.ere_match(WRITE_REDIR_RE, cmd):
-                raise Deny("Refusing an interpreter one-liner that writes the task's own control files."
-                           + WHY_APPROVE)
+        if (is_eval or self.inplace_edit(cmd)
+                or (is_interp and (_writes_files(m, cmd, control=True) or m.ere_match(WRITE_REDIR_RE, cmd)))):
+            raise Deny("Refusing an interpreter one-liner that writes the task's own control files."
+                       "\n\nTo read them use the Read tool or 'state.py status --json'. "
+                       "Only simple read commands are allowed inside $(...) or backticks.")
     if (is_eval or is_interp) and m.ere_match(STORE_TEXT_RE, cmd):
         if (is_eval or self.inplace_edit(cmd) or _writes_files(m, cmd)
                 or m.ere_match(STORE_SQL_RE, cmd.lower())):

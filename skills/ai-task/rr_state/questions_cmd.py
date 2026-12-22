@@ -5,6 +5,7 @@ shell: append_asked, cmd_ask, default_command, announce_pick, refresh_task_md, t
 import contextlib
 import json
 import os
+import secrets
 import shlex
 import sys
 
@@ -206,6 +207,10 @@ def apply_answers(lines, by_id, assignments, args, relative):
 
 
 def cmd_answer(args, root, rt=rr_runtime.Runtime()):
+    if getattr(args, "session", False):
+        if args.via != "picker" or args.by is not None or args.topic or args.prose or not args.assignment:
+            fs.die("session answers require answer --session --via picker <id>=A ...")
+        return choice_session(args, root, rt)
     if args.via == "self" and not args.topic:
         fs.die("--via self records the model's own pick on a topic question (--topic SLUG); "
                "a task's question is the human's: relay their pick with --via picker or --via prose")
@@ -411,6 +416,86 @@ def close_gate_from_file(root, state, question, by, rt=rr_runtime.Runtime()):
     return approved
 
 
+def session_first(settings):
+    first = {}
+    for kind, options in rr_policy.SESSION_OPTIONS.items():
+        default = settings.get(kind)
+        if kind == "simplify":
+            default = {"on": "run", "off": "skip"}.get(default)
+        first[kind] = settings.get("preselect", {}).get(kind, default if default in options else options[0])
+    return first
+
+
+def choice_session(args, root, rt):
+    settings = rr_policy.read_workers(root)[0]
+    path, identity = rr_policy.session_identity(root, rt.name, settings)
+    answering = getattr(args, "session", False)
+    if not path:
+        if answering:
+            fs.die("no active preference session")
+        print("SESSION_CHOICES_TASK")
+        return
+    if rr_ledger.read_decisions(root)["open"]:
+        fs.die("finish the pending dialog before session choices", 4)
+    with locks.question_lock(path):
+        if getattr(args, "reset", False):
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(path)
+            print("SESSION_CHOICES_RESET")
+            return
+        data = rr_policy.stored_session(path, identity)
+        if not data:
+            if answering:
+                fs.die("session questions expired")
+            data = dict(identity, nonce=secrets.token_hex(8), first=session_first(settings),
+                        values={}, by="", at="", deferred=False)
+            fs.write_preferences(path, data)
+        if data["deferred"] or getattr(args, "defer", False):
+            if answering:
+                fs.die("session questions deferred")
+            if not data["deferred"]:
+                data["deferred"] = True
+                fs.write_preferences(path, data)
+            print("SESSION_CHOICES_TASK")
+            return
+        questions = session_questions(data, rt.name)
+        if answering:
+            pending = {q["id"]: q["header"].lower() for q in questions}
+            for assignment in args.assignment:
+                qid, _, letter = assignment.partition("=")
+                kind = pending.pop(qid, None)
+                if not kind or letter not in ("A", "B"):
+                    fs.die("expected a pending session question id and A or B")
+                first = data["first"][kind]
+                other = next(v for v in rr_policy.SESSION_OPTIONS[kind] if v != first)
+                data["values"][kind] = first if letter == "A" else other
+            data.update(by=os.environ.get("USER") or "unknown", at=fs.now())
+            fs.write_preferences(path, data)
+            questions = session_questions(data, rt.name)
+    if questions:
+        print("SESSION_CHOICES_ASK " + json.dumps({"questions": questions}, ensure_ascii=False))
+    else:
+        picks = " ".join("%s=%s" % (k, data["values"][k]) for k in rr_policy.SESSION_OPTIONS)
+        print("SESSION_CHOICES %s by=%s at=%s" % (picks, data["by"], data["at"]))
+
+
+def session_questions(data, runtime):
+    prompts = {"workers": "Use parallel workers for implementation?", "research": "Run deep research?",
+               "simplify": "Run a simplify pass before closing?",
+               "commit": "Offer a separate commit decision after close? This never approves a commit."}
+    questions = []
+    for kind, values in rr_policy.SESSION_OPTIONS.items():
+        if kind in data["values"]:
+            continue
+        first = data["first"][kind]
+        other = next(v for v in values if v != first)
+        questions.append({"id": "pref_%s_%s" % (data["nonce"], kind), "header": kind.title(),
+                          "question": prompts[kind], "options": [
+                              {"label": first + " (Recommended)", "description": "A. Use %s for this session." % first},
+                              {"label": other, "description": "B. Use %s for this session." % other}]})
+    return questions[:3 if runtime == "codex" else dialog.DECISIONS_MAX]
+
+
 def choice_context(args, root, rt):
     """What every `choice` action reads: the task (None with --topic or none), its questions file, the project
     defaults, the cap with its source, and the tier names the dialog texts use."""
@@ -424,8 +509,12 @@ def choice_context(args, root, rt):
     for warning in cap.pop("warnings"):
         print(warning, file=sys.stderr)
     box = choices.picks_of_questions(questions) if topic else choices.box_of(state)
+    settings = rr_policy.read_workers(root)[0]
+    session = rr_policy.stored_session(*rr_policy.session_identity(root, rt.name, settings))
+    for key in (*rr_policy.SESSION_SETTINGS, "preselect"):
+        settings.pop(key, None)
     return {"topic": topic, "state": state, "path": path, "questions": questions, "cap": cap, "box": box,
-            "settings": rr_policy.read_workers(root)[0], "models": choices.tier_names(prof), "architect": choices.architect_models(prof),
+            "settings": settings, "session": session, "models": choices.tier_names(prof), "architect": choices.architect_models(prof),
             "free": cap["from"].startswith("profile:") and "→off" in cap["from"],
             "slug": topic or (state or {}).get("task_id") or "this work"}
 
@@ -451,14 +540,14 @@ def choice_line(root, ctx, kind, res, stage=None):
 
 
 def cmd_choice(args, root, rt=rr_runtime.Runtime()):
-    {"show": choice_show, "ask": choice_ask, "set": choice_set}[args.choice_action](args, root, rt)
+    {"show": choice_show, "ask": choice_ask, "set": choice_set, "session": choice_session, "complete": choice_complete}[args.choice_action](args, root, rt)
 
 
 def choice_show(args, root, rt):
     ctx = choice_context(args, root, rt)
     stage = ctx["state"].get("current_stage") if ctx["state"] else "intent"
     stage = stage if stage in choices.STAGES else "build"
-    shown = {kind: choices.resolve(kind, stage, ctx["settings"], ctx["box"], ctx["free"], ctx["architect"])
+    shown = {kind: choices.resolve(kind, stage, ctx["settings"], ctx["box"], ctx["free"], ctx["architect"], ctx["session"])
              for kind in choices.KINDS}
     if args.json:
         print(json.dumps(dict(shown, cap=ctx["cap"], defaults=ctx["settings"], picks=ctx["box"],
@@ -480,12 +569,31 @@ def choice_ask(args, root, rt):
                "not %r" % args.kind, 2)
     ctx = choice_context(args, root, rt)
     state, stage = ctx["state"], args.stage
+    digest = None
+    if kinds == ["architect"]:
+        hold, digest = architect_dispatch(root, args, ctx, rt)
+        if hold:
+            res = choices.resolve("architect", stage, ctx["settings"], ctx["box"], ctx["free"], ctx["architect"], ctx["session"])
+            if not res["ask"]:
+                print(choice_line(root, ctx, "architect", res, stage)[0])
+            print("ARCHITECT_MODEL on=%s off=%s" % (ctx["architect"]["on"], ctx["architect"]["off"]))
+            print("ARCHITECT_RUN no — " + hold)
+            return
     if state is not None and isinstance(state.get("choices"), dict):
         task.claim_runtime(root, state, rt=rt)       # every ask below writes: a task handed to the other runtime is refused
     pending, free = choices.open_keys(ctx["questions"])
     results, items = [], []
     for kind in kinds:
-        res = choices.resolve(kind, stage, ctx["settings"], ctx["box"], ctx["free"], ctx["architect"])
+        res = choices.resolve(kind, stage, ctx["settings"], ctx["box"], ctx["free"], ctx["architect"], ctx["session"])
+        if state is not None and not ctx["box"].get("upgrade"):
+            if res["source"].startswith("session:"):
+                applied = ctx["box"].get("session", {})
+                if applied.get("key") != ctx["session"]["key"]:
+                    applied = {"key": ctx["session"]["key"], "source": res["source"], "by": res["by"], "values": {}}
+                applied["values"][kind] = res["value"]
+                ctx["box"]["session"] = applied
+            elif not ctx["session"]:
+                ctx["box"].pop("session", None)
         if res["source"] == "ask" and fs.ai_unattended():
             res = dict(res, value="skip" if kind == "simplify" else "off", source="unattended", by="-", ask=None)
         key = res["ask"]
@@ -529,6 +637,16 @@ def choice_ask(args, root, rt):
             lines.insert(1, "ARCHITECT_MODEL on=%s off=%s" % (ctx["architect"]["on"], ctx["architect"]["off"]))
         for line in lines:
             print(line)
+    if kinds == ["architect"]:
+        waiting = new[0] if new else pending.get("architect")
+        if waiting:
+            print("ARCHITECT_RUN no — pending questions: " + waiting)
+        elif "architect" in free:
+            print("ARCHITECT_RUN no — unresolved model")
+        else:
+            print("ARCHITECT_RUN yes")
+            if digest:
+                print("ARCHITECT_INPUT " + digest)
     for line in rr_questions.render_prose([q for q in questions if q["id"] in new]):
         print(line)
     if state is not None and items:
@@ -643,3 +761,45 @@ def set_topic_pick(args, root, rt, kind, value):
         lines[target["answer_at"]] = rr_questions.answer_line(letter, None, args.by, "prose")
         rr_questions.write_questions(ctx["path"], lines)
     print("CHOICE %s=%s source=choice set by=%s" % (key, value, args.by))
+
+
+def design_input(root, args, questions):
+    base = os.path.join(root, "docs", "sdlc")
+    intent = os.path.join(base, "intent", args.topic)
+    spec = os.path.join(base, "specs", args.topic)
+    text = fs.design_text(root, intent + ".md")
+    if text is None:
+        draft = fs.design_text(root, spec + ".md") or ""
+        _, heading, body = ("\n" + draft).partition("\n## Intent\n")
+        text = body.partition("\n## ")[0].partition("\n### Decisions taken")[0].strip() if heading else None
+    facts = fs.design_text(root, spec + ".facts.md")
+    return intent + ".architect.json", choices.design_digest(args.stage, args.work, text, questions, facts)
+
+
+def choice_complete(args, root, _rt):
+    path = fs.questions_path(root, None, args.topic)
+    with locks.question_lock(path):
+        questions = rr_questions.parse_questions(path)[1]
+        record, digest = design_input(root, args, questions)
+        if args.input != digest or any(rr_questions.is_pending(q) for q in questions):
+            fs.die("architect inputs changed or questions pending: ask again")
+        fs.save_design(record, digest)
+    print("ARCHITECT_RECORDED " + digest)
+
+
+def architect_dispatch(root, args, ctx, rt):
+    state = ctx["state"]
+    mode = state.get("mode") if state else args.mode
+    novelty = state.get("weight", {}).get("axes", {}).get("novelty") if state else args.novelty
+    hold = choices.architect_hold(rt.name, mode, novelty, ctx["questions"] if ctx["topic"] else [],
+                                  args.project_requires_architect)
+    if hold or not ctx["topic"]:
+        return hold, None
+    record, digest = design_input(root, args, ctx["questions"])
+    try:
+        last = json.loads(fs.design_text(root, record) or "{}")
+    except ValueError:
+        last = {}
+    if isinstance(last, dict) and last.get("input") == digest and last.get("at"):
+        return "input unchanged since " + str(last["at"]), None
+    return None, digest

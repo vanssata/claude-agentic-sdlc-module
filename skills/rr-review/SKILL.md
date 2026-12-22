@@ -6,8 +6,7 @@ argument-hint: "[B1,H1 … — a scoped re-review of these findings]"
 
 # /rr-review $ARGUMENTS
 
-Use fresh reviewers who did not implement the change. Resolve the
-install root once:
+Use independent reviewers. Resolve the install root once:
 
 ```bash
 for AI_HOME in "${ANTIGRAVITY_PLUGIN_ROOT:-}" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}" "${CODEX_HOME:-$HOME/.codex}" "${GEMINI_HOME:-$HOME/.gemini}/config/plugins/riskrails" "${ANTIGRAVITY_HOME:-$HOME/.gemini/antigravity-cli}/plugins/riskrails" "$PWD/.agents/plugins/riskrails"; do
@@ -18,20 +17,21 @@ done
 STATE="python3 $AI_HOME/skills/ai-task/state.py"
 ```
 
-**Google Antigravity.** For the roles below, use native subagents with the
-bundled contracts under `$AI_HOME`. Antigravity selects models. Use one fresh, read-only native reviewer with `ai/agents/reviewer.md`. For a security review, follow its `## Security` section. Keep the requested review tier, findings format and verdict.
+**Google Antigravity.** Use one fresh read-only native reviewer with `ai/agents/reviewer.md`
+and its `## Security` section for security reviews. Antigravity selects models.
+Keep the requested tier, findings format and verdict.
 
 ## 1. Which review
 
-`$STATE status` gives the mode, the axes and the review so far.
+`$STATE status` shows mode, axes and review.
 
 | Mode | Review | Tier |
 |---|---|---|
 | light | only when `close` exits 2 with `review required` (a red fact) | BALANCED |
-| guarded | one | BALANCED |
-| full, full_irreversible | one; briefed with the security focus when the domain axis is 2 | STRONG |
+| guarded | one unless status says `review waived` | BALANCED |
+| full, full_irreversible | one with security focus at domain 2 | STRONG |
 
-Never go below that tier. Standard `review_rounds_max`: one full pass and one
+Use exactly that tier. Standard `review_rounds_max`: one full pass and one
 re-review. Batch uses `batch.review_rounds_max` (three by default).
 Exit 6 REVIEW_BUDGET: stop and show open findings. The human supplies the next verdict
 in their terminal or through `/rr-ship` §2 (DIALOG_PENDING). Only their pick on the dialog's second question
@@ -44,16 +44,17 @@ Before you brief any reviewer, run `$STATE pre-review` (lint, types, scope,
 weakened tests, skill line cap). Exit 2 means a RED item inside the diff:
 fix once per pass and rerun. EXISTING and WARNING lines go into the brief.
 
-Guarded and light on red: launch 2-3 parallel BALANCED `ai-reviewer`s split by dimension
-(`review-economy.md` §4) in one message. Then you merge their findings into ONE `$STATE review`
+Guarded and light on red: 2-3 parallel BALANCED `ai-reviewer`s split by dimension
+(`review-economy.md` §4), one message. Then you merge their findings into ONE `$STATE review`
 pass and write their ledger rows once. Full/full_irreversible: one STRONG pass without scouts.
 
-First spend a minute probing likely inputs through real code. For guard regex timing
-measure with `/usr/bin/grep -E` or Python timeit (≤4096 characters). Give reviewers
-your observations and measurements. Bounded reviewers cannot run timing loops.
+Probe real inputs first. Time guard regexes with `/usr/bin/grep -E` or Python timeit
+(≤4096 characters). Share results. Bounded reviewers cannot run timing loops.
 
-Claude Code uses `model: $($STATE profile --tier <TIER>)`. Codex uses the agent
-file's model, so name the tier in the brief. Supply paths:
+Codex BALANCED: `agent_type: default`, `fork_turns: none`, `model: $($STATE profile --tier BALANCED)`.
+Brief it read-only with `ai/agents/reviewer.md`. Avoid the STRONG-pinned `ai-reviewer` role here.
+Claude BALANCED uses `ai-reviewer` with the BALANCED model above. STRONG on both:
+`ai-reviewer`, `model: $($STATE profile --tier STRONG)`. Supply paths:
 
 - Goal, mode and workflow from `$STATE status`, task files from `.ai/reports/<task-id>/task.md`,
   `git diff` against task base plus new files (`git status --short`), named tests,
@@ -89,7 +90,8 @@ holds the report. Never record a verdict twice.
 
 ## 4. After the verdict
 
-- **pass:** start `/rr-ship` §0 in every mode. Only if `choice ask --kind simplify --stage close`
+- **pass:** start `/rr-ship` §0 in every mode. Reuse `choice session`.
+  Only if `choice ask --kind simplify --stage close`
   prints `simplify=skip` or `simplify=done` (run alone is insufficient) may §3 use
   `review --verdict pass … <<'EOF' && $STATE close` for `pass` only. All verdicts exit 0.
 - **pass_with_findings:** fix all in-scope HIGHs together. Record each MEDIUM and LOW

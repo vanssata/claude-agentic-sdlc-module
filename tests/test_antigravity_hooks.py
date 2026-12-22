@@ -4,6 +4,7 @@ Antigravity PreToolUse hook adapter tests (ai-guard.py, cap-large-read.py, guard
 """
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -182,13 +183,14 @@ class TestAntigravityAiGuard(unittest.TestCase):
         state_path = os.path.join(self.root, ".ai", "state", "state.json")
         with open(state_path, encoding="utf-8") as fh:
             state = json.load(fh)
+        state["owner_session"] = {"runtime": "codex", "id": "parent", "since": "t"}
         state["steps"] = [{"id": "s1", "files": ["src/other.py"], "tests": [], "status": "in_progress",
                            "started_at": "t"}]
         with open(state_path, "w", encoding="utf-8") as fh:
             json.dump(state, fh)
         for extra in ({}, {"agent_id": "ag1"}):
             payload = ag_payload("write_file", {"Path": os.path.join(self.root, "src", "allowed.py")}, cwd=self.root)
-            payload.update(extra)
+            payload.update(extra, conversationId="unverified")
             self.assertEqual(self.run_guard(payload), (0, ""))
             payload = ag_payload("write_file", {"Path": os.path.join(self.root, "src", "other.py")}, cwd=self.root)
             payload.update(extra)
@@ -237,6 +239,20 @@ class TestAntigravityAiGuard(unittest.TestCase):
         nested = os.path.join(self.root, ".worktrees", "linked")
         subprocess.run(git + ["worktree", "add", "--detach", "-q", nested], check=True)
         env = dict(self.env, AI_PROJECT_ROOT=self.root)
+        for path, expected in ((os.path.join(self.tmp, "scratch.py"), "allow"),
+                               (os.path.join(self.root, "src/other.py"), "deny"),
+                               ("src/other.py", "deny")):
+            with self.subTest(scratch_enabled=True, path=path):
+                _, out = self.run_guard(ag_payload("edit_file", {"Path": path}, cwd=tree), env=env)
+                self.assertEqual(ag_decision(out)[0], expected, out)
+                if path == "src/other.py":
+                    hint = ag_decision(out)[1].split("To add it: ")[-1]
+                    self.assertEqual(shlex.split(hint), ["state.py", "--root", self.root, "start", "--amend",
+                                                         "--files", "+src/other.py", "--why", "<why>"])
+        # Pin the original worktree matrix with the external temp pass disabled.
+        os.makedirs(os.path.join(self.root, ".ai/policies"))
+        with open(os.path.join(self.root, ".ai/policies/scope.json"), "w", encoding="utf-8") as fh:
+            json.dump({"scratch": {"temp": False}}, fh)
         for cwd, path, expected in (
                 (nested, "src/allowed.py", "allow"),
                 (nested, "src/other.py", "deny"),

@@ -69,7 +69,7 @@ def cmd_step_done_v7(args, root, rt=rr_runtime.Runtime()):
         return
     tree = fs.current_tree(root)
     diff = fs.safe_sensor(sensors.diff_files, root, step.get("tree_before") or state["diff"].get("base_tree"), tree)
-    outside = [d["path"] for d in diff or [] if not sensors.scope_any(d["path"], task.task_files(state))]
+    outside = [d["path"] for d in diff or [] if not sensors.scope_any(d["path"], task.task_files(state), state.get("scope_pins", ()))]
     if outside:
         fs.die("SCOPE_CHANGE_REQUIRED — step %s changed %s, outside the task's files. Widen the task in "
             "place: state.py start --amend --files \"%s\" --why \"…\""
@@ -79,7 +79,7 @@ def cmd_step_done_v7(args, root, rt=rr_runtime.Runtime()):
     # tests) and which were not, so a step that strayed into another's files is
     # visible; `unready` names dependencies it was recorded ahead of.
     own_scope = list(step.get("files") or []) + list(step.get("tests") or [])
-    own = [d["path"] for d in diff or [] if sensors.scope_any(d["path"], own_scope)]
+    own = [d["path"] for d in diff or [] if sensors.scope_any(d["path"], own_scope, state.get("scope_pins", ()))]
     others = [d["path"] for d in diff or [] if d["path"] not in own]
     unready = [dep for dep in step.get("after") or [] if any(s["id"] == dep and s["status"] != "done" for s in steps)]
     adaptive = rr_policy.read_workers(root)[0].get("adaptive") == "on"
@@ -115,7 +115,7 @@ def cmd_step_done_v7(args, root, rt=rr_runtime.Runtime()):
                               else "; all steps done"))
 
 
-def adaptive_dispatch(root, state, settings, cap):
+def adaptive_dispatch(root, state, settings, cap, runtime):
     """Select a read-only wave using the current worker choice and free slots."""
     mode, score = state.get("mode"), (state.get("weight") or {}).get("w")
     result = {"action": "pause", "mode": mode, "W": score, "steps": [],
@@ -129,7 +129,8 @@ def adaptive_dispatch(root, state, settings, cap):
         return result
     batch = rr_policy.batch_on(state)
     free_plan = cap["from"].startswith("profile:") and "→off" in cap["from"]
-    choice = choices.resolve("workers", "build", settings, choices.box_of(state), free_plan)
+    preferences = rr_policy.stored_session(*rr_policy.session_identity(root, runtime, settings))
+    choice = choices.resolve("workers", "build", settings, choices.box_of(state), free_plan, session=preferences)
     if not batch and choice["ask"]:
         return result
     # A resumed coordinator may not see every reservation in the runtime snapshot.
@@ -167,7 +168,7 @@ def adaptive_dispatch(root, state, settings, cap):
             before = step.get("tree_before") or baseline
             diff = fs.safe_sensor(sensors.diff_files, root, before, current) if sensors and before and current else None
             scope = (step.get("files") or []) + (step.get("tests") or [])
-            if diff is not None and not any(sensors.scope_any(d["path"], scope) for d in diff):
+            if diff is not None and not any(sensors.scope_any(d["path"], scope, state.get("scope_pins", ())) for d in diff):
                 clean.append(step)
         selected = task.independent_steps(clean, sensors.scope_match, active)[:limit]
         if not selected:
@@ -182,7 +183,7 @@ def adaptive_dispatch(root, state, settings, cap):
         baseline = (state.get("diff") or {}).get("base_tree")
         current = fs.current_tree(root)
         diff = fs.safe_sensor(sensors.diff_files, root, baseline, current) if sensors and baseline and current else None
-        if diff is None or any(sensors.scope_any(d["path"], task.task_files(state)) for d in diff):
+        if diff is None or any(sensors.scope_any(d["path"], task.task_files(state), state.get("scope_pins", ())) for d in diff):
             result["reason"] = "no_ready_step"
             return result
         limit = 1
@@ -217,7 +218,7 @@ def cmd_steps(args, root, rt=rr_runtime.Runtime()):
                   "steps": shown_steps, "batch_policy": shown_policy, "cap": cap}
         settings, _warnings = rr_policy.read_workers(root)
         if settings.get("adaptive") == "on":
-            output["dispatch"] = adaptive_dispatch(root, state, settings, cap)
+            output["dispatch"] = adaptive_dispatch(root, state, settings, cap, rt.name)
         print(json.dumps(output,
                          indent=2, ensure_ascii=False))
         return

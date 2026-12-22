@@ -251,7 +251,7 @@ class TestPopulatedTask(unittest.TestCase):
 
     def test_it_shows_every_key(self):
         for prefix in ("root: " + self.p, "task: T-", "mode: light · W ", "stage: build",
-                       "files: 30 in scope — src/f1.py", "verify: suite not_run · runs 0/2", "review: ",
+                       "files: 30 in scope — src/f1.py", "verify: suite not_run · suite time used: 0s of 600s · runs 0 of 20", "review: ",
                        "questions: 2 pending", "task: T-2026", "schema: project 7 · plugin", "last event: "):
             with self.subTest(Template("it shows: $prefix").substitute(prefix=prefix)):
                 self.assertIn(prefix, self.out)

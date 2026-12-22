@@ -10,7 +10,7 @@ from guard.common import (Allow, Deny, abs_path, chomp_all, ere_escape, exists, 
 from guard.paths_base import (SEGMENT, T, WHY_APPROVE, WHY_APPROVE_DIALOG, WHY_HUMAN, WHY_PICK,
                               WHY_PROTECTED, WHY_SENSITIVE, WHY_TASK)
 from guard.paths_shell import shell_segments
-from guard.paths_human import (APPROVE_RE, DIALOG_GATE_RE, HUMAN_BY_RE, PROFILE_SET_RE,
+from guard.paths_human import (APPROVE_RE, DIALOG_GATE_RE, HUMAN_BY_RE, PARK_RE, PROFILE_SET_RE,
                                START_LIGHT_RE)
 from guard.paths_movers import GLOBBY
 
@@ -37,7 +37,7 @@ LN_SRC_RE = ".*(^|[|;&[:space:]])ln([[:space:]]+-[^[:space:]]+)*[[:space:]]+([^[
 # refuses rather than run its patterns over the text (R22, D3).
 LONG_CMD = 4096
 # Whole words only, so --cov, --config and approve_invoice do not trip it.
-LONG_TRIGGER_RE = ("(^|[^A-Za-z0-9_])approve([^A-Za-z0-9_]|$)|--by(=|[[:space:]]|$)|"
+LONG_TRIGGER_RE = ("(^|[^A-Za-z0-9_])(approve|park|unpark)([^A-Za-z0-9_]|$)|--by(=|[[:space:]]|$)|"
                    "--con?f?i?r?m?-?(d?e?l?e?t?e?|c?l?e?a?n?u?p?)(=|[[:space:]]|$)|state\\.py|update\\.py")
 # Tools that write a file named on their command line without a redirect; the
 # movers do not parse them, so any protected path they name is refused (H1).
@@ -52,14 +52,22 @@ def check_bash(self, unattended):           # pylint: disable=too-many-branches,
     cmd_joined = cmd.replace("\\\n", " ")
     length = self.loc.length
     if length(cmd) > LONG_CMD and (m.search_c(LONG_TRIGGER_RE, cmd) or m.matches_joined(cmd, self.loose)):
+        from guard.scope import scratch_hint  # pylint: disable=import-outside-toplevel
+        directory = scratch_hint(self.root)
+        advice = "split it."
+        if directory:
+            advice = ("write it to a file and run that, or split it. "
+                      "Use a private directory under %s outside the checkout." % directory)
         raise Deny("Refusing a %d-character shell command that names a guarded path or a state.py or "
-                   "update.py verb: write it to a file and run that, or split it." % length(cmd))
+                   "update.py verb: %s" % (length(cmd), advice))
     if m.ere_match(DIALOG_GATE_RE, cmd_joined):
         raise Deny("Refusing to run hooks/dialog-gate.py from a shell: it records the human's answer to "
                    "the dialog, and only the runtime calls it, after the dialog tool. To answer a decision, "
                    "send the dialog ('state.py decision show'); a human settles one in their own terminal "
                    "('state.py decision settle --id D<n> --pick <n>'). See .ai/policies/safety.md.")
     on, picked = self.dialog_consent(cmd)
+    if not picked and m.ere_match(PARK_RE, cmd_joined):
+        raise Deny("Refusing state.py park or unpark without a human decision." + (WHY_PICK if on else WHY_HUMAN))
     if m.ere_match(APPROVE_RE, cmd_joined) and not unattended and self.task_in_flight() and not picked:
         raise Deny("Refusing 'state.py approve' from an agent session." + (WHY_APPROVE_DIALOG if on else WHY_APPROVE))
     if on and not picked and not unattended and m.ere_match(PROFILE_SET_RE, cmd_joined):

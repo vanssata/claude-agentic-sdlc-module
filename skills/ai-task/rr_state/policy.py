@@ -1,13 +1,14 @@
 """policy: the weight table's reads, the modes and the budgets they set, the documents rule and the weighing, the suite facts, and the next action each state asks for.
 
-core: MODES, MODE_TIER, VERDICT_STATUS, mode_for, higher_mode, mode_setting, BATCH_DEFAULTS, BATCH_TIERS, batch_on, WORKERS_DEFAULTS, WORKERS_CHOICES, WORKERS_LEVELS, CLAUDE_AGENT_LIMIT, effective_tier, one_line_text, next_action_for, full_suite, suite_green, NEVER_DOCUMENTS, is_document, DOCUMENTS_ZEROED, weigh, review_next_action
-shell: weight_policy, batch_policy, read_workers, overlay_parallel, codex_threads, runtime_limit, workers_cap, budget, lifted_note, stage_picks, choices_note, added_lines, rescore_weight, rescore_v7, documents_cover
+core: suite_seconds, MODES, MODE_TIER, VERDICT_STATUS, mode_for, higher_mode, mode_setting, BATCH_DEFAULTS, BATCH_TIERS, batch_on, WORKERS_DEFAULTS, WORKERS_CHOICES, WORKERS_LEVELS, CLAUDE_AGENT_LIMIT, effective_tier, one_line_text, next_action_for, full_suite, suite_green, NEVER_DOCUMENTS, is_document, DOCUMENTS_ZEROED, weigh, review_next_action
+shell: weight_policy, batch_policy, read_workers, overlay_parallel, codex_threads, runtime_limit, workers_cap, budget, suite_usage, legacy_suite_limit, lifted_note, stage_picks, choices_note, added_lines, rescore_weight, rescore_v7, documents_cover
 """
 import copy
 import json
 import os
 import posixpath
 import re
+from datetime import datetime, timedelta, timezone
 
 from rr_state import fs, journal
 from rr_state import runtime as rr_runtime
@@ -117,8 +118,58 @@ def batch_on(state):
 WORKERS_DEFAULTS = {"version": 1, "workers": "ask", "research": "ask", "simplify": "ask", "architect": "ask",
                     "workers_level": None}
 WORKERS_CHOICES = ("ask", "on", "off")
+PREFERENCE_ENV = rr_runtime.SESSION_ID_ENV
+SESSION_OPTIONS = {"workers": ("off", "on"), "research": ("off", "on"),
+                   "simplify": ("skip", "run"), "commit": ("offer", "never")}
+SESSION_SETTINGS = {"ask_scope": ("session", "task"), "commit": ("ask", "offer", "never")}
 WORKERS_LEVELS = {"low": 2, "medium": 4, "xhigh": 6, "max": None}      # max: the runtime's own limit
 CLAUDE_AGENT_LIMIT = 20                                                # docs/plan-mode-spike.md section 3
+
+
+def session_identity(root, runtime, settings):
+    if settings.get("ask_scope") == "task" or fs.ai_unattended() or runtime not in PREFERENCE_ENV:
+        return None, {}
+    sid = os.environ.get(PREFERENCE_ENV[runtime], "")
+    path = fs.preference_path(root, runtime, sid)
+    if not path:
+        return None, {}
+    return path, {"project": os.path.realpath(root), "runtime": runtime, "key": os.path.basename(path),
+                  "source": "session:" + sid[:8]}
+
+
+def preference_transfer(root, data, closed_at, now):
+    """WP12 passes the original close time. A read cannot renew the four-hour window."""
+    project = os.path.realpath(root)
+    closed_at = data.get("closed_at", closed_at)
+    if data.get("project") != project or not isinstance(closed_at, str):
+        return {}
+    try:
+        age = now - datetime.fromisoformat(closed_at.replace("Z", "+00:00"))
+    except (ValueError, TypeError, OverflowError):
+        return {}
+    values = data.get("values")
+    if (not timedelta() <= age < timedelta(hours=4) or not isinstance(values, dict)
+            or set(values) != set(SESSION_OPTIONS)
+            or any(v not in SESSION_OPTIONS[k] for k, v in values.items())):
+        return {}
+    return {"project": project, "closed_at": closed_at, "values": dict(values)}
+
+
+def stored_session(path, identity):
+    data = fs.read_preferences(path)
+    if (not identity or any(data.get(k) != v for k, v in identity.items())
+            or ("closed_at" in data and not preference_transfer(identity["project"], data, None, datetime.now(timezone.utc)))
+            or set(data) - {"closed_at"} != set(identity) | {"nonce", "first", "values", "by", "at", "deferred"}
+            or not isinstance(data.get("deferred"), bool)):
+        return {}
+    options = SESSION_OPTIONS
+    values, first = data.get("values"), data.get("first")
+    if (not isinstance(values, dict) or not isinstance(first, dict) or set(first) != set(options)
+            or any(v not in options.get(k, ()) for k, v in list(values.items()) + list(first.items()))
+            or not isinstance(data.get("nonce"), str) or not re.fullmatch("[0-9a-f]{16}", data["nonce"])
+            or not isinstance(data.get("by"), str) or not isinstance(data.get("at"), str)):
+        return {}
+    return data
 
 
 def read_workers(root):
@@ -138,6 +189,21 @@ def read_workers(root):
         return out, ["workers.json: must hold one JSON object; the defaults apply"]
     if data.get("adaptive") == "on":
         out["adaptive"] = "on"
+    for key, allowed in SESSION_SETTINGS.items():
+        if key in data:
+            if data[key] in allowed:
+                out[key] = data[key]
+            else:
+                warnings.append("workers.json: invalid %s, using %s" % (key, allowed[0]))
+    preselect = data.get("preselect", {})
+    if isinstance(preselect, dict):
+        for key, value in preselect.items():
+            if value in SESSION_OPTIONS.get(key, ()):
+                out.setdefault("preselect", {})[key] = value
+            else:
+                warnings.append("workers.json: invalid preselect.%s" % key)
+    else:
+        warnings.append("workers.json: preselect must be an object")
     for key in ("workers", "research", "simplify", "architect"):
         if key in data:
             if data[key] in WORKERS_CHOICES:
@@ -250,14 +316,47 @@ def workers_cap(root, batch=False, profile=None, runtime="claude", codex_home=No
 
 
 def budget(policy, state, key):
-    """(limit, the table key the refusal names) for review_rounds_max or
-    max_suite_runs: the batch section's while the batch loop is on, else the
-    standard one — a task switched off mid-way keeps what it already spent."""
+    """Return the effective limit and the key to name when refusing a launch."""
+    tests = policy.get("tests") or {}
+    if key == "suite_seconds_max":
+        if tests.get("budget", "time") == "count":
+            return None, None
+        return int(tests.get(key, 600)), "tests." + key
+    if key == "max_suite_runs" and tests.get("budget", "time") != "count":
+        ceiling = int(tests.get("suite_runs_ceiling", 20))
+        if not batch_on(state) or ceiling < int(batch_policy(policy)[key]):
+            return ceiling, "tests.suite_runs_ceiling"
     if batch_on(state):
         return int(batch_policy(policy)[key]), "batch.%s" % key
     if key == "max_suite_runs":
-        return int((policy.get("tests") or {}).get(key, 2)), "tests.max_suite_runs"
+        return int(tests.get(key, 2)), "tests.max_suite_runs"
     return int(policy.get(key, 2)), key
+
+
+def suite_usage(policy, state):
+    """Use completed runs as the ledger, including red, timed-out and narrowed suites."""
+    verify = state.get("verify") or {}
+    runs = verify.get("suite_runs", 0)
+    ceiling = budget(policy, state, "max_suite_runs")[0]
+    limit = budget(policy, state, "suite_seconds_max")[0]
+    if limit is None:
+        return "suite runs used: %d of %d" % (runs, ceiling)
+    return "suite time used: %ds of %ds · runs %d of %d" % (suite_seconds(state), limit, runs, ceiling)
+
+
+def suite_seconds(state):
+    return sum(r.get("duration_s") or 0 for r in (state.get("verify") or {}).get("runs", [])
+               if r.get("scope") == "suite")
+
+
+def legacy_suite_limit(root):
+    """Only the project overlay can distinguish an old limit from the shipped count fallback."""
+    try:
+        with open(os.path.join(root, ".ai", "policies", "weight.project.json"), encoding="utf-8") as fh:
+            tests = json.load(fh).get("tests") or {}
+    except (OSError, ValueError, RecursionError, AttributeError):
+        return False
+    return isinstance(tests, dict) and "max_suite_runs" in tests and "budget" not in tests
 
 
 def lifted_note(state):
@@ -396,6 +495,8 @@ def rescore_v7(root, state, policy, at, rt=rr_runtime.Runtime()):
     if sensors is None:
         return
     diff = fs.safe_sensor(sensors.diff_files, root, state["diff"].get("base_tree"), fs.current_tree(root))
+    pins = set(state.get("scope_pins", []))
+    diff = [d for d in diff or [] if d["path"] not in pins]
     if not diff:
         return
     current = state["weight"].get("axes") or {}
@@ -465,7 +566,7 @@ def is_document(path, policy):
 DOCUMENTS_ZEROED = ("behaviour", "domain", "novelty")
 
 
-def weigh(root, files, declared, goal, policy, globs=()):
+def weigh(root, files, declared, goal, policy, globs=(), pins=()):
     """weight.compute, plus the documents rule (faster-task-cycle (c), in state.py because
     weight.py is at its line cap). Predicate P: at least one concrete file, every file a
     document (is_document) or a test, at least one a document. When P holds, file text no
@@ -481,7 +582,7 @@ def weigh(root, files, declared, goal, policy, globs=()):
     if not (inside and all(is_document(g, policy) or weight.match(g, tests) for g in globs)
             and any(is_document(f, policy) for f in concrete)
             and all(is_document(f, policy) or weight.match(f, tests) for f in concrete)):
-        result = weight.compute(root, files, declared, goal, policy=policy)
+        result = weight.compute(root, files, declared, goal, policy=policy, pins=pins)
         result.documents_only = None
         return result
     scored = copy.deepcopy(policy)
@@ -490,7 +591,7 @@ def weigh(root, files, declared, goal, policy, globs=()):
         # No goal keyword: file text must not score. With one, compute reads the goal first
         # (value 1 whatever the files hold), so keeping the list scores exactly as plain compute does.
         scored["axes"]["behaviour"] = dict(scored["axes"].get("behaviour") or {}, keywords=[])
-    result = weight.compute(root, files, declared, goal, policy=scored)
+    result = weight.compute(root, files, declared, goal, policy=scored, pins=pins)
     zeroed = {}
     for axis in DOCUMENTS_ZEROED:
         if axis not in result.unknown:
@@ -534,9 +635,36 @@ def documents_cover(root, state, policy, tree):
             {"since_run": g["n"], "since_tree": g["tree"], "run": s["n"], "paths": paths[:20], "tests": tests})
 
 
-def review_next_action(state):
+def review_waiver(state, facts, tree, policy, weakened):
+    """Return the measured waiver payload, or None when review remains due."""
+    if state.get("mode") != "guarded" or mode_setting(policy, "guarded", "review") != "by_files":
+        return None
+    limit = mode_setting(policy, "guarded", "review_free_max_files", 20)
+    if type(limit) is not int or not 1 <= limit <= 20 or not tree or weakened != []:
+        return None
+    review, ver, score = state["review"], state["verify"], state["weight"]
+    if (review.get("status") != "not_started" or review.get("passes") != 0 or review.get("findings")
+            or state.get("planner_request") or batch_on(state) or score.get("unknown") != []):
+        return None
+    axes = score.get("axes") or {}
+    if any(type(axes.get(k)) is not int or axes[k] not in (0, 1) for k in weight.AXES):
+        return None
+    if (not facts["a"][0] or not facts["b"][0] or ver.get("status") != "passing"
+            or ver.get("e2e") not in ("passing", "not_applicable") or ver.get("e2e_tree") != tree
+            or not any(full_suite(r) and r.get("exit") == 0 and r.get("tree") == tree for r in ver["runs"])):
+        return None
+    diff = facts.get("diff")
+    if not isinstance(diff, list) or any(not isinstance(d.get("path"), str) or not d["path"] for d in diff):
+        return None
+    count = len({d["path"] for d in diff})
+    return {"files": count, "limit": limit, "tree": tree} if count <= limit else None
+
+
+def review_next_action(state, waiver=None):
     """What follows the last verdict — also after `batch off`, which changes what
     a blockers_open verdict asks for: a full pass in batch, a scoped re-review outside."""
+    if waiver is not None:
+        return "/rr-ship (review waived, changed files %d, limit %d)" % (waiver["files"], waiver["limit"])
     status = state["review"].get("status")
     if status == "blockers_open":
         if batch_on(state):

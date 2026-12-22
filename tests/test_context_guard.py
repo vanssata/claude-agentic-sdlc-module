@@ -444,6 +444,34 @@ class TestContextGuard(unittest.TestCase):  # pylint: disable=too-many-public-me
         out = self.event("PreCompact", AI_CONTEXT_GUARD_STATE="/proc/nope")
         has("word for word", out, "an unwritable state directory does not lose the instructions")
 
+    def test_close_writes_closing_handoff(self):
+        from state_harness import Project
+        project = Project()
+        self.addCleanup(project.close)
+        project.start()
+        self.assertNotEqual(project.run("close").returncode, 0)
+        receipt = os.path.join(project.root, ".ai", "state", "sessions", "closing.json")
+        self.assertFalse(os.path.exists(receipt))
+        project.ok("verify", "--scope", "all")
+        self.assertIn("NEXT: a new thread for the next task — /clear (Claude Code), a new thread (Codex)",
+                      project.ok("close").stdout)
+        payload = dict(hook_event_name="SessionStart", session_id="next", cwd=project.root, source="startup")
+        self.assertEqual(os.stat(receipt).st_mode & 0o777, 0o600)
+        self.assertFalse(ctx_of(self.run_guard(dict(payload, session_id=""))))
+        self.assertFalse(ctx_of(self.run_guard(dict(payload, source="compact"))))
+
+        def start():
+            return ctx_of(self.run_guard(payload))
+
+        project.start()
+        self.assertIn("Task in flight", start())
+        project.ok("close", "--abandon")
+        payload.pop("source")
+        text = start()
+        self.assertIn("Closing handoff", text)
+        self.assertLessEqual(len(text.splitlines()), 30)
+        self.assertNotIn("Closing handoff", start())
+
     def test_07_sessionstart(self):
         ev, silent, tr = self.event, self.expect_silent, self.transcript
         snap = self.state + "/s1.md"

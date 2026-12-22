@@ -43,7 +43,241 @@ def __getattr__(name):
     raise AttributeError("module %r has no attribute %r" % (__name__, name))
 
 
+class TestDocCheck(Base):
+    def test_doc_check_cap(self):
+        path = "docs/sdlc/specs/demo.md"
+        args = ("doc", "check", "--kind", "spec", path)
+        spec = "## Not in version 1\n- Export\n" + "line\n" * 248
+        self.p.write(path, spec)
+        self.assertIn("SPEC_SIZE ok 250/250", self.p.ok(*args).stdout)
+        self.p.write(path, spec + "last")
+        over = self.p.run(*args)
+        self.assertEqual(over.returncode, 3)
+        self.assertIn("SPEC_SIZE over 251/250", over.stdout)
+        self.assertIn("demo.facts.md", over.stdout)
+        self.p.write(path, "## Not in version 1\n## Next\n- unrelated")
+        bad = self.p.run(*args, "--research")
+        self.assertNotEqual(bad.returncode, 0)
+        self.assertIn("Not in version 1", bad.stdout)
+        self.assertIn("demo.facts.md", bad.stdout)
+        self.p.write(path, spec)
+        self.p.write("docs/sdlc/specs/demo.facts.md", "evidence")
+        self.p.ok(*args, "--research")
+        self.p.write(".ai/policies/weight.project.json", '{"docs":{"spec_max_lines":249}}')
+        self.assertEqual(self.p.run(*args).returncode, 3)
+
+
+class TestProcessAuditBaseline(Base):
+    def test_close_owed_by_mode(self):
+        from rr_state.close import close_owed  # pylint: disable=import-outside-toplevel
+
+        policy = rr_policy.weight_policy(self.p.root)
+        facts = {"a": (True, ""), "b": (True, "")}
+        for mode, reviewer in (("light", None), ("guarded", "BALANCED"), ("full", "STRONG")):
+            with self.subTest(mode=mode):
+                state = {"mode": mode, "review": {"passes": 0, "status": "pending"},
+                         "verify": {"e2e": "passing", "e2e_tree": "tree"}}
+                expected = [("review", "one review verdict (%s mode: %s)" % (mode, reviewer))] if reviewer else []
+                self.assertEqual(close_owed(state, facts, "tree", policy), expected)
+                state["verify"]["e2e"] = "pending"
+                owed = close_owed(state, facts, "tree", policy)
+                self.assertEqual([kind for kind, _ in owed], ["review", "verify"] if reviewer else [])
+
+    def test_count_budget_ignores_elapsed_seconds(self):
+        self.p.write(".ai/policies/weight.project.json", '{"tests":{"budget":"count"}}')
+        env = {"CLAUDE_CODE_SESSION_ID": "wp0-count"}
+        self.p.start(env=env)
+        for count, seconds in enumerate((601, 1), 1):
+            self.p.ok("verify", "--scope", "suite", env=env)
+            state = self.p.state()
+            self.assertEqual(state["verify"]["suite_runs"], count)
+            state["verify"]["runs"][-1]["duration_s"] = seconds
+            self.p.write(".ai/state/state.json", json.dumps(state))
+        refused = self.p.run("verify", "--scope", "suite", env=env)
+        self.assertEqual(refused.returncode, 6)
+        self.assertIn("SUITE_BUDGET", refused.stderr)
+        self.assertEqual(self.p.state()["verify"]["suite_runs"], 2)
+
+
+class TestSuiteBudget(Base):
+    def clock(self, *durations):
+        """Keep real commands and replace only their measured seconds. None interrupts the next run."""
+        path = os.path.join(self.p.tmp.name, "clock.py")
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(SHIM.replace("state.main()", """
+import sensors
+original = sensors.run_command
+durations = iter(%r)
+def timed(*args, **kwargs):
+    seconds = next(durations)
+    if seconds is None:
+        raise KeyboardInterrupt
+    return dict(original(*args, **kwargs), duration_s=seconds)
+sensors.run_command = timed
+state.main()
+""" % (durations,)))
+        return path
+
+    def test_time_budget_refuses_at_limit(self):
+        self.p.start()
+        self.p.flag("red")
+        self.assertEqual(self.p.run("verify", "--scope", "suite", state_py=self.clock(599)).returncode, 1)
+        self.p.flag("red", False)
+        self.p.ok("verify", "--scope", "suite", "--after-fix", "fixed", state_py=self.clock(1))
+        refused = self.p.run("verify", "--scope", "all")
+        self.assertEqual(refused.returncode, 6)
+        self.assertIn("600s of suite time in 2 runs", refused.stderr)
+        self.assertIn("600s (tests.suite_seconds_max)", refused.stderr)
+        self.assertEqual(self.p.run("verify", "--scope", "suite", "--by", "ivan").returncode, 5)
+        self.p.ok("verify", "--scope", "suite", "--by", "ivan", human=True)
+        self.assertEqual(self.p.state()["verify"]["suite_runs"], 3)
+
+    def test_cheap_runs_not_refused(self):
+        self.p.start()
+        for seconds in (100, 112):
+            self.p.ok("verify", "--scope", "suite", state_py=self.clock(seconds))
+        self.p.ok("verify", "--scope", "step", "--files", "tests/test_widget.py", state_py=self.clock(700))
+        used = "suite time used: 212s of 600s · runs 3 of 20"
+        self.assertIn(used, self.p.ok("verify", "--scope", "suite", state_py=self.clock(0)).stdout)
+        self.assertIn(used, self.p.ok("handoff", "--print").stdout)
+        self.assertIn(used, self.p.ok("status").stdout)
+        self.assertEqual(json.loads(self.p.ok("status", "--json").stdout)["verify"]["suite_seconds"], 212)
+        with open(os.path.join(self.p.root, ".ai", "reports", self.task_id(), "task.md"), encoding="utf-8") as fh:
+            self.assertIn(used, fh.read())
+
+    def test_ceiling_breaks_loop(self):
+        self.p.start()
+        for _ in range(20):
+            self.p.ok("verify", "--scope", "suite")
+        refused = self.p.run("verify", "--scope", "suite")
+        self.assertEqual(refused.returncode, 6)
+        self.assertIn("tests.suite_runs_ceiling", refused.stderr)
+        self.assertEqual(self.p.state()["verify"]["suite_runs"], 20)
+
+    def test_budget_count_is_today(self):
+        self.p.write(".ai/policies/weight.project.json", '{"tests":{"max_suite_runs":1}}')
+        self.p.start()
+        first = self.p.ok("verify", "--scope", "suite")
+        self.assertEqual(first.stderr.count("tests.max_suite_runs"), 1)
+        self.assertNotIn("tests.max_suite_runs", self.p.ok("verify", "--scope", "suite").stderr)
+        self.p.write(".ai/policies/weight.project.json", '{"tests":{"budget":"count","max_suite_runs":2}}')
+        self.assertEqual(self.p.run("verify", "--scope", "suite").returncode, 6)
+
+    def test_step_red_skips_suite_uncharged(self):
+        self.p.start("--mode", "guarded", "--by", "test", "--steps",
+                     "s1:src/widget.py:tests/test_widget.py;s2:src/other.py:tests/other.py",
+                     files="src/widget.py,src/other.py")
+        self.p.ok("step-done", "s1")
+        self.p.flag("stepred")
+        self.p.flag("touch")
+        red = self.p.run("verify", "--scope", "all")
+        self.assertEqual(red.returncode, 1)
+        self.assertIn("step check: red — suite not run, nothing charged", red.stdout)
+        self.assertIn("suite time used: 0s of 600s · runs 0 of 20", red.stdout)
+        verify = self.p.state()["verify"]
+        self.assertEqual(verify["suite_runs"], 0)
+        self.assertEqual([(r["scope"], r["files"]) for r in verify["runs"]], [("step", ["tests/other.py"])])
+        self.assertFalse(os.path.exists(os.path.join(self.p.root, "src", "moved.txt")))
+        self.p.flag("stepred", False)
+        self.p.flag("touch", False)
+        self.p.ok("verify", "--scope", "all")
+        self.assertEqual([r["scope"] for r in self.p.state()["verify"]["runs"]], ["step", "step", "suite", "e2e"])
+
+    def test_inline_red_skips_suite_uncharged(self):
+        self.p.start()
+        self.p.flag("stepred")
+        self.p.flag("touch")
+        red = self.p.run("verify", "--scope", "all")
+        self.assertEqual(red.returncode, 1)
+        self.assertIn("step check: red — suite not run, nothing charged", red.stdout)
+        verify = self.p.state()["verify"]
+        self.assertEqual(verify["suite_runs"], 0)
+        self.assertEqual([(r["scope"], r["step_id"], r["files"]) for r in verify["runs"]],
+                         [("step", "task", ["tests/test_widget.py"])])
+        self.assertFalse(os.path.exists(os.path.join(self.p.root, "src", "moved.txt")))
+
+    def test_interrupted_e2e_keeps_suite_charge(self):
+        self.p.start("--mode", "guarded", "--by", "test")
+        interrupted = self.p.run("verify", "--scope", "all", state_py=self.clock(0, 600, None))
+        self.assertIn("KeyboardInterrupt", interrupted.stderr)
+        self.assertEqual(self.p.state()["verify"]["suite_runs"], 1)
+        self.assertEqual(self.p.run("verify", "--scope", "suite").returncode, 6)
+
+
 class TestStart(Base):
+    def test_start_pins_tests_and_goldens(self):
+        paths = ["snap/__snapshots__/a", "tests/test_extra.py", "widget.golden.txt"]
+        for path in paths:
+            self.p.write(path, "src/widget.py widget.py")
+        self.p.write("docs/example", "widget.py")
+        self.p.write("tests/test_negative.py", "widgetXpy")
+        self.p.write("tests/test_*.py", "widget.py")
+        preview = self.p.ok("weight", "--files", "src/widget.py", "--json").stdout
+        self.assertEqual(json.loads(preview)["scope_pins"], paths)
+        out = self.p.start("--steps", "a:src/widget.py;b:src/other.py").stdout
+        self.assertIn("scope: +3 pinned (" + ", ".join(paths) + ")", out)
+        state = self.p.state()
+        self.assertEqual(state["steps"][0]["files"], ["src/widget.py"] + paths)
+        self.assertEqual(state["steps"][1]["files"], ["src/other.py"])
+        self.assertEqual(state["amendments"][0]["kind"], "pin")
+        self.assertTrue(set(paths) <= set(state["approved_plan"]["steps"][0]["allowed_files"]))
+        events = [e["data"]["added"] for e in self.p.events(state["task_id"]) if e["event"] == "scope_pins"]
+        self.assertEqual(events, [paths])
+
+    def test_glob_step_owns_exact_pins(self):
+        self.p.write("tests/ref", "widget.py")
+        self.p.write("tests/explicit", "widget.py")
+        self.p.start("--steps", "a:src/**", files="src/widget.py,./tests/explicit")
+        state = self.p.state()
+        self.assertEqual(state["scope_pins"], ["tests/ref"])
+        self.assertIn("tests/ref", state["steps"][0]["files"])
+        self.assertEqual(state["approved_plan"]["steps"][0]["forbidden_files"], ["tests/ref/*"])
+        os.unlink(os.path.join(self.p.root, "tests/ref"))
+        self.p.write("tests/ref/unrelated", "new")
+        self.assertEqual(self.p.run("step-done", "a").returncode, 6)
+
+    def test_pins_over_cap_adds_none(self):
+        for i in range(40):
+            self.p.write("tests/%03d" % i, "widget.py")
+        self.assertIn("+40 pinned", self.p.ok("weight", "--files", "src/widget.py").stdout)
+        self.p.write("tests/41", "widget.py")
+        self.assertEqual(self.p.start().stdout.count("scope: pins skipped — over 40 matches"), 1)
+        self.assertEqual(self.p.state()["files"], ["src/widget.py"])
+
+    def test_pins_not_weighed(self):
+        path = "snapshot.golden"
+        self.p.write(path, "widget.py")
+        policy = {"axes": {"domain": {"modules": [path]}}}
+        self.p.write(".ai/policies/weight.project.json", json.dumps(policy))
+        self.p.start()
+        self.assertEqual(self.p.state()["scope_pins"], [path])
+        self.p.write(path, "changed")
+        self.p.ok("verify", "--scope", "all")
+        self.assertEqual(self.p.state()["weight"]["w"], 0)
+
+    def test_amend_human_kind(self):
+        self.p.write(".ai/state/session.json", json.dumps(dict(prompt_count=6)))
+        self.p.start("--steps", "a:src/widget.py")
+        amend = ("start", "--amend", "--files", "+extra", "--human")
+        self.assertNotEqual(self.p.run(*amend).returncode, 0)
+        session = dict(prompt_count=7, last_prompt_session="here", runtime="claude", last_prompt_at=stamp(0))
+        self.p.write(".ai/state/session.json", json.dumps(session))
+        self.assertNotEqual(self.p.run(*amend).returncode, 0)
+        session.update(last_prompt_at=stamp())
+        self.p.write(".ai/state/session.json", json.dumps(session))
+        for sid in ("", "elsewhere"):
+            self.assertNotEqual(self.p.run(*amend, env={"CLAUDE_CODE_SESSION_ID": sid}).returncode, 0)
+        self.p.write(".ai/state/session.json", json.dumps(dict(session, prompt_count=6)))
+        self.assertNotEqual(self.p.run(*amend, env={"CLAUDE_CODE_SESSION_ID": "here"}).returncode, 0)
+        self.p.write(".ai/state/session.json", json.dumps(session))
+        self.p.ok(*amend, env={"CLAUDE_CODE_SESSION_ID": "here"})
+        self.p.ok("start", "--amend", "--files", "+another", "--why", "needed")
+        state = self.p.state()
+        self.assertEqual([a["kind"] for a in state["amendments"]], ["human", "other"])
+        self.assertEqual(state["amendments"][0]["why"], "human request, turn 7")
+        self.assertEqual([e["data"]["kind"] for e in self.p.events(state["task_id"])
+                          if e["event"] == "scope_change"], ["human", "other"])
+
     def test_start_writes_schema_7_and_arms_the_scope_guard(self):
         out = self.p.start(state_py=STATE).stdout
         s = self.p.state()
@@ -81,6 +315,14 @@ class TestStart(Base):
             lines = fh.read().split("\n")
         self.assertEqual(lines.count("## Questions"), 1)
         self.assertFalse([l for l in lines if l.startswith("## Q1.")])
+
+    def test_stale_boundary(self):
+        from rr_state import park  # pylint: disable=import-outside-toplevel
+        updated = "2026-12-01T10:00:00Z"
+        self.assertIsNone(park.stale_age(updated, "2026-12-01T14:00:00Z", 4))
+        self.assertEqual(park.stale_age(updated, "2026-12-01T14:00:01Z", 4), 14401)
+        self.assertIsNone(park.stale_age(updated, "2026-12-01T14:00:01Z", 5))
+        self.assertIsNone(park.stale_age(None, "2026-12-01T14:00:01Z", 4))
 
     def test_second_start_is_refused(self):
         self.p.start()
@@ -316,7 +558,7 @@ class TestJournal(Ported):
         self.assertEqual(forged.returncode, 5)
         self.assertIn("not by 'event'", forged.stderr)
         self.assertEqual(self.of("gate_approved"), [])
-        for kind in ("gate_requested", "gate_rejected", "task_started", "task_closed"):
+        for kind in ("gate_requested", "gate_rejected", "task_started", "task_closed", "session_handoff"):
             self.assertEqual(self.p.run("event", kind, "--detail", "x").returncode, 5, kind)
         self.p.ok("event", "model_fallback", "--detail", "fable overloaded", "--data", '{"agent":"architect"}')
         self.p.ok("event", "missed_reroute", "--detail", "gpt-6-astra reached during an outage",
@@ -336,6 +578,62 @@ class TestJournal(Ported):
 class TestOwnership(Ported):
     """R10, I10: the first mutating command owns the task; another runtime's
     change hands it over before the work it covers."""
+
+    def test_mutating_verb_takes_over_and_journals(self):
+        second = {"CODEX_THREAD_ID": "second"}
+        self.p.start(runtime="codex", env={"CODEX_THREAD_ID": "first"})
+        owner = self.p.state()["owner_session"]
+        self.assertEqual((owner["runtime"], owner["id"]), ("codex", "first"))
+        self.assertTrue(owner["since"])
+        self.session(runtime="codex", session_id="unrelated")
+        self.p.ok("status", runtime="codex", env=second)
+        self.assertNotEqual(self.p.run("start", "--amend", "--files", "+b", runtime="codex",
+                                       env=second).returncode, 0)
+        self.assertEqual(self.p.state()["owner_session"], owner)
+        self.assertFalse(self.of("session_handoff"))
+        for path, env in (("b", second), ("c", second), ("d", {})):
+            self.p.ok("start", "--amend", "--files", "+" + path, "--why", "test", runtime="codex", env=env)
+        self.assertEqual(self.p.state()["owner_session"]["id"], "second")
+        self.assertEqual(len(self.of("session_handoff")), 1)
+        self.p.ok("start", "--amend", "--files", "+e", "--why", "test",
+                  env={"CLAUDE_CODE_SESSION_ID": "second"})
+        self.assertEqual(self.p.state()["owner_session"]["runtime"], "claude")
+        self.assertEqual(len(self.of("session_handoff")), 2)
+
+    def test_human_terminal_transfer(self):
+        self.p.start()
+        tid = self.task_id()
+        self.assertEqual(self.in_pty("park", "--by", "Rita", set_env="CLAUDECODE=1").returncode, 5)
+        self.assertEqual(self.in_pty("park", "--by", "Rita").returncode, 0)
+        self.assertFalse(self.p.in_flight())
+        self.assertNotEqual(self.in_pty("unpark", "--id", "../bad").returncode, 0)
+        duplicate = self.p.run("start", "--goal", "second", "--workflow", "feature",
+                               "--files", "other", "--task-id", tid)
+        self.assertIn("is parked", duplicate.stderr)
+        self.assertEqual(self.in_pty("unpark", "--id", tid).returncode, 0)
+        self.assertEqual(self.task_id(), tid)
+
+    def test_start_in_flight_routes(self):
+        self.p.start(runtime="antigravity", env={"ANTIGRAVITY_CONVERSATION_ID": "unverified"})
+        self.assertIsNone(self.p.state()["owner_session"]["id"])
+        args = ("start", "--goal", "second", "--workflow", "feature", "--files", "other", *ZERO)
+        refused = self.p.run(*args)
+        self.assertNotEqual(refused.returncode, 0)
+        for word in ("worktree", "resume", self.task_id()):
+            self.assertIn(word, refused.stderr)
+        self.assertIn("from your terminal with 'state.py park --by <name>'", refused.stderr)
+        self.assertNotIn("TASK_STALE", refused.stderr)
+        other = os.path.join(self.p.tmp.name, "other")
+        subprocess.run(["git", "-C", self.p.root, "worktree", "add", "--detach", other], check=True,
+                       capture_output=True)
+        self.p.ok("--root", other, *args)
+        self.assertEqual(self.p.state()["goal"], "tweak the widget")
+
+    def test_direct_archive_records_transfer_before_close(self):
+        self.p.start(env={"CLAUDE_CODE_SESSION_ID": "one"})
+        tid = self.task_id()
+        self.p.ok("close", "--abandon", env={"CLAUDE_CODE_SESSION_ID": "two"})
+        self.assertEqual([e["event"] for e in self.p.events(tid)][-2:], ["session_handoff", "task_closed"])
 
     def test_a_change_from_another_runtime_hands_the_task_over(self):
         self.p.start()
@@ -649,6 +947,34 @@ class TestHandoffFile(Ported):
         out = self.p.ok("handoff", "--print", env={"AI_HANDOFF_NO_PROMPT": "1"}).stdout
         self.assertIn("omitted (AI_HANDOFF_NO_PROMPT=1)", out.rstrip().split("\n")[-1])
         self.assertIn("--to", self.p.ok("handoff", "--help").stdout)
+
+    def test_commit_message_database(self):
+        from test_storage_db_mode import DB_LOCAL, Project as DatabaseProject
+        project = DatabaseProject(DB_LOCAL)
+        self.addCleanup(project.close)
+        project.light_task()
+        body = project.ok("commit-message", "--task-id", project.task_id()).stdout
+        self.assertIn("src/a.py", body)
+        self.assertNotIn("Which key?", body)
+        self.assertIn("Closing handoff", project.ok("handoff", "--print", "--reason", "session-start",
+                                                       env={"AI_RUNTIME": "codex", "CODEX_THREAD_ID": "db-next"}).stdout)
+
+    def test_commit_message_deterministic(self):
+        self.p.start()
+        tid = self.task_id()
+        self.assertIn("tweak the widget", self.p.ok("commit-message").stdout)
+        self.p.write("src/widget.py", "x = 2")
+        self.p.ok("verify", "--scope", "all")
+        self.p.ok("close")
+        args = ("commit-message", "--task-id", tid)
+        body = self.p.ok(*args).stdout
+        self.assertEqual(body.encode(), self.p.ok(*args, runtime="codex").stdout.encode())
+        self.assertIn("tweak the widget", body)
+        self.assertIn("close: closed", body)
+        self.assertIn("suite ", body)
+        for excluded in ("gate:", "confirm:", "## Questions", "git commit"):
+            self.assertNotIn(excluded, body)
+        self.assertNotEqual(self.p.run("commit-message", "--task-id", "../escape").returncode, 0)
 
     def test_close_takes_it_away_and_a_new_task_rewrites_it(self):
         self.p.start()

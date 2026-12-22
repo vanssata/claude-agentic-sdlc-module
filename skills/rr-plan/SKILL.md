@@ -10,7 +10,7 @@ Plan, never edit: this skill reads code and writes a plan, and the first edit
 belongs to `/rr-build`. Resolve the install root once:
 
 ```bash
-for AI_HOME in "${ANTIGRAVITY_PLUGIN_ROOT:-}" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}" "${CODEX_HOME:-$HOME/.codex}" "${GEMINI_HOME:-$HOME/.gemini}/config/plugins/riskrails" "${ANTIGRAVITY_HOME:-$HOME/.gemini/antigravity-cli}/plugins/riskrails" "$PWD/.agents/plugins/riskrails"; do
+for AI_HOME in "${ANTIGRAVITY_PLUGIN_ROOT:-}" "${CODEX_THREAD_ID:+${CODEX_HOME:-$HOME/.codex}}" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}" "${CODEX_HOME:-$HOME/.codex}" "${GEMINI_HOME:-$HOME/.gemini}/config/plugins/riskrails" "${ANTIGRAVITY_HOME:-$HOME/.gemini/antigravity-cli}/plugins/riskrails" "$PWD/.agents/plugins/riskrails"; do
   [ -n "$AI_HOME" ] || continue
   case "$AI_HOME" in "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"|"${CODEX_HOME:-$HOME/.codex}") [ -z "${ANTIGRAVITY_CLI:-}${ANTIGRAVITY_CONVERSATION_ID:-}${GEMINI_CLI:-}" ] || continue ;; esac
   [ -d "$AI_HOME/skills/rr-plan" ] && break
@@ -71,20 +71,20 @@ Only the human lowers it by terminal or dialog pick.
 - Guarded: plan mode, numbered steps with files and tests.
 - Full: also write down invariants, risks and rollback. Use an architect for open design.
 
-For guarded and full, after weighing and before plan mode (which may block question writes),
+After weighing in an initialized project run `$STATE choice session` and relay
+pending picker answers as in `/rr-build`. For guarded and full, before plan mode,
 run `$STATE choice ask --kind research --stage plan [--topic <slug>]` and resolve the dialog.
 Claude Code: `EnterPlanMode` or request Shift+Tab or `/plan`. Codex: ask for `/plan` in one
 line. Otherwise use a read-only message accepted through the question. Claim only observed modes.
 Research on: follow `ai/workers.md` §Research.
 
-Before architecture use `$STATE choice ask --kind architect --stage plan [--topic <slug>]`.
-Handle CHOICE_ASK per `/rr-spec` §2. For CHOICE_UNRECORDED use the question tool:
-A strongest this task, B STRONG this task, C strongest this task and project default.
-Name both from `ARCHITECT_MODEL on=… off=…`. Equal models need no question (STRONG).
+With measured scores run `$STATE choice ask --kind architect --stage plan --mode <mode> --novelty <score> [--topic <slug> --work <step>]`.
+Follow /rr-spec §§2,4 for ARCHITECT_RUN, conflicts, CHOICE_ASK, dispatch and completion
+after saving (stage plan, same work key). CHOICE_UNRECORDED: offer ARCHITECT_MODEL
+A on, B off, C on plus project default. Name both models. Equal means STRONG, no ask.
 Record `start --choice architect=on|off`. For C show the human
 `python3 "$AI_HOME/skills/rr-setup/setup.py" workers --set architect=on --root <project>`
-before start or after close only. Follow `/rr-spec` §4: Codex on uses an unnamed
-launch with architect brief and strongest model at high, off the named STRONG architect at high.
+before start or after close only.
 
 Start bugfixes with a failing test (C2), untested legacy changes with characterization.
 Give a one-line rollback (usually `git revert`). Prefer at most eight steps to reduce handoffs.

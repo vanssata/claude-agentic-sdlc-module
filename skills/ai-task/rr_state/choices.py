@@ -3,6 +3,8 @@
 shell: tier_names, architect_models, changed_files, record_pick, record_answer, record_cap, parse_pick, parse_choice_flag
 core: KINDS, NO_STAGE, STAGES, SET_VALUES, START_KINDS, FIRST, HERE, RESEARCH, SIMPLIFY, ARCHITECT, ASSIGN_RE, parse_key, key_for, options_for, question_text, pick_of, letter_for, put, picks_of_questions, open_keys, box_of, resolve
 """
+import hashlib
+import json
 import re
 
 from rr_state import fs, journal
@@ -178,10 +180,10 @@ def box_of(state):
     return state["choices"] if isinstance(state.get("choices"), dict) else {"upgrade": True}
 
 
-def resolve(kind, stage, settings, box, plan_free=False, architect=None):
+def resolve(kind, stage, settings, box, plan_free=False, architect=None, session=None):
     """{value, source, by, ask}: what applies to `kind` at `stage`. `ask` is the question key to ask, else None.
     Order: a pick (the stage's, then the task's) -> a task started before the picks (off) -> the plan (free: off)
-    -> the project default (on/off) -> ask. Workers `every` asks a per-stage question; research asks at
+    -> session -> the project default (on/off) -> ask. Workers `every` asks a per-stage question; research asks at
     every stage under ask; simplify and architect ask once. Architect: equal models (off, `plan:same`, no
     question; even over a pick, since there is nothing to choose) -> a pick -> upgrade (off) -> the project
     setting -> ask; a task started before the picks without a pick keeps `upgrade`; `plan_free` does not apply
@@ -202,6 +204,9 @@ def resolve(kind, stage, settings, box, plan_free=False, architect=None):
         return {"value": "skip" if kind == "simplify" else "off", "source": "upgrade", "by": "-", "ask": None}
     if plan_free and kind not in NO_STAGE:
         return {"value": "off", "source": "plan:free", "by": "profile", "ask": None}
+    preference = (session or {}).get("values", {}).get(kind)
+    if preference and kind != "architect" and settings.get("ask_scope") != "task":
+        return {"value": preference, "source": session["source"], "by": session["by"], "ask": None}
     setting = settings.get(kind)
     if setting in ("on", "off"):
         on = {"simplify": "run"}.get(kind, "on")
@@ -275,3 +280,19 @@ def parse_choice_flag(text):
     if not found or found.group(1) not in START_KINDS or found.group(2) not in SET_VALUES[found.group(1)]:
         fs.die("--choice takes workers=on|off|every, research=on|off or architect=on|off, not %r" % text, 2)
     return found.group(1), found.group(2)
+
+
+def design_digest(stage, work, intent, questions, facts):
+    answers = [(q["id"], q["question"], q["choice"], q["text"], dict(q["options"]).get(q["choice"]))
+               for q in questions]
+    data = json.dumps([stage, work, intent, answers, facts], ensure_ascii=False)
+    return hashlib.sha256(data.encode("utf-8")).hexdigest()
+
+
+def architect_hold(runtime, mode, novelty, questions, required):
+    pending = [q["id"] for q in questions if rr_questions.is_pending(q)]
+    if pending:
+        return "pending questions: " + ",".join(pending)
+    if runtime == "codex" and not required and mode not in ("full", "full_irreversible") and novelty != 2:
+        return "codex: %s, novelty %s" % (mode or "unweighed", novelty if novelty is not None else "unknown")
+    return None

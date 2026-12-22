@@ -34,7 +34,11 @@ def weight_md(plan, history):
     """weight.md is always rendered from the shipped table and the overlay (spec :161). A file that is
     a rendering or a shipped version is replaced; one a human wrote is gated."""
     try:
-        theirs = siblings.weight_module().mirror(effective_weight(plan)).encode("utf-8")
+        policy = effective_weight(plan)
+        theirs = siblings.weight_module().mirror(policy).encode("utf-8")
+        if policy["modes"]["guarded"].get("review", "one") == "one":
+            plan.hints.append("Guarded tasks keep one review. To opt in, set modes.guarded.review to "
+                              "by_files in .ai/policies/weight.project.json (limit 20 files).")
     except (ValueError, OSError, KeyError, TypeError, AttributeError, RecursionError) as exc:
         plan.hints.append("%s: not rendered (%s: %s); fix %s, then run this again"
                           % (paths.WEIGHT_MD, type(exc).__name__, exc, paths.WEIGHT_PROJECT))
@@ -154,12 +158,23 @@ def split_once(plan, history):
     template = files.read(os.path.join(tpl, paths.WEIGHT_PROJECT))
     if unwritten(plan, history, paths.WEIGHT_PROJECT, template):
         absent = not plan.exists(paths.WEIGHT_PROJECT)
+        # Fresh-install defaults are not migration defaults. A previously shipped
+        # overlay may already express an opt-in, even when byte-identical to today's.
+        base = json.loads(template)
+        base.pop("modes", None)
+        compatibility = files.dump_json(base)
         old = plan.read(paths.WEIGHT_JSON)
         if old is None:
             if absent:
-                plan.add("create", paths.WEIGHT_PROJECT, content=template)
+                plan.add("create", paths.WEIGHT_PROJECT, content=compatibility)
         else:
-            content, carried, uncarried = split_weight(old, history, template)
+            content, carried, uncarried = split_weight(old, history, compatibility)
+            if not absent:
+                guarded = json.loads(plan.read(paths.WEIGHT_PROJECT)).get("modes", {}).get("guarded", {})
+                if "review" in guarded:
+                    overlay = json.loads(content)
+                    overlay.setdefault("modes", {}).setdefault("guarded", {}).update(guarded)
+                    content = files.dump_json(overlay)
             if absent or content != plan.read(paths.WEIGHT_PROJECT):
                 note = "%d leaf/leaves of weight.json that differ from the plugin's table carried (%s)" % (
                     len(carried), listed(carried) or "none")

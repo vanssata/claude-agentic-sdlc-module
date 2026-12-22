@@ -191,6 +191,10 @@ class TestSkillsAiHomeLookup(unittest.TestCase):
             loop = extract_ai_home_loop(skill)
             env = clean_env(HOME=home)
             self.assertEqual(self.run_lookup(loop, home, env), claude)
+            if skill in ("rr-build", "rr-plan"):
+                codex = os.path.join(home, ".codex")
+                self.assertEqual(self.run_lookup(loop, home, dict(env, CODEX_THREAD_ID="thread")), codex)
+                self.assertEqual(self.run_lookup(loop, home, dict(env, CLAUDE_CODE_SESSION_ID="session")), claude)
             for marker in ANTIGRAVITY_MARKERS:
                 with self.subTest(skill=skill, marker=marker):
                     self.assertEqual(self.run_lookup(loop, home, dict(env, **{marker: "1"})), google)

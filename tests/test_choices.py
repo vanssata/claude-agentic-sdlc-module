@@ -8,6 +8,7 @@ import json
 import os
 import sys
 import unittest
+from pathlib import Path
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tests"))
@@ -41,6 +42,204 @@ class Base(unittest.TestCase):
 
     def questions(self):
         return rr_questions.parse_questions(os.path.join(self.p.root, ".ai", "reports", self.p.state()["task_id"], "task.md"))[1]
+
+
+class TestSessionChoices(Base):
+    def picker(self, **kwargs):
+        out = self.p.ok("choice", "session", **kwargs).stdout
+        self.assertTrue(out.startswith("SESSION_CHOICES_ASK "), out)
+        return json.loads(out.split(" ", 1)[1])["questions"]
+
+    def test_session_pick_asked_once(self):
+        self.defaults(preselect={"workers": "on"}, commit="never")
+        questions = self.picker()
+        self.assertEqual([q["header"] for q in questions], ["Workers", "Research", "Simplify", "Commit"])
+        self.assertEqual([q["options"][0]["label"] for q in questions],
+                         [v + " (Recommended)" for v in ("on", "off", "skip", "never")])
+        ids = [q["id"] + "=A" for q in questions]
+        self.assertNotEqual(self.p.run("answer", "--session", *ids).returncode, 0)
+        self.p.ok("answer", "--session", "--via", "picker", *ids[:2])
+        self.assertEqual(self.picker(), questions[2:])
+        self.p.ok("answer", "--session", "--via", "picker", *ids[2:])
+        self.assertIn("SESSION_CHOICES workers=on research=off simplify=skip commit=never",
+                      self.p.ok("choice", "session").stdout)
+        path, = Path(self.p.root, ".ai/state/sessions").glob("*.json")
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        self.assertFalse(self.p.decisions())
+        self.p.start()
+        self.assertIn("source=session:" + tas.DIALOG_SESSION, self.ask("workers", "build").stdout)
+        self.assertEqual(self.choices()["session"]["values"]["workers"], "on")
+        self.p.ok("choice", "set", "workers=off", *WHO)
+        self.assertIn("workers=off source=pick", self.ask("workers", "build").stdout)
+        self.p.ok("choice", "session", "--reset")
+        self.assertFalse(path.exists())
+        self.assertNotEqual(questions[0]["id"], self.picker()[0]["id"])
+        self.assertNotEqual(self.p.run("answer", "--session", "--via", "picker", *ids).returncode, 0)
+
+    def test_closing_preferences_expire_and_reset(self):
+        questions = self.picker()
+        self.p.ok("answer", "--session", "--via", "picker", *(q["id"] + "=A" for q in questions))
+        self.p.start()
+        self.p.ok("verify", "--scope", "all")
+        self.p.ok("close")
+        env = {"CLAUDE_CODE_SESSION_ID": "second"}
+        self.p.ok("handoff", "--print", "--reason", "session-start", env=env)
+        self.assertIn("SESSION_CHOICES workers=", self.p.ok("choice", "session", env=env).stdout)
+        records = Path(self.p.root, ".ai/state/sessions")
+        path, = [p for p in records.glob("*.json") if "closed_at" in json.loads(p.read_text())]
+        data = json.loads(path.read_text())
+        data["closed_at"] = "2020-01-01T00:00:00Z"
+        path.write_text(json.dumps(data))
+        self.assertEqual(len(self.picker(env=env)), 4)
+        self.p.ok("choice", "session", "--reset", env=env)
+        self.assertFalse(path.exists())
+
+    def test_only_valid_new_thread_consumes_reference(self):
+        questions = self.picker()
+        self.p.ok("answer", "--session", "--via", "picker", *(q["id"] + "=A" for q in questions))
+        self.p.start()
+        self.p.ok("verify", "--scope", "all")
+        self.p.ok("close")
+        args = ("handoff", "--print", "--reason", "session-start")
+        for sid in ("", "../escape"):
+            self.assertFalse(self.p.ok(*args, env={"CLAUDE_CODE_SESSION_ID": sid}).stdout)
+        dest = {"runtime": "codex", "env": {"CODEX_THREAD_ID": "codex-next"}}
+        self.assertIn("Closing handoff", self.p.ok(*args, **dest).stdout)
+        self.assertIn("SESSION_CHOICES workers=", self.p.ok("choice", "session", **dest).stdout)
+
+    def test_closing_reference_respects_source_reset_and_destination_picks(self):
+        for reset in (True, False):
+            with self.subTest(reset=reset):
+                self.p.ok("choice", "session", "--reset")
+                questions = self.picker()
+                self.p.ok("answer", "--session", "--via", "picker", *(q["id"] + "=A" for q in questions))
+                self.p.start()
+                self.p.ok("verify", "--scope", "all")
+                self.p.ok("close")
+                receipt = Path(self.p.root, ".ai/state/sessions/closing.json")
+                self.assertFalse({"values", "commands", "picks", "approval"} & json.loads(receipt.read_text()).keys())
+                env = {"CLAUDE_CODE_SESSION_ID": "second"}
+                if reset:
+                    self.p.ok("choice", "session", "--reset")
+                else:
+                    existing = self.picker(env=env)
+                self.p.ok("handoff", "--print", "--reason", "session-start", env=env)
+                if reset:
+                    self.assertEqual(len(self.picker(env=env)), 4)
+                else:
+                    self.assertEqual(self.picker(env=env), existing)
+
+    def test_session_runtime_and_fallback(self):
+        for sid in ("", "../escape"):
+            self.assertIn("SESSION_CHOICES_TASK", self.p.ok("choice", "session",
+                          env={"CLAUDE_CODE_SESSION_ID": sid}).stdout)
+        self.assertFalse(Path(self.p.root, ".ai/state/sessions").exists())
+        env = {"CODEX_THREAD_ID": tas.DIALOG_SESSION}
+        first = self.picker(runtime="codex", env=env)
+        self.assertEqual(len(first), 3)
+        self.p.ok("answer", "--session", "--via", "picker", *(q["id"] + "=B" for q in first),
+                  runtime="codex", env=env)
+        self.assertEqual([q["header"] for q in self.picker(runtime="codex", env=env)], ["Commit"])
+        self.assertEqual(len(self.picker()), 4)
+
+    def test_dispatch_reads_only_the_current_session(self):
+        self.defaults(adaptive="on")
+        questions = self.picker()
+        self.p.ok("answer", "--session", "--via", "picker", *(q["id"] + "=A" for q in questions))
+        self.p.start()
+        self.ask("workers", "build")
+
+        def reason(sid):
+            output = self.p.ok("steps", "--json", env={"CLAUDE_CODE_SESSION_ID": sid}).stdout
+            return json.loads(output)["dispatch"]["reason"]
+
+        self.assertEqual(reason(tas.DIALOG_SESSION), "workers_off")
+        self.assertEqual(reason(tas.DIALOG_SESSION + "-other"), "pending_choice")
+        self.p.ok("choice", "session", "--reset")
+        self.assertEqual(reason(tas.DIALOG_SESSION), "pending_choice")
+
+    def test_dispatch_honors_explicit_runtime(self):
+        self.defaults(adaptive="on")
+        env = {"CODEX_THREAD_ID": "codex-123"}
+        for runtime, letter in (("claude", "B"), ("codex", "A")):
+            questions = self.picker(runtime=runtime, env=env)
+            self.p.ok("answer", "--session", "--via", "picker", questions[0]["id"] + "=" + letter,
+                      runtime=runtime, env=env)
+        self.p.start()
+        out = self.p.ok("--runtime", "codex", "steps", "--json", env=env).stdout
+        self.assertEqual(json.loads(out)["dispatch"]["reason"], "workers_off")
+
+    def test_session_picker_fallback(self):
+        self.picker()
+        self.p.ok("choice", "session", "--defer")
+        self.assertIn("SESSION_CHOICES_TASK", self.p.ok("choice", "session").stdout)
+        self.p.start()
+        self.assertEqual(self.first(self.ask("workers", "build")), "CHOICE_ASK Q1 workers")
+        self.assertFalse(self.p.decisions())
+
+    def test_preference_transfer_expires_without_refresh(self):
+        from datetime import datetime, timezone
+        from rr_state.policy import preference_transfer
+        root = self.p.root
+        closed = "2026-12-21T12:00:00Z"
+        values = dict(workers="on", research="off", simplify="skip", commit="offer")
+        data = dict(project=os.path.realpath(root), values=values, decision="never copy", approval=True)
+        now = datetime(2026, 12, 21, 15, 59, tzinfo=timezone.utc)
+        carried = preference_transfer(root, data, closed, now)
+        self.assertEqual(carried, dict(project=os.path.realpath(root), values=values, closed_at=closed))
+        self.assertEqual(preference_transfer(root + "/other", data, closed, now), {})
+        self.assertEqual(preference_transfer(root, carried, now.isoformat(), now.replace(hour=16, minute=0)), {})
+        self.assertEqual(preference_transfer(root, data, "bad", now), {})
+
+    def test_session_rejects_mixed_answers_and_untrusted_records(self):
+        questions = self.picker()
+        key = questions[0]["id"]
+        for args in ((key + "=A", "other=B"), (key + "=B", "--by", "agent"), (key + "=X",)):
+            self.assertNotEqual(self.p.run("answer", "--session", "--via", "picker", *args).returncode, 0)
+            self.assertEqual(self.picker(), questions)
+        path, = Path(self.p.root, ".ai/state/sessions").glob("*.json")
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        doc["values"] = {"commit": "approve"}
+        path.write_text(json.dumps(doc), encoding="utf-8")
+        self.assertNotEqual(self.picker()[0]["id"], key)
+        self.assertFalse(Path(self.p.root, ".ai/state/consent.jsonl").exists())
+
+    def test_ask_scope_task_is_unchanged(self):
+        self.p.start()
+        before = self.p.ok("choice", "show", "--json").stdout
+        self.defaults(ask_scope="task")
+        self.assertEqual(self.p.ok("choice", "show", "--json").stdout, before)
+        self.assertIn("SESSION_CHOICES_TASK", self.p.ok("choice", "session").stdout)
+        self.assertEqual(self.first(self.ask("workers", "build")), "CHOICE_ASK Q1 workers")
+
+    def test_resolve_order_with_session(self):
+        from rr_state.choices import resolve
+        session = {"values": {"workers": "on"}, "source": "session:12345678", "by": "Rita"}
+        for entry, upgrade, free, source in (
+                ({"stages": {"build": "off"}, "value": "on"}, True, True, "pick:build"),
+                ({"value": "off"}, True, True, "pick"), ({}, True, True, "upgrade"),
+                ({}, False, True, "plan:free"), ({}, False, False, "session:12345678")):
+            res = resolve("workers", "build", {"workers": "off"}, {"workers": entry, "upgrade": upgrade},
+                          free, session=session)
+            self.assertEqual(res["source"], source)
+
+
+class TestResolveOrder(unittest.TestCase):
+    def test_wp0_workers_precedence(self):
+        from rr_state.choices import resolve  # pylint: disable=import-outside-toplevel
+
+        for entry, upgrade, free, setting, value, source, ask in (
+                ({"stages": {"build": "off"}, "value": "on"}, True, True, "on", "off", "pick:build", None),
+                ({"value": "on"}, True, True, "off", "on", "pick", None),
+                ({"value": "every"}, True, True, "off", None, "pick:every", "workers.build"),
+                ({}, True, True, "on", "off", "upgrade", None),
+                ({}, False, True, "on", "off", "plan:free", None),
+                ({}, False, False, "on", "on", "project:on", None),
+                ({}, False, False, "ask", None, "ask", "workers")):
+            with self.subTest(source=source):
+                box = {"workers": entry, "upgrade": upgrade}
+                result = resolve("workers", "build", {"workers": setting}, box, plan_free=free)
+                self.assertEqual((result["value"], result["source"], result["ask"]), (value, source, ask))
 
 
 class TestWorkersMatrix(Base):
@@ -455,6 +654,97 @@ CODEX = {"plan": "pro", "tiers": {"STRONG": {"model": "gpt-6.2-sol"}, "EXPERT": 
 class TestArchitect(Base):
     SLUG = "demo"
 
+    def test_architect_hold_on_pending(self):
+        self.p.write("docs/sdlc/intent/demo.md", "intent")
+        self.p.profile(MAX)
+        for question in ("First?", "Second?"):
+            self.p.ok("ask", question, "--topic", self.SLUG, "--option", "A: Yes", "--option", "B: No")
+        out = self.arch("--topic", self.SLUG).stdout
+        self.assertIn("ARCHITECT_RUN no — pending questions: Q1,Q2", out)
+        self.assertNotIn("CHOICE_ASK", out)
+        self.p.ok("answer", "--topic", self.SLUG, "Q1=A", "Q2=B", "--by", "Rita")
+        out = self.arch("--topic", self.SLUG).stdout
+        self.assertIn("CHOICE_ASK Q3 architect", out)
+        self.assertIn("ARCHITECT_RUN no — pending questions: Q3", out)
+
+    def test_architect_skip_unchanged_input(self):
+        intent = "docs/sdlc/intent/demo.md"
+        facts = "docs/sdlc/specs/demo.facts.md"
+        self.p.write(intent, "first")
+        self.p.write(facts, "evidence")
+        topic = ("--topic", self.SLUG)
+
+        def launch():
+            out = self.arch(*topic).stdout
+            self.assertIn("ARCHITECT_RUN yes", out)
+            return out.split("ARCHITECT_INPUT ")[1].splitlines()[0]
+
+        def complete(token):
+            self.p.ok("choice", "complete", *topic, "--input", token)
+            self.assertIn("ARCHITECT_RUN no — input unchanged since", self.arch(*topic).stdout)
+
+        first = launch()
+        self.assertEqual(first, launch())
+        complete(first)
+        self.p.write(intent, "second")
+        second = launch()
+        self.assertNotEqual(first, second)
+        self.assertNotEqual(self.p.run("choice", "complete", *topic, "--input", first).returncode, 0)
+        complete(second)
+        self.p.write(facts, "more evidence")
+        complete(launch())
+        self.p.ok("ask", "Which?", *topic, "--option", "A: Yes", "--option", "B: No")
+        self.p.ok("answer", *topic, "Q1=A", "--by", "Rita")
+        complete(launch())
+        self.p.ok("answer", *topic, "Q1=B", "--by", "Rita")
+        complete(launch())
+
+    def test_architect_embedded_intent_and_work_key(self):
+        spec = "docs/sdlc/specs/demo.md"
+        self.p.write(spec, "# Demo\n## Intent\nFirst\n## Design\nDraft")
+        topic = ("--topic", self.SLUG, "--work", "s1")
+        token = self.arch(*topic).stdout.split("ARCHITECT_INPUT ")[1].splitlines()[0]
+        self.p.write(spec, "# Demo\n## Intent\nFirst\n## Design\nDone")
+        self.p.ok("choice", "complete", *topic, "--input", token)
+        self.assertIn("input unchanged", self.arch(*topic).stdout)
+        self.assertIn("ARCHITECT_RUN yes", self.arch("--topic", self.SLUG, "--work", "s2").stdout)
+        self.p.write(spec, "# Demo\n## Intent\nSecond\n## Design\nDone")
+        self.assertIn("ARCHITECT_RUN yes", self.arch(*topic).stdout)
+
+    def test_architect_project_mandate_preserves_model_and_completion(self):
+        self.p.profile(MAX)
+        self.p.write("docs/sdlc/intent/demo.md", "intent")
+        topic = ("--topic", self.SLUG)
+        args = (*topic, "--mode", "guarded", "--novelty", "1", "--project-requires-architect")
+        self.assertIn("CHOICE_ASK Q1 architect", self.arch(*args, runtime="codex").stdout)
+        self.assertIn("pending questions: Q1", self.arch(*args, runtime="codex").stdout)
+        self.p.ok("answer", *topic, "Q1=B", "--by", "Rita")
+        out = self.arch(*args, runtime="codex").stdout
+        self.assertIn("ARCHITECT_RUN yes", out)
+        token = out.split("ARCHITECT_INPUT ")[1].splitlines()[0]
+        self.p.ok("choice", "complete", *topic, "--input", token, runtime="codex")
+        self.assertIn("input unchanged", self.arch(*args, runtime="codex").stdout)
+
+    def test_architect_spec_completion_after_rendering_decisions(self):
+        path = "docs/sdlc/specs/demo.md"
+        self.p.write(path, "## Intent\nExport records\n")
+        args = ("--stage", "spec", "--topic", self.SLUG)
+        out = self.p.ok("choice", "ask", "--kind", "architect", *args).stdout
+        token = out.split("ARCHITECT_INPUT ")[1].splitlines()[0]
+        self.p.write(path, "# Demo\n## Intent\nExport records\n\n### Decisions taken\n- CSV\n## Design\nStream")
+        self.p.ok("choice", "complete", *args, "--input", token)
+        self.assertIn("input unchanged", self.p.ok("choice", "ask", "--kind", "architect", *args).stdout)
+
+    def test_architect_codex_guarded_no(self):
+        self.p.write("docs/sdlc/intent/demo.md", "intent")
+        self.defaults(architect="on")
+        for mode, novelty, expected in (("guarded", 1, "no — codex: guarded, novelty 1"),
+                                        ("light", 0, "no"), ("full", 0, "yes"), ("guarded", 2, "yes")):
+            out = self.arch("--topic", self.SLUG, "--mode", mode, "--novelty", str(novelty), runtime="codex").stdout
+            self.assertIn("ARCHITECT_RUN " + expected, out)
+        self.p.start(runtime="codex")
+        self.assertIn("ARCHITECT_RUN no", self.arch(runtime="codex").stdout)
+
     def test_codex_pro_choice_reports_both_resolved_models(self):
         self.p.profile(CODEX)
         self.p.start()
@@ -552,7 +842,7 @@ class TestArchitect(Base):
 
     def test_no_task_and_no_topic_is_unrecorded(self):
         self.p.profile(MAX)
-        self.assertEqual(self.arch().stdout.strip().split("\n"), ["CHOICE_UNRECORDED architect", "ARCHITECT_MODEL on=fable off=opus"])
+        self.assertEqual(self.arch().stdout.strip().split("\n"), ["CHOICE_UNRECORDED architect", "ARCHITECT_MODEL on=fable off=opus", "ARCHITECT_RUN yes"])
 
     def test_it_is_asked_alone_and_takes_no_stage(self):
         self.p.start()

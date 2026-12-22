@@ -5,10 +5,14 @@ ai-scope-guard: fixtures plus the stage/state properties that must disarm it.
 import importlib.util
 import json
 import os
+import shlex
 import shutil
+import subprocess
 import sys
 import tempfile
+import time
 import unittest
+from pathlib import Path
 from string import Template
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -65,6 +69,199 @@ class TestAiScopeGuard(HookAsserts, unittest.TestCase):
     def test_stage_implementation(self):
         self.write_state("implementation", "1")
         self.assertFixtures(GUARD, fixtures(os.path.join(FIXTURES, "scope-guard"), self.root))
+
+    def owned(self, path="src/Payment/Fee.php"):
+        self.write_state("implementation")
+        state = json.loads(Path(self.root, ".ai/state/state.json").read_text(encoding="utf-8"))
+        self.put_state(dict(state, owner_session={"runtime": "codex", "id": "owner", "since": "t"}))
+        return dict(edit(self.root, self.root + "/" + path), session_id="other", turn_id="turn")
+
+    def test_other_session_repo_write_refused(self):
+        call = self.owned()
+        self.assertIn("another session", self.out(call))
+        self.assertEqual(decision(self.out(dict(call, session_id="owner"))), "allow")
+        del call["turn_id"]
+        self.assertIn("another session", self.out(dict(call, prompt_id="p", session_id="owner")))
+        self.assertIn("explicitly forbidden", self.out(self.owned("src/Payment/LegacyGateway.php")))
+        self.policy()
+        Path(self.root, ".ai/policies/scope.json").write_text('{"session_binding":"off"}', encoding="utf-8")
+        self.assertEqual(decision(self.out(call)), "allow")
+        self.assertEqual(decision(self.out(self.owned("outside"))), "deny")
+
+    def test_other_session_scratch_passes(self):
+        call = self.owned()
+        call["tool_input"]["file_path"] = self.tmp + "/note"
+        self.assertEqual(decision(self.out(call)), "allow")
+        call["tool_name"] = "MultiEdit"
+        call["tool_input"]["edits"] = [{"file_path": "src/Payment/Fee.php"}]
+        self.assertIn("another session", self.out(call))
+
+    def test_unknown_session_is_todays_check(self):
+        for sid in (None, "", 42, "unknown"):
+            self.assertEqual(decision(self.out(dict(self.owned(), session_id=sid))), "allow")
+            self.assertEqual(decision(self.out(dict(self.owned("outside"), session_id=sid))), "deny")
+        call = self.owned()
+        state = json.loads(Path(self.root, ".ai/state/state.json").read_text(encoding="utf-8"))
+        self.put_state(dict(state, owner_runtime="claude", handoff={"pending_to": "claude"}))
+        self.assertEqual(decision(self.out(dict(call, prompt_id="p"))), "allow")
+        state["owner_session"]["id"] = None
+        self.put_state(state)
+        self.assertEqual(decision(self.out(call)), "allow")
+
+    def test_scope_amend_text(self):
+        self.write_state("implementation")
+        rel = "src/Иван's $file; echo.php"
+        out = self.out(edit(self.root, self.root + "/" + rel))
+        self.assertEqual(decision(out), "deny")
+        reason = json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"]
+        self.assertEqual(shlex.split(reason.split("To add it: ")[-1]),
+                         ["state.py", "start", "--amend", "--files", "+" + rel, "--why", "<why>"])
+        for path in ("src/Payment/LegacyGateway.php", "src/a,b", "src/*.py", "src/x\ny"):
+            out = self.out(edit(self.root, self.root + "/" + path))
+            self.assertEqual(decision(out), "deny")
+            self.assertNotIn("--amend", out)
+
+    def policy(self, **scratch):
+        path = Path(self.root, ".ai/policies/scope.json")
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(json.dumps({"scratch": scratch}), encoding="utf-8")
+
+    def git(self, *args):
+        subprocess.run(["git", "-C", self.root, *args], check=True, capture_output=True)
+
+    def test_scratch_checkout_at_filesystem_root(self):
+        # Simulate /.ai without requiring a root-mounted test checkout.
+        probe = """from guard import scope
+scope.find_ai_root = lambda *_: '/'
+scope.is_file = lambda *_: True
+scope.read_state = lambda *_: ('1', 'task', 'src/a', '', '', {})
+scope.scratch_policy = lambda *_: (True, [], True)
+from types import SimpleNamespace
+p = SimpleNamespace(tool='Write', cwd='/', agent_id='', is_antigravity=False,
+                    target_paths=lambda: ['/tmp/outside'])
+try:
+    scope.check(SimpleNamespace(payload=p, pwd='/', loc=SimpleNamespace(utf8=True)))
+except scope.Deny:
+    print('denied')
+"""
+        result = subprocess.check_output([sys.executable, "-S", "-c", probe],
+                                         cwd=os.path.dirname(GUARD[3]), text=True)
+        self.assertEqual(result.strip(), "denied")
+
+    def test_scratch_inaccessible_policy(self):
+        self.write_state("implementation")
+        # A non-directory ancestor yields ENOTDIR even for privileged test users.
+        path = Path(self.root, ".ai/policies")
+        path.touch()
+        call = edit(self.root, self.tmp + "/note")
+        self.assertEqual(decision(self.out(call)), "deny")
+        path.unlink()
+        (path / "scope.json").mkdir(parents=True)
+        self.assertEqual(decision(self.out(call)), "deny")
+
+    def test_scratch_tmp_passes(self):
+        self.write_state("implementation")
+        for name in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
+            key = "notebook_path" if name == "NotebookEdit" else "file_path"
+            for path, want in ((self.tmp + "/note", "allow"), (self.root + "/note", "deny"),
+                               ("/var/tmp/note", "allow")):
+                with self.subTest(name=name, path=path):
+                    call = dict(edit(self.root, path), tool_name=name, tool_input={key: path})
+                    self.assertEqual(decision(self.out(call)), want)
+        payload = dict(edit(self.root, self.tmp + "/note"), tool_name="MultiEdit")
+        payload["tool_input"]["edits"] = [{"file_path": "src/other"}]
+        self.assertIn("src/other is outside", self.out(payload))
+        custom = edit(self.root, "/custom-temp/note")
+        env = dict(os.environ, TMPDIR="/custom-temp")
+        self.assertEqual(decision(run(GUARD, custom, env=env)[1]), "allow")
+        self.assertEqual(decision(run(GUARD, edit(self.root, "/custom-temp2/note"), env=env)[1]), "deny")
+
+    def test_scratch_symlink_into_repo_refused(self):
+        self.write_state("implementation")
+        Path(self.tmp, "link").symlink_to(self.root)
+        Path(self.tmp, "leaf").symlink_to(Path(self.root, ".ai/state/state.json"))
+        for path in ("link/note", "leaf", "link/../project/note"):
+            for name in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
+                call = dict(edit(self.root, self.tmp + "/" + path), tool_name=name)
+                self.assertEqual(decision(self.out(call)), "deny", (name, path))
+
+    def test_scratch_project_dir_needs_ignore(self):
+        self.write_state("implementation")
+        self.git("init", "-q")
+        directory = Path(self.root, ".ai/local/scratch")
+        directory.mkdir(parents=True)
+        tracked = directory / "tracked"
+        tracked.touch()
+        self.git("add", "-f", str(tracked))
+        note = edit(self.root, ".ai/local/scratch/note")
+        self.assertEqual(decision(self.out(note)), "deny")
+        Path(self.root, ".gitignore").write_text(".ai/local/\nnotes/\n", encoding="utf-8")
+        self.assertEqual(decision(self.out(note)), "allow")
+        self.assertEqual(decision(run(guard("paths"), note)[1]), "allow")
+        self.assertEqual(decision(self.out(edit(self.root, "./.ai/local/scratch/note"))), "allow")
+        (directory / "outside").symlink_to(self.tmp)
+        (directory / "alias").symlink_to(tracked)
+        for rel in ("tracked", "alias", "outside/note", "../other"):
+            self.assertEqual(decision(self.out(edit(self.root, str(directory / rel)))), "deny", rel)
+        self.assertEqual(decision(self.out(edit(self.root, ".ai/local/scratchpad/x"))), "deny")
+        self.policy(project_dirs=["notes/"])
+        self.assertEqual(decision(self.out(note)), "deny")
+        self.assertEqual(decision(self.out(edit(self.root, "notes/new"))), "allow")
+        Path(self.root, "notes").symlink_to(directory)
+        self.assertEqual(decision(self.out(edit(self.root, "notes/new"))), "deny")
+
+    def test_scratch_live_list_refused(self):
+        self.write_state("implementation")
+        self.git("init", "-q")
+        Path(self.root, ".gitignore").write_text("*\n", encoding="utf-8")
+        live = [".git", ".ai", ".claude", ".codex", ".agents", "vendor", "node_modules"]
+        self.policy(project_dirs=live + [".ai/local", "notes"])
+        for rel in live + [".ai/local", "notes/node_modules"]:
+            self.assertEqual(decision(self.out(edit(self.root, rel + "/file"))), "deny", rel)
+
+    def test_scratch_forbidden_wins(self):
+        self.write_state("implementation")
+        path = Path(self.root, ".ai/state/state.json")
+        state = json.loads(path.read_text(encoding="utf-8"))
+        state["approved_plan"]["steps"][0]["forbidden_files"] = [self.tmp + "/*.py"]
+        self.put_state(state)
+        self.assertIn("explicitly forbidden", self.out(edit(self.root, self.tmp + "/a.py")))
+        self.assertEqual(decision(run(guard("paths"), edit(self.root, self.tmp + "/.env"))[1]), "deny")
+
+    def test_scratch_git_timeout_fails_closed(self):
+        self.write_state("implementation")
+        call = edit(self.root, ".ai/local/scratch/x")
+        fake = Path(self.tmp, "git")
+        env = dict(os.environ, PATH=self.tmp)
+        Path(self.tmp, "python3").symlink_to(sys.executable)
+        for script in (None, "exit 128", "/bin/sleep 3; exit 0", "exit 0"):
+            if script:
+                fake.write_text("#!/bin/sh\n" + script + "\n", encoding="utf-8")
+                fake.chmod(0o700)
+            want = "allow" if script == "exit 0" else "deny"
+            self.assertEqual(decision(run(GUARD, call, env=env)[1]), want, script)
+
+    def test_scratch_git_deadline_is_shared_by_multi_edit(self):
+        self.write_state("implementation")
+        fake = Path(self.tmp, "git")
+        fake.write_text("#!/bin/sh\nexec /bin/sleep 1.2\n", encoding="utf-8")
+        fake.chmod(0o700)
+        env = dict(os.environ, PATH=self.tmp + os.pathsep + os.environ["PATH"])
+        call = dict(edit(self.root, ".ai/local/scratch/a"), tool_name="MultiEdit")
+        call["tool_input"]["edits"] = [{"file_path": ".ai/local/scratch/b"}]
+        start = time.monotonic()
+        self.assertEqual(decision(run(GUARD, call, env=env)[1]), "deny")
+        self.assertLess(time.monotonic() - start, 5)
+
+    def test_wp0_write_outside_project_is_out_of_scope(self):
+        self.policy(temp=False)
+        self.write_state("implementation")
+        path = os.path.join(self.tmp, "scratch.py")
+        payload = dict(edit(self.root, path), tool_name="Write", session_id="wp0-scope")
+        out = self.out(payload)
+        self.assertEqual(decision(out), "deny")
+        self.assertIn("SCOPE_CHANGE_REQUIRED", out)
+        self.assertIn(path + " is outside the approved scope", out)
 
     def test_codex_apply_patch_payloads(self):
         self.write_state("implementation", "1")
@@ -191,6 +388,44 @@ class TestPerStepScope(unittest.TestCase):
         for needle in needles:
             self.assertIn(needle, out)
         return out
+
+    def test_pin_descendants_are_forbidden_for_task_and_step(self):
+        self.bind()
+        self.state["approved_plan"]["steps"][0]["forbidden_files"] = ["tests/ta.php/*"]
+        self.put(self.state)
+        for agent in ("ag1", None):
+            self.assertEqual(self.go("tests/ta.php", agent)[0], "allow")
+            self.assertEqual(self.go("tests/ta.php/unrelated", agent)[0], "deny")
+
+    def test_bound_scope_amend_text(self):
+        self.put(self.make_state())
+        self.bind()
+        rel = "src/it's new.php"
+        out = self.assertDenied(rel)
+        reason = json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"]
+        self.assertEqual(shlex.split(reason.split("To add it: ")[-1]),
+                         ["state.py", "start", "--amend", "--step", "s1", "--files", "+" + rel, "--why", "<why>"])
+        self.assertNotIn("--amend", self.assertDenied("src/b.php"))
+
+    def test_subagent_of_owner(self):
+        self.bind()
+        self.put(dict(self.state, owner_session={"runtime": "claude", "id": "parent", "since": "t"}))
+        call = dict(edit(self.root, self.root + "/src/a.php"), agent_id="ag1", prompt_id="p")
+        for payload in (call, dict(call, session_id="parent")):
+            self.assertEqual(decision(run(GUARD, payload)[1]), "allow")
+            other = dict(payload, tool_input={"file_path": self.root + "/src/b.php"})
+            self.assertIn("another step", run(GUARD, other)[1])
+        self.assertIn("another session", run(GUARD, dict(call, session_id="foreign"))[1])
+        scratch = dict(call, agent_id="unbound", session_id="foreign", tool_input={"file_path": self.tmp + "/note"})
+        self.assertEqual(decision(run(GUARD, scratch)[1]), "allow")
+
+    def test_bound_step_scratch(self):
+        self.bind()
+        call = dict(edit(self.root, self.tmp + "/a.py"), agent_id="ag1")
+        self.assertEqual(decision(run(GUARD, call)[1]), "allow")
+        self.state["approved_plan"]["steps"][0]["forbidden_files"] = [self.tmp + "/*"]
+        self.put(self.state)
+        self.assertIn("explicitly forbidden", run(GUARD, call)[1])
 
     def test_bound_agent_edits_its_step_only(self):
         self.bind()

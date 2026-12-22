@@ -13,7 +13,7 @@ import re
 import shlex
 import sys
 
-from rr_state import fs, journal, task, locks, dialog, labels, report, profile, handoff, choices
+from rr_state import fs, journal, task, locks, dialog, labels, report, profile, handoff, choices, park
 from rr_state import ledger as rr_ledger
 from rr_state import questions as rr_questions
 from rr_state import policy as rr_policy
@@ -30,6 +30,16 @@ except ImportError:
     weight = None
 
 WORKFLOWS = ["feature", "bugfix", "refactoring", "hotfix", "investigation"]
+
+
+def discover_pins(root, files, policy, steps=None, tests=()):
+    coverage = (policy.get("axes") or {}).get("coverage") or {}
+    if sensors is None:
+        return {}, "scope: pins skipped — sensor unavailable"
+    pins, reason = sensors.scope_pins(root, files, steps or [], coverage, tests)
+    if reason:
+        return {}, "scope: pins skipped — " + reason
+    return pins, "scope: +%d pinned (%s)" % (len(pins), ", ".join(pins)) if pins else ""
 
 
 def cmd_weight(args, root, rt=rr_runtime.Runtime()):
@@ -69,18 +79,23 @@ def cmd_weight(args, root, rt=rr_runtime.Runtime()):
                 % item)
         declared[m.group(1)] = (int(m.group(2)), m.group(3).strip())
     try:
-        result = rr_policy.weigh(root, files, declared, args.goal, policy)
+        pins, notice = discover_pins(root, files, policy)
+        result = rr_policy.weigh(root, files, declared, args.goal, policy, pins=pins)
     except ValueError as exc:
         fs.die(str(exc))
     except (TypeError, AttributeError) as exc:     # a table whose values have the wrong shape
         fs.die("%s is malformed: %s" % (path[-1] if os.path.isfile(path[-1]) else path[0], exc))
     if args.json:
         out = dict(result.as_dict(), policy=path[0])
+        if notice:
+            out.update(scope_pins=list(pins), scope_notice=notice)
         if result.documents_only is not None:
             out["documents_only"] = result.documents_only
         print(json.dumps(out, indent=2, ensure_ascii=False))
     else:
         print(weight.render(result, long=args.long))
+        if notice:
+            print(notice)
 
 
 def arm_scope(state):
@@ -89,7 +104,8 @@ def arm_scope(state):
     state["current_stage"] = "implementation"
     state["approved_plan"] = {"ref": "inline", "current_step_id": "task", "steps": [{
         "step_id": "task", "description": state.get("goal"), "allowed_files": task.task_files(state),
-        "forbidden_files": [], "forbidden_reason": "not part of this task",
+        "forbidden_files": [path + "/*" for path in state.get("scope_pins", [])],
+        "forbidden_reason": "not part of this task",
         "required_tests": list(state.get("tests") or []), "status": "in_progress"}]}
 
 
@@ -106,6 +122,13 @@ def parse_declares(items):
 
 def cmd_start(args, root, rt=rr_runtime.Runtime()):
     """The task, its weight and its mode in one call; the scope guard is armed."""
+    if args.check_stale:
+        existing = task.in_flight(root, rt=rt)
+        if existing:
+            park.offer_stale(root, existing, rr_policy.weight_policy(root), rt)
+        return
+    if args.human and (not args.amend or not args.files or args.tests or args.after or args.why):
+        fs.die("--human needs --amend --files +a without --why, --tests or --after")
     if (args.step or args.after) and not args.amend:
         fs.die("--step and --after belong to 'start --amend --step <id>': they widen one step of the task in flight")
     if args.amend:
@@ -123,10 +146,21 @@ def cmd_start(args, root, rt=rr_runtime.Runtime()):
         fs.die("start needs %s (or --amend to widen the task in flight)" % ", ".join(missing))
     if args.workflow not in WORKFLOWS:
         fs.die("workflow must be one of: %s" % ", ".join(WORKFLOWS))
+    try:
+        with locks.slot_lock(root):
+            start_new(args, root, rt)
+    except (OSError, ValueError, RecursionError) as exc:
+        fs.die("cannot start a task: %s" % exc)
+
+
+def start_new(args, root, rt):
     existing = task.load(root, required=False, claim=False, rt=rt)
     if existing and existing.get("current_stage") != "done":
-        fs.die("task %s is in flight: finish it with 'state.py close' (or 'close --abandon'), or widen it "
-            "with 'state.py start --amend --files \"+a\" --why \"…\"'" % existing.get("task_id"))
+        park.offer_stale(root, existing, rr_policy.weight_policy(root), rt)
+        fs.die("task %s is in flight: resume it with /rr-build or start a separate task in another checkout "
+               "or git worktree. Finish it with 'state.py close', widen it with 'state.py start --amend' "
+               "or park it from your terminal with 'state.py park --by <name>'." % existing.get("task_id"))
+    dialog.sync_dialog(root, rt=rt)
     files, tests = fs._split_files(args.files), fs._split_files(args.tests)
     if not files:
         # An empty list would arm a scope guard that allows everything.
@@ -150,12 +184,15 @@ def cmd_start(args, root, rt=rr_runtime.Runtime()):
     # Steps may run side by side (workers, or the batch loop), so shared files order them in every
     # task; without the batch loop a step that omits `after` waits for the step before it.
     steps = task.parse_steps(args.steps, args.plan_file, chain=not batch["on"])
+    pins, notice = discover_pins(root, files, policy, steps, tests)
+    for step in steps:
+        step["files"].extend(path for path, owners in pins.items() if step["id"] in owners)
     implied = task.order_shared_files(steps, not batch["on"])
     task.check_steps(steps, implied, not batch["on"])
     concrete = [f for f in files if not any(c in f for c in "*?[")]
     try:
         result = rr_policy.weigh(root, concrete, parse_declares(args.declare), args.goal, policy,
-                       [f for f in files if f not in concrete])
+                       [f for f in files if f not in concrete], pins=pins)
     except ValueError as exc:
         fs.die(str(exc))
     except (TypeError, AttributeError) as exc:
@@ -194,6 +231,7 @@ def cmd_start(args, root, rt=rr_runtime.Runtime()):
         if not memory_format.SLUG_RE.match(args.slug):
             fs.die("--slug takes 3-24 characters of [a-z0-9] words joined by '-', not %r" % args.slug, 2)
     task_id = task.valid_task_id(args.task_id) if args.task_id else task.next_task_id(root, args.goal, args.slug)
+    park.show_parked(root, task_id)
     base_tree = fs.current_tree(root)
     state = {
         "schema": task.SCHEMA, "task_id": task_id, "goal": args.goal, "workflow": args.workflow,
@@ -203,8 +241,12 @@ def cmd_start(args, root, rt=rr_runtime.Runtime()):
         "steps": steps, "amendments": [], "findings": [], "batch": batch,
         "diff": {"base_tree": base_tree, "base_commit": fs.safe_sensor(sensors.head_commit, root)},
         "gate": None, "owner_runtime": rt.name if rt.name in rr_runtime.RUNTIMES else None,
+        "owner_session": task.session_owner(rt.name),
         "created": fs.now(), "created_at": fs.now(), "history": [], "choices": {},
     }
+    baseline_turn = fs.read_session(root).get("prompt_count")
+    if type(baseline_turn) is int and baseline_turn > 0:
+        state["initial_prompt_count"] = baseline_turn
     if result.documents_only is not None:
         state["weight"]["documents_only"] = result.documents_only
     if rr_ledger.ledger_exists(root):
@@ -212,6 +254,11 @@ def cmd_start(args, root, rt=rr_runtime.Runtime()):
         state["dialog"] = {"ledger_pos": rr_ledger.ledger_size(root)}
     state["plan_doc"] = store_plan_doc(root, task_id, args.plan_doc, plan_bytes) if plan_bytes else None
     task.apply_defaults_v7(state)
+    if pins:
+        state["scope_pins"] = list(pins)
+        state["files"] = files + list(pins)
+        state["amendments"].append(dict(ts=fs.now(), kind="pin", added=list(pins),
+                                        why="matching tests and goldens", steps=pins))
     if steps:
         # The first step whose dependencies are done — steps[0] in a plan without `after`.
         next(iter(task.ready_steps(state)), steps[0]).update(status="in_progress", tree_before=base_tree)
@@ -233,12 +280,24 @@ def cmd_start(args, root, rt=rr_runtime.Runtime()):
     if batch["on"]:
         journal.emit(root, state, "batch_set", "on by %s" % batch["by"],
              {"on": True, "by": batch["by"], "why": batch["why"], "via": None, "review_passes": 0, "suite_runs": 0}, rt=rt)
+    if notice:
+        # Split long lists before the journal's 4 KiB limit drops the payload.
+        group = []
+        for path in pins:
+            if group and len(json.dumps(group + [path]).encode()) > 3000:
+                journal.emit(root, state, "scope_pins", "pinned files", dict(kind="pin", added=group), rt=rt)
+                group = []
+            group.append(path)
+        journal.emit(root, state, "scope_pins", "pinned files" if pins else notice,
+                     dict(kind="pin", added=group), rt=rt)
     record_start_picks(root, state, args, carried, flags, rt)
     handoff.set_resume_point(state, rt=rt)
     handoff.write_handoff(root, state, "start", rt=rt)
-    task.save(root, state)
+    task.save(root, state, starting=True)
     report.write_task_md(root, state)
     print(weight.render(result))
+    if notice:
+        print(notice)
     if override:
         print("mode: %s (override of %s by %s)" % (mode, override["from"], args.by))
     for later, earlier, shared in implied:
@@ -346,6 +405,20 @@ def resolve_amended_request(root, state, request):
 
 def start_amend(args, root, rt=rr_runtime.Runtime()):
     """R25: the task's files grow in place, journaled, never back to a plan."""
+    if args.human:
+        session = fs.read_session(root)
+        count = session.get("prompt_count")
+        turn = session.get("last_prompt_at")
+        sid = session.get("last_prompt_session")
+        expected = os.environ.get(rr_policy.PREFERENCE_ENV.get(rt.name, ""))
+        current = task.load(root, claim=False, rt=rt)
+        created = current.get("created_at")
+        if (type(count) is not int or count <= current.get("initial_prompt_count", 0)
+                or not isinstance(turn, str) or not created
+                or not created <= turn <= fs.now() or session.get("runtime") != rt.name
+                or not expected or sid == "unknown" or sid != expected):
+            fs.die("--human needs a recorded human turn in this task and session")
+        args.why = "human request, turn %d" % count
     if args.after and not args.step:
         fs.die("--after needs --step <id>: an after edge belongs to one step")
     if args.step:
@@ -366,10 +439,11 @@ def start_amend(args, root, rt=rr_runtime.Runtime()):
         resolve_amended_request(root, state, request)
         handoff.set_resume_point(state, rt=rt)
         handoff.write_handoff(root, state, "amend", rt=rt)
-    state["amendments"].append({"ts": fs.now(), "added": new, "why": args.why})
+    change = dict(added=new, why=args.why, kind="human" if args.human else "other")
+    state["amendments"].append(dict(change, ts=fs.now()))
     arm_scope(state)
     journal.emit(root, state, "scope_change", "+%s — %s" % (", ".join(new), fs.one_line(args.why, 200)),
-         {"added": new, "why": args.why}, rt=rt)
+         change, rt=rt)
     task.save(root, state)
     report.write_task_md(root, state)
     print("scope amended: +%s (%d files in scope)" % (", ".join(new), len(task.task_files(state))))
@@ -401,6 +475,7 @@ def amend_one_step(args, root, rt=rr_runtime.Runtime()):
     text = " · ".join(gained_items(gained))
     why = fs.one_line(args.why, 200)
     state["amendments"].append({"ts": fs.now(), "added": added, "why": args.why, "step": args.step,
+                                "kind": "human" if args.human else "other",
                                 "files": gained["files"], "tests": gained["tests"], "after": gained["after"],
                                 "implied": [list(edge) for edge in implied]})
     arm_scope(state)

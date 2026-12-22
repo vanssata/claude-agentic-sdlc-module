@@ -67,3 +67,11 @@ B. Never when the project has a default; only the first time
 C. As today: per task and per stage
 X. Other — answer as `X: <text>`
 [Answer]: A — by ikakarov via picker at 2026-12-21T13:41:56Z
+
+## Q9. Deep research before the plan of process-audit-2026-12? Up to 4 parallel gpt-6-luna readers; this session writes the conclusions.
+asked: 2026-12-21T15:21:13Z · stage: intent · by: choice ask
+key: research.plan
+A. Run deep research for this stage
+B. Skip it
+X. Other — answer as `X: <text>`
+[Answer]: B — by ikakarov via prose at 2026-12-21T15:23:20Z

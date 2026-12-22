@@ -7,6 +7,8 @@ workload runs on the cheap tier; the expensive tiers are paid for only on a name
 trigger — adversarial review, high-risk decisions and what a cheaper tier could
 not settle — never for fact collection.
 
+Bookkeeping uses deterministic tools such as `state.py commit-message`. Any remaining extraction runs on FAST.
+
 ## Tiers
 
 | Tier | Model | Used for |
@@ -62,6 +64,10 @@ depends on a local model; if one becomes available it slots in at the FAST tier.
    concurrency, retries/idempotency, caching or data integrity.
 4. A reversible but costly design choice with two or more viable options
    (`architect`).
+
+Check `ARCHITECT_RUN` before launch. Wait for pending answers and reuse unchanged
+designs. In Codex the session designs unless mode is full or novelty is 2.
+Surface conflicting project mandates before dispatch and follow the project rule.
 
 `architect` runs on STRONG unless the human picked the strongest model: a
 recorded pick, or the project's `architect: on`. That pick counts as the named

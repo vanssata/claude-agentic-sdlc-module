@@ -10,6 +10,8 @@ import os
 from rr_state import fs
 
 RUNTIMES = ["claude", "codex", "antigravity"]
+# Only these shell IDs have been matched to hook payloads (docs/dialog-spike.md).
+SESSION_ID_ENV = {"claude": "CLAUDE_CODE_SESSION_ID", "codex": "CODEX_THREAD_ID"}
 
 
 @dataclasses.dataclass(frozen=True)

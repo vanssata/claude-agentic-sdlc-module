@@ -7,11 +7,13 @@ path this module hands to git or to a project command must survive one.
 """
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from string import Template
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SENSORS = os.path.join(ROOT, "skills", "ai-task", "sensors.py")
@@ -93,6 +95,36 @@ class TestSensors(unittest.TestCase):  # pylint: disable=too-many-public-methods
         return base, self.snapshot()
 
     # section 1: snapshot
+
+    def test_strict_weakening_measurement(self):
+        args = (self.root, "old", "new", ["tests/**"])
+        with mock.patch.object(sensors, "diff_files", return_value=None):
+            self.assertIsNone(sensors.tests_weakened(*args, strict=True))
+            self.assertEqual(sensors.tests_weakened(*args), [])
+        diff = [{"path": "tests/t", "status": "M"}]
+        for counts in (None, [], [{"path": "tests/t", "binary": True}], [{"path": "tests/t", "deleted": 2}]):
+            with mock.patch.object(sensors, "numstat", return_value=counts):
+                self.assertIsNone(sensors.tests_weakened(*args, strict=True, diff=diff))
+
+    def test_scope_pins_fail_closed(self):
+        self.write("tests/ref", "app.php")
+        args = (self.root, ["src/app.php"], [], {"test_globs": ["tests/**"]})
+        self.assertEqual(sensors.scope_pins(*args), ({"tests/ref": []}, ""))
+        with mock.patch.object(sensors.subprocess, "run", side_effect=subprocess.TimeoutExpired("git", 2)):
+            self.assertEqual(sensors.scope_pins(*args), ({}, "timeout (2 s)"))
+        with mock.patch.object(sensors.subprocess, "run", side_effect=OSError):
+            self.assertEqual(sensors.scope_pins(*args), ({}, "search failed"))
+
+    def test_scope_pins_stalled_scan_after_listing(self):
+        self.write("tests/ref", "app.php")
+        self.write("weight.py", "import time\ndef match(path, patterns):\n"
+                   "    open('entered', 'w').close()\n    time.sleep(20)\n")
+        script = os.path.join(self.root, "sensors.py")
+        shutil.copyfile(SENSORS, script)
+        with mock.patch.object(sensors, "__file__", script):
+            result = sensors.scope_pins(self.root, ["src/app.php"], [], {"test_globs": ["tests/**"]})
+        self.assertEqual(result, ({}, "timeout (2 s)"))
+        self.assertTrue(os.path.isfile(os.path.join(self.root, "entered")))
 
     def test_snapshot(self):
         base = self.snapshot()

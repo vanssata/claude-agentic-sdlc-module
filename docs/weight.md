@@ -8,6 +8,33 @@ values replace. Beside them sits `weight.md`, a generated mirror carrying the
 `sha256:` of the merged table. Never edit the mirror; edit `weight.project.json`
 and run `state.py weight --mirror`. This page is the prose: why each rule is what it is.
 
+After more than four idle hours, `start` offers to park the task, resume it or
+stop. Set `tasks.stale_hours` in the project weight table to change the delay.
+Run `state.py park --by <name>` in your terminal and retry the new start.
+Dirty files remain in place. Restore with `state.py unpark --id <id>` when
+the active slot is empty. Both storage modes use `.ai/state/parked/<id>.json`.
+
+New specs default to 250 lines. Override `docs.spec_max_lines` in the project
+weight table. Run `state.py doc check --kind spec <path>` with `--research`
+when research ran. Keep evidence in `<slug>.facts.md` and list exclusions
+under “Not in version 1”. Existing specs need no migration.
+
+## When guarded work can skip review
+
+Fresh projects set `modes.guarded.review` to `by_files` in
+`.ai/policies/weight.project.json`. Existing projects keep `one` until
+they opt in. Set `review_free_max_files` under the same key's parent to
+choose a smaller limit than 20. A missing limit defaults to 20. Values
+outside 1–20 require review.
+
+RiskRails counts distinct changed paths since the task began. A rename counts
+both paths. The current tree needs a passing full suite, settled end-to-end
+verification and both facts green. Batch work, an unknown score, any axis at 2,
+weakened tests, unresolved findings or missing evidence keep the review.
+`status --json` reports eligibility in `next_action`. Close measures again
+and records `review_waived` with the count and limit on a successful waiver.
+Full and irreversible tasks keep their review and approval requirements.
+
 ```
 state.py weight --files "a,b" [--goal "…"] [--declare axis=n:"evidence"]… [--json|--long]
 ```
@@ -108,6 +135,23 @@ The limits are deliberate (FC-D1):
   reversibility and domain, the two hard axes (`rules.rescore_axes`), from the
   real diff at `verify`/`close`.
 
+## Scope pins
+
+`weight` previews the files that `start` can add to scope. A file under
+`axes.coverage.test_globs` or `golden_globs` qualifies when it contains a
+declared file's relative path or basename as literal text. Only concrete
+paths trigger a search. Matching steps may edit these files. The list of
+required tests stays unchanged.
+
+The search covers tracked and non-ignored untracked files. If it takes
+two seconds, fails or finds more than 40 additions, it adds none and
+prints the reason. Otherwise the command prints the pins and `start`
+records them in `scope_pins`. Scoring and re-scoring exclude automatic pins.
+
+Use `start --amend --files "+a" --human` for files requested in a recorded
+human turn during this task. The amendment cites the turn number. Other
+amendments still need `--why`.
+
 ## Reversibility and domain
 
 Both are measured from paths at `start`. Re-scoring adds content: a diff hunk in
@@ -137,6 +181,24 @@ Two statements, both true, for different purposes:
    journaled for a release beside the mode, so token reports across the
    change still compare. It never decides a gate.
 
+## Suite budget
+
+By default, each task has 600 seconds of suite time and a ceiling of 20 runs.
+Set `tests.suite_seconds_max` and `tests.suite_runs_ceiling` in
+`.ai/policies/weight.project.json` to change those limits. A suite that starts
+at 599 seconds can finish. Once either limit is reached, the next launch needs
+human authorization. Failed, timed-out and narrowed suites count. Step checks
+and e2e runs use neither allowance.
+
+Before launching the suite, `verify --scope all` runs the declared tests of
+each unfinished plan step. A red check stops verification without charging
+the suite. Completed runs stay on record if the next phase is interrupted.
+
+For the previous count limit, set `tests.budget` to `"count"` and set
+`tests.max_suite_runs` (default 2). With only the old limit set, verification
+prints a notice once per task and uses `"time"`. Batch mode also caps launches
+at `batch.max_suite_runs` in both modes.
+
 ## Batch — one task for a whole plan (sdlc-lite)
 
 Worker dispatch uses the effective mode, including manual raises and hard-axis
@@ -147,7 +209,7 @@ ready steps also limit a wave. See [workflows](workflows.md#who-implements).
 
 `/rr-build-all` runs a programme plan as one task (`docs/sdlc/specs/batch-build.md`). The
 mode stays the weight's — a whole-plan task usually lands in full by its scope — and the
-table gains one section the loop reads instead of the two budgets above:
+table supplies separate review and run limits for the loop.
 
 ```json
 "batch": {"default": false, "review_rounds_max": 3, "max_suite_runs": 8, "parallel": 3, "tier": "BALANCED"}

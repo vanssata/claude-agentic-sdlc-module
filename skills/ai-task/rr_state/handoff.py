@@ -4,10 +4,13 @@ core: TIERS, RESUME_COMMAND
 shell: set_resume_point, recent_notes, handoff_lines, write_handoff, handoff_to
 """
 import os
+import re
+import secrets
 import shlex
+from datetime import datetime, timezone
 
 from rr_state import fs
-from rr_state import journal
+from rr_state import journal, locks
 from rr_state import policy as rr_policy
 from rr_state import profile
 from rr_state import questions
@@ -101,11 +104,13 @@ def handoff_lines(root, state, reason, rt=rr_runtime.Runtime()):
     pending = [q["id"] for q in questions.parse_questions(path)[1] if questions.is_pending(q)]
     out.append("Pending questions: %s" % (
         "%s — %s" % (", ".join(pending), os.path.relpath(path, root)) if pending else "none"))
+    try:
+        policy = weight.load_policy(root)[0] if weight else {}
+    except (OSError, ValueError, RecursionError):
+        policy = {}
+    if state.get("verify"):
+        out.append(rr_policy.suite_usage(policy, state))
     if rr_policy.batch_on(state):
-        try:
-            policy = weight.load_policy(root)[0] if weight else {}
-        except (OSError, ValueError, RecursionError):
-            policy = {}                       # best effort: the handoff never fails a command
         out.append("Batch: on · ready %s%s · review %d/%d%s · suite %d/%d" % (
             ", ".join(fs.one_line(s["id"], 40) for s in task.dispatchable_steps(state)) or "none",
             task.dispatched_note(state),
@@ -235,3 +240,65 @@ def handoff_to(args, root, rt=rr_runtime.Runtime()):
     print("Handed %s to %s (%s). In %s, run /rr-build: it resumes from the state file in .ai/state/."
           % (state.get("task_id"), args.to, via, args.to))
     print("headless (not run): cd %s && %s" % (shlex.quote(root), RESUME_COMMAND[args.to]))
+
+
+def prepare_closing(root, state, rt):
+    """Keep only a reference. A reset invalidates it even after close."""
+    record = {"project": os.path.realpath(root), "task_id": state["task_id"],
+              "mode": state["mode"], "closed_at": state["closed_at"]}
+    path, identity = rr_policy.session_identity(root, rt.name, rr_policy.read_workers(root)[0])
+    source = rr_policy.stored_session(path, identity)
+    if source and not source["deferred"] and len(source["values"]) == len(rr_policy.SESSION_OPTIONS):
+        record.update(key=source["key"], runtime=rt.name, nonce=source["nonce"], source=source["source"])
+    return record
+
+
+def publish_closing(root, record):
+    """The archive has committed. An unavailable private directory cannot undo it."""
+    path = fs.closing_path(root)
+    if path:
+        try:
+            with locks.question_lock(path):
+                fs.write_preferences(path, record)
+        except (OSError, SystemExit):
+            print("Closing handoff unavailable.")
+
+
+def carry_preferences(root, record, rt):
+    path, identity = rr_policy.session_identity(root, rt.name, rr_policy.read_workers(root)[0])
+    key = record.get("key")
+    if (not path or record.get("runtime") not in rr_runtime.SESSION_ID_ENV
+            or not isinstance(key, str) or not re.fullmatch(r"[a-f0-9]{64}\.json", key)):
+        return
+    origin = os.path.join(os.path.dirname(path), key)
+    with locks.question_lock(path):
+        if os.path.lexists(path):
+            return
+        source = rr_policy.stored_session(origin, dict(identity, runtime=record["runtime"], key=key,
+                                                        source=record.get("source")))
+        if not source or source["deferred"] or source["nonce"] != record.get("nonce"):
+            return
+        transfer = rr_policy.preference_transfer(root, source, record.get("closed_at"), datetime.now(timezone.utc))
+        if transfer:
+            fs.write_preferences(path, dict(identity, values=transfer["values"], closed_at=transfer["closed_at"],
+                                            nonce=secrets.token_hex(8), first=transfer["values"],
+                                            by=source["by"], at=source["at"], deferred=False))
+
+
+def take_closing(root, rt):
+    """Serialize with start, close and other SessionStart hooks in this checkout."""
+    path = fs.closing_path(root)
+    sid = os.environ.get(rr_runtime.SESSION_ID_ENV.get(rt.name, ""), "")
+    if not path or not fs.preference_path(root, rt.name, sid) or not os.path.isfile(path):
+        return ""
+    with locks.slot_lock(root):
+        if fs.state_exists(root):
+            return ""
+        record = fs.read_preferences(path)
+        if record.get("project") != os.path.realpath(root) or record.get("mode") not in rr_policy.MODES:
+            return ""
+        tid = task.valid_task_id(record.get("task_id"))
+        carry_preferences(root, record, rt)
+        os.unlink(path)
+        return ("# Closing handoff — project record only\n"
+                "%s closed (%s). No task in flight.\nReport: .ai/reports/%s/task.md" % (tid, record["mode"], tid))

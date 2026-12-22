@@ -5,6 +5,7 @@ core: E2E_NONE
 """
 # pylint: disable=protected-access  # run_v7 calls fs._split_files, which partition.json assigns to fs
 # pylint: disable=unused-argument  # uniform cli dispatch: cmd_verify takes rt like every command
+import copy
 import os
 import re
 import shlex
@@ -254,26 +255,53 @@ def cmd_verify(args, root, rt=rr_runtime.Runtime()):
         fs.die("--files narrows one scope; --scope all runs the whole suite and e2e")
     if args.e2e and e2e_na_refusal(root, state):
         fs.die(e2e_na_refusal(root, state))         # before the suite runs, not after (N3)
+    if scope in ("all", "suite") and not state["verify"].get("legacy_limit_noted") and rr_policy.legacy_suite_limit(root):
+        print('notice: tests.max_suite_runs only applies with tests.budget="count". Using the time budget.',
+              file=sys.stderr)
+        state["verify"]["legacy_limit_noted"] = True
+        task.save(root, state)
+    if scope == "all":
+        steps = state.get("steps") or [{"id": "task", "tests": state.get("tests")}]
+        for step in steps:
+            if step.get("status") == "done" or not step.get("tests"):
+                continue
+            check = copy.copy(args)
+            check.step, check.files = step["id"], ",".join(step["tests"])
+            result = run_v7(root, state, "step", check, tcfg, rt=rt)
+            task.save(root, state)
+            if result["exit"] != 0:
+                report.write_task_md(root, state)
+                print("step check: red — suite not run, nothing charged")
+                print(rr_policy.suite_usage(policy, state))
+                sys.exit(1)
     max_runs, budget_name = rr_policy.budget(policy, state, "max_suite_runs")
-    if scope in ("suite", "all") and state["verify"]["suite_runs"] >= max_runs:
+    seconds, time_key = rr_policy.budget(policy, state, "suite_seconds_max")
+    runs = state["verify"]["suite_runs"]
+    spent = rr_policy.suite_seconds(state)
+    timed_out = seconds is not None and spent >= seconds
+    if scope in ("suite", "all") and (timed_out or runs >= max_runs):
         if not args.by:
-            runs = state["verify"]["suite_runs"]
+            if timed_out:
+                detail = "%ds of suite time in %d runs; weight.json allows %ds (%s)." % (
+                    spent, runs, seconds, time_key)
+                prompt = "The test suite has used %ds of the allowed %ds in %d runs." % (spent, seconds, runs)
+                reason = "the budget is spent: %ds, %ds allowed" % (spent, seconds)
+            else:
+                prompt = ("The test suite has run %d times; this task allows %d%s."
+                          % (runs, max_runs, " (%s)" % budget_name if rr_policy.batch_on(state) else ""))
+                reason = "the budget is spent: %d runs, %d allowed" % (runs, max_runs)
+                detail = "%d suite runs; weight.json allows %d (%s)." % (runs, max_runs, budget_name)
             decision = dialog.offer_decision(
                 root, state, "human_set", "Budget",
-                "%s\nThe test suite has run %d times; this task allows %d%s. Run it once more?"
-                % (dialog.task_facts(root, state), runs, max_runs,
-                   " (%s)" % budget_name if rr_policy.batch_on(state) else ""),
+                "%s\n%s Run it once more?" % (dialog.task_facts(root, state), prompt),
                 [{"kind": "choice", "effect": "keep", "label": "Keep the budget — stop here"},
                  {"kind": "command",
                   "label": labels.state_label(root, sys.argv[1:] + ["--by", labels.human_name(root)])}], "verify", rt=rt)
             cmd = "python3 %s --root %s verify --scope %s --by \"<name>\"" % (
                 shlex.quote(fs.ENTRY), shlex.quote(root), scope)
-            asked = dialog.human_refusal("a run past the suite budget", cmd, "the budget is spent: %d runs, %d allowed"
-                                         % (runs, max_runs), decision and decision["id"])
-            fs.die(("SUITE_BUDGET — %d suite runs; weight.json allows %d (%s).\n%s" % (runs, max_runs, budget_name, asked))
-                   if asked else
-                   "SUITE_BUDGET — %d suite runs; weight.json allows %d (%s). Running it again is not the next "
-                   "move: the human decides. In their own terminal:\n  %s" % (runs, max_runs, budget_name, cmd), 6)
+            asked = dialog.human_refusal("a run past the suite budget", cmd, reason, decision and decision["id"])
+            fs.die("SUITE_BUDGET — " + detail + ("\n" + asked if asked else
+                   " Running it again is not the next move: the human decides. In their own terminal:\n  " + cmd), 6)
         via, why = dialog.human_route(root, allow_dialog=True, rt=rt)
         if via is None:
             fs.die("APPROVAL_REFUSED — a run past the suite budget is the human's, from their own terminal."
@@ -301,6 +329,8 @@ def cmd_verify(args, root, rt=rr_runtime.Runtime()):
                                          else "the test passes without the fix — it does not bite yet"))
             code = 0 if run["bites"] else 1
         elif scope == "all" and code == 0:
+            # An interrupted e2e must leave the completed suite charged exactly once.
+            task.save(root, state)
             if args.e2e:
                 e2e_na(root, state, args.e2e[1], rt=rt)
             elif not rr_policy.mode_setting(policy, state["mode"], "e2e", False):
@@ -313,10 +343,10 @@ def cmd_verify(args, root, rt=rr_runtime.Runtime()):
         elif scope == "all":
             print("e2e: not run — the suite is red")
     rr_policy.rescore_v7(root, state, policy, "verify", rt=rt)
-    if not green_before and rr_policy.suite_green(state):
+    if scope in ("all", "suite") or (not green_before and rr_policy.suite_green(state)):
         handoff.write_handoff(root, state, "verify", rt=rt)
     task.save(root, state)
     report.write_task_md(root, state)
     if scope in ("suite", "all"):
-        print("suite runs used: %d of %d" % (state["verify"]["suite_runs"], max_runs))
+        print(rr_policy.suite_usage(policy, state))
     sys.exit(0 if code == 0 else 1)

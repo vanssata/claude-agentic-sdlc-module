@@ -587,8 +587,8 @@ def drift_notice(root, found, session):
             f"{keep}")
 
 
-def handoff_block(root, reason):
-    return state_py(root, "handoff", "--print", "--reason", reason)
+def handoff_block(root, reason, session=None):
+    return state_py(root, "handoff", "--print", "--reason", reason, session=session)
 
 
 def notes_block(root):
@@ -868,6 +868,10 @@ def on_session_start(payload):
         head = snapshot          # it already carries handoff.md verbatim, at its head
         if notes and len(head) > SNAPSHOT_MAX_CHARS - len(notes):
             head = head[:SNAPSHOT_MAX_CHARS - len(notes)] + "\n[…snapshot truncated]"
+    elif (root and not head and drift_session and payload.get("source") in (None, "", "startup", "clear")
+          and room >= 512 and any(os.path.isfile(os.path.join(root, ".ai", parent, "sessions", "closing.json"))
+                                  for parent in ("state", "local"))):
+        head = handoff_block(root, "session-start", drift_session)[:room]
     # R36.18: a drift between the installed plan and the account's, asked about first.
     mtime = account_mtime()
     found = detect_drift(root, payload.get("cwd"), drift_session, mtime=mtime)

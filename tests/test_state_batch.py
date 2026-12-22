@@ -380,7 +380,7 @@ class TestBatch(Base):  # pylint: disable=too-many-public-methods  # one test pe
         self.assertIn("review: blockers_open (3 of 3)", self.p.ok("status").stdout)
         # Off: the standard budget from here, counting what was spent — the next verdict is the human's.
         off = self.p.ok("batch", "off", "--by", "ivan", "--why", "the standard loop from here")
-        self.assertIn("batch off by ivan · review 3/2 · suite 1/2", off.stdout)
+        self.assertIn("batch off by ivan · review 3/2 · suite 1/20", off.stdout)
         self.assertFalse(self.p.state()["batch"]["on"])
         self.assertEqual(self._batch_events()[-1], {"on": False, "by": "ivan", "why": "the standard loop from here",
                                                    "via": None, "review_passes": 3, "suite_runs": 1})

@@ -189,6 +189,34 @@ class Project:
 
 
 class TestConsentCases(unittest.TestCase):
+    def test_commit_offer_gives_no_consent(self):
+        p = Project()
+        self.addCleanup(p.close)
+        p.write(".ai/policies/workers.json", {"commit": "offer"})
+        p.decide(dec("D1", "commit", COMMIT))
+        self.assertEqual(decision_of(p.guard(COMMIT)), "deny")
+        p.pick("D1", 2, 1, COMMIT)
+        self.assertEqual(decision_of(p.guard(COMMIT + " extra")), "deny")
+        self.assertEqual(decision_of(p.guard(COMMIT)), "deny")
+        p.pick("D1", 2, 1, COMMIT, tool_use_id="fresh")
+        self.assertEqual(decision_of(p.guard(COMMIT)), "allow")
+        self.assertEqual(decision_of(p.guard(COMMIT)), "deny")
+
+    def test_approval_and_commit_one_call_two_picks(self):
+        # A combined call would let commit through before archive and block close.
+        p = Project(task=True)
+        self.addCleanup(p.close)
+        p.decide(dec("D1", "approval", APPROVE), dec("D2", "commit", COMMIT))
+        first = p.pick("D1", 2, 1, APPROVE)
+        second = p.pick("D2", 2, 1, COMMIT)
+        end = dialog.parse_ts(second["expires_at"])
+        self.assertEqual(dialog.next_live_pick(p.root, SESSION, dialog.parse_ts(first["at"]))["id"], first["id"])
+        dialog.ledger_append(p.root, {"type": "use", "id": first["id"], "by": "state.py"})
+        self.assertEqual(decision_of(p.guard(STATE + "close")), "deny")
+        self.assertEqual(dialog.next_live_pick(p.root, SESSION, end)["id"], second["id"])
+        self.assertIsNone(dialog.next_live_pick(p.root, SESSION, end + timedelta(microseconds=1)))
+        self.assertEqual(decision_of(p.guard(COMMIT)), "allow")
+
     def test_cases(self):
         for name, expect, command, reason, setup in CASES:
             with self.subTest(name):

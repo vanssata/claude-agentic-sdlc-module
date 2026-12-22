@@ -137,11 +137,21 @@ read as `deny_patterns`.
 says it names a guarded path or a `state.py` / `update.py` verb. Top-level
 `sh -c '…'` and `eval` segments are split and each one checked; interpreter
 one-liners (`python3|perl|ruby|node|php -c|-e`) are scanned for a secret
-reference or a write to a control file. A command over 4 096 characters that
+reference or a write to a control file. For control files, a simple shell
+substitution such as `$(ls .ai/state/)` or its backtick equivalent is allowed
+in arguments after a literal, quoted interpreter program when every command
+inside it is a recognized read tool. Use plain `grep` for searches. Tools with
+configurable executors such as `rg` are excluded. Nested substitutions,
+redirects, unknown programs, shell sinks and ambiguous syntax are refused.
+Other signs of a write still count, and the store and notes checks remain
+stricter. Use the Read tool for file contents or `state.py status --json`
+for a read-only task summary. A command over 4 096 characters that
 names a guarded path or such a verb is refused outright ("Refusing a
 N-character shell command …"), as is a single token over 4 096 characters that
 carries a glob or an expansion, and a `--co…` / `--ap…` line over 16 384
-characters. A shell `mv`, `cp` or `rm` of a directory that holds a control
+characters. For a long script, use a private directory under `/tmp/` or `/var/tmp/` outside
+the checkout when temporary scratch is enabled, or split the command.
+A shell `mv`, `cp` or `rm` of a directory that holds a control
 file or a runtime configuration is refused as a whole.
 
 **Human-only commands.** These are refused from an agent session and pass
@@ -209,25 +219,66 @@ hooks never parse the mode, and a state file that exists is the task.
 Runs on `Edit`, `Write`, `MultiEdit` and `NotebookEdit` (an `apply_patch`
 arrives as an `Edit`). It reads `.ai/state/state.json` (or, with no such file, the `state` row of the
 database) and acts only while `current_stage` is `implementation` and a
-step is current: a write to a file the step does not name in `allowed_files`,
+step is current: a write to an ordinary file the step does not name in `allowed_files`,
 or names in `forbidden_files`, is refused with `SCOPE_CHANGE_REQUIRED` in the
 reason. Globs use extended-glob syntax. The answer is never to reword the
 write: widen the task in place with `state.py start --amend --files "+<path>"
 --why "…"`, which is journaled, or leave the file for its own task.
+For ordinary missing paths the refusal includes a shell-quoted command.
+Replace `<why>` with the reason for adding the file. A bound worker reports
+the suggested `--step` command to the planner. Forbidden files and files owned
+by another step get no such suggestion.
+
+Scratch files are the exception to the allow list. Each target is checked
+separately, including in a patch. Forbidden globs and the sensitive-path
+guard still apply. The project controls `.ai/policies/scope.json`. Its
+defaults also apply when the file is absent.
+
+- `scratch.temp` defaults to `true`. A temporary file must resolve under
+  `/tmp/`, `/var/tmp/` or an absolute `$TMPDIR`, outside the checkout.
+  A checkout under a temporary directory still has normal project scope.
+- `scratch.project_dirs` defaults to `[".ai/local/scratch/"]`. Use project-relative
+  directories. Only canonical paths inside them qualify. Links cannot redirect
+  the write. Git must confirm the file is ignored and untracked within two
+  seconds shared across the call. Missing Git, an error or a timeout leaves ordinary scope in force.
+  The guard excludes `.git`, `.claude`, `.codex`, `.agents`, `vendor`,
+  `node_modules` and all of `.ai` except `.ai/local/scratch/`.
+
+Set `scratch.temp` to `false` and `scratch.project_dirs` to `[]` to disable both.
+
+Each checkout has one active task. A second session can use scratch or start
+its own task in a separate Git worktree. Even a file on the active task's
+allow list is denied to a different known session. Set `session_binding` to
+`"off"` in `.ai/policies/scope.json` to keep the ordinary scope checks alone.
+
+To resume, run `/rr-build`. The first command that saves a task mutation
+takes ownership and records a known session change as `session_handoff`.
+Reading status or failing validation before a save leaves ownership unchanged.
+The task's `owner_session` records the runtime, ID and time of acquisition.
+The hook compares the runtime and payload `session_id` with that record.
+Missing IDs leave the usual task and subagent checks in force.
+
+The [runtime probes](dialog-spike.md) matched Claude Code's
+`CLAUDE_CODE_SESSION_ID` and Codex's `CODEX_THREAD_ID` to parent hook IDs.
+Claude Code's recorded child PreToolUse matched the parent. Codex child
+SubagentStop matched, but a child PreToolUse was unavailable. A child
+carrying its parent's ID still needs its own step binding when applicable.
+Antigravity has no verified shell match for `conversationId`, so its
+session ID remains unknown. SessionStart never supplies the owner ID.
 
 Per step, by agent. While a step of the task is dispatched (`started_at` set,
 not done), an edit from a subagent (its payload carries `agent_id`) is checked
 against the agent's binding `.ai/state/agent-<agent_id>.json`, which the runtime
 gate writes when the worker starts (see Step binding). A bound worker may edit
-only its own step's `files` and `tests`. A file of another open step is refused
+its own step's `files` and `tests` plus eligible scratch files. A non-scratch file of another open step is refused
 with `owned by another step (<ids>)`; any other file is refused with
-`SCOPE_CHANGE_REQUIRED` and the step's list; a step with no files refuses every
-edit. It fails closed: an unbound subagent, an unusable agent id, an unreadable
+`SCOPE_CHANGE_REQUIRED` and the step's list. A step with no files allows only
+scratch. It fails closed: an unbound subagent, an unusable agent id, an unreadable
 binding, a binding of another task, and an unknown or done step all give
 `SCOPE_CHANGE_REQUIRED`, which names the spawn form (`RR-STEP: <id>` as the
 first prompt line in Claude Code, `task_name` `rr_step_<id>` in Codex). The
 main session (no `agent_id`), Antigravity and a task with no dispatched step
-keep the task-wide scope above, unchanged, and no subprocess is added. Limits:
+keep the task-wide scope above. Limits:
 `Bash` writes are not read by the scope check, and a worker in its own linked
 worktree is not fenced.
 

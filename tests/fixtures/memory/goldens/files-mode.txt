@@ -29,7 +29,7 @@ axes: scope 0 behaviour 0 reversibility 0 domain 0 novelty 0 coverage 0
 stage: build · next: edit, then 'state.py verify --scope all', then 'state.py close'
 steps: one scope
 files: 2 in scope — src/widget.py, tests/test_widget.py
-verify: suite not_run · runs 0/2 · e2e not_run
+verify: suite not_run · suite time used: 0s of 600s · runs 0 of 20 · e2e not_run
 facts: (a) RED — no whole-suite 'verify --scope suite|all' has run
        (b) green — 0 changed files, all in the task's files
 review: not_started (0 of 2) · tier -
@@ -54,6 +54,7 @@ exit 0
 Goal: tweak the widget
 Next: edit, then 'state.py verify --scope all', then 'state.py close'   ← resume point (step task: src/widget.py, tests/test_widget.py)
 Pending questions: none
+suite time used: 0s of 600s · runs 0 of 20
 ## Decisions (latest 3)
 - none
 ## Rejected (latest 3)
@@ -74,17 +75,21 @@ tests/test_widget.py
 
 $ state.py verify
 exit 0
-suite run 1: exit 0 in <N>s
+step run 1: exit 0 in <N>s
+command: sh -c 'test ! -e <TMP>/flags-p/stepred' tests/test_widget.py
+log: .ai/state/logs/<ID>/step-1.log
+suite run 2: exit 0 in <N>s
 command: sh -c 'test ! -e <TMP>/flags-p/red' {files}
-log: .ai/state/logs/<ID>/suite-1.log
+log: .ai/state/logs/<ID>/suite-2.log
 e2e: not required in light mode
-suite runs used: 1 of 2
+suite time used: 0s of 600s · runs 1 of 20
 -- files
 .ai/policies/verification.md
 .ai/reports/<ID>/events.jsonl
 .ai/reports/<ID>/task.md
 .ai/state/handoff.md
-.ai/state/logs/<ID>/suite-1.log
+.ai/state/logs/<ID>/step-1.log
+.ai/state/logs/<ID>/suite-2.log
 .ai/state/state.json
 .gitignore
 src/widget.py
@@ -94,11 +99,15 @@ $ state.py close
 exit 0
 <ID> closed (light): .ai/reports/<ID>/task.md
 state: .ai/state/logs/<ID>/state.json
+NEXT: a new thread for the next task — /clear (Claude Code), a new thread (Codex)
 -- files
 .ai/policies/verification.md
 .ai/reports/<ID>/events.jsonl
 .ai/reports/<ID>/task.md
-.ai/state/logs/<ID>/suite-1.log
+.ai/state/logs/<ID>/step-1.log
+.ai/state/logs/<ID>/suite-2.log
+.ai/state/sessions/.gitignore
+.ai/state/sessions/closing.json
 .gitignore
 src/widget.py
 tests/test_widget.py
@@ -112,7 +121,10 @@ schema: project 0 · plugin 12 — behind: run /rr-setup --update
 .ai/policies/verification.md
 .ai/reports/<ID>/events.jsonl
 .ai/reports/<ID>/task.md
-.ai/state/logs/<ID>/suite-1.log
+.ai/state/logs/<ID>/step-1.log
+.ai/state/logs/<ID>/suite-2.log
+.ai/state/sessions/.gitignore
+.ai/state/sessions/closing.json
 .gitignore
 src/widget.py
 tests/test_widget.py

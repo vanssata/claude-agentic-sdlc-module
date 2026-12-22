@@ -10,7 +10,7 @@ You keep your own context small; who implements is the workers choice (§2). The
 under Claude Code and Codex; resolve the install root once:
 
 ```bash
-for AI_HOME in "${ANTIGRAVITY_PLUGIN_ROOT:-}" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}" "${CODEX_HOME:-$HOME/.codex}" "${GEMINI_HOME:-$HOME/.gemini}/config/plugins/riskrails" "${ANTIGRAVITY_HOME:-$HOME/.gemini/antigravity-cli}/plugins/riskrails" "$PWD/.agents/plugins/riskrails"; do
+for AI_HOME in "${ANTIGRAVITY_PLUGIN_ROOT:-}" "${CODEX_THREAD_ID:+${CODEX_HOME:-$HOME/.codex}}" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}" "${CODEX_HOME:-$HOME/.codex}" "${GEMINI_HOME:-$HOME/.gemini}/config/plugins/riskrails" "${ANTIGRAVITY_HOME:-$HOME/.gemini/antigravity-cli}/plugins/riskrails" "$PWD/.agents/plugins/riskrails"; do
   [ -n "$AI_HOME" ] || continue
   case "$AI_HOME" in "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"|"${CODEX_HOME:-$HOME/.codex}") [ -z "${ANTIGRAVITY_CLI:-}${ANTIGRAVITY_CONVERSATION_ID:-}${GEMINI_CLI:-}" ] || continue ;; esac
   [ -d "$AI_HOME/skills/rr-build" ] && break
@@ -32,9 +32,12 @@ project file at the same path under `.ai/` wins. Read `policies/safety.md` and
 $STATE handoff --print
 ```
 
-- **No task in flight:** run `/rr-plan $ARGUMENTS` — it weighs the task, picks
-  the mode, shapes the plan and calls `start`. Come back here after it. (The
-  message may point at the old `init` command: it starts an old-surface task.)
+- **No task in flight:** run `$STATE weight --goal "<goal>" --files "<paths>"`
+  with the applicable declarations first. For light work give an inline plan,
+  no plan document and no workers, research or architect questions. Use three
+  calls after weighing, `start → verify --scope all → close`. Register the same
+  files, tests and declarations, implement locally and follow any refusal or
+  mode increase. For guarded or full, run `/rr-plan $ARGUMENTS` with that score.
 - **`$STATE status` prints `old surface`:** the task was started before this
   plugin; the new commands refuse it and this skill cannot finish it. Say so and
   let the human decide whether to finish it with the version that started it,
@@ -42,8 +45,14 @@ $STATE handoff --print
 - **A task in flight:** the handoff is the cheapest way back in — mode, step,
   files, decisions, pending questions, the resume point, in at most thirty lines.
   Trust it over a compaction summary; it is rendered from the state. If
-  `$ARGUMENTS` asks for something else, say what is in flight and ask whether to
-  finish it, or drop it with `$STATE close --abandon`. Never discard it silently.
+  `$ARGUMENTS` asks for something else, run `$STATE start --check-stale` first.
+  If still fresh, say what is in flight and ask whether to finish it or drop
+  it with `$STATE close --abandon`. Never discard it silently.
+  On `TASK_STALE`, present the Stale task dialog. Run the exact park pick once,
+  then run /rr-plan for the new request (or retry its start) and show the parked dirty paths. For Resume it,
+  settle and resume the existing task. For Keep and stop, settle and stop.
+  Without a dialog the human parks in their terminal. Only they restore with
+  `$STATE unpark --id <id>` when no task is active.
   A handoff line `Batch: on` means the task runs the loop of `/rr-build-all` —
   its own budgets — continue there.
 - **`Handed to <the other runtime>`:** every state change exits 7 until that
@@ -60,7 +69,17 @@ files — open risks, residual findings, decisions and why, within a token budge
 read-only: `$STATE recall --files "<the task's files>" --goal "<the goal>"` (`memory show <id>` for
 one task in full).
 
-At the build stage ask who implements:
+Outside the light route, run `$STATE choice session` before resolving who implements.
+On `SESSION_CHOICES_ASK`, send the printed questions to the picker. Keep each
+ID and option order. For Claude retain IDs locally and pass `multiSelect: false`
+without the ID. Relay only actual picks with
+`$STATE answer --session --via picker <id>=A <id>=B` (A first, B second).
+Repeat only for remaining questions. Never supply `--by` or infer an answer.
+If the picker is unavailable or dismissed, run `$STATE choice session --defer`.
+On `SESSION_CHOICES_TASK` resolve existing picks and use the per-task questions
+for anything unanswered. Do not retry the picker in this session. To forget the
+preferences on request run `$STATE choice session --reset`. A commit preference
+never authorizes a command. Resolve the effective build choice, including overrides:
 
 ```bash
 $STATE choice ask --kind workers --stage build
@@ -189,7 +208,7 @@ human answers in the dialog or with `answer`). Never edit that file, and never a
 | Mode | Next |
 |---|---|
 | light | `/rr-ship` — `close` decides from the two facts whether a review is owed |
-| guarded | `/rr-review` (one pass, BALANCED), then `/rr-ship` |
+| guarded | Check `$STATE status --json`. If `next_action` says `review waived`, use `/rr-ship`. Otherwise run `/rr-review` (BALANCED), then `/rr-ship`. Close rechecks eligibility. |
 | full | `/rr-review` (one pass, STRONG), then `/rr-ship`, which asks the human |
 
 ## Debugging

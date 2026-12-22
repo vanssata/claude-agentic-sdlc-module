@@ -132,7 +132,197 @@ class Case(unittest.TestCase):
         return project
 
 
+class TestPark(Case):
+    def setUp(self):
+        sys.path.insert(0, SKILL)
+        try:
+            from rr_state import fs, ledger, park, dialog  # pylint: disable=import-outside-toplevel
+        finally:
+            sys.path.remove(SKILL)
+        self.fs, self.park, self.ledger, self.dialog = fs, park, ledger, dialog
+
+    def projects(self):
+        for mode in (None, DB_LOCAL):
+            with self.subTest(mode=mode):
+                p = self.project(mode)
+                p.ok("start", "--goal", "first", "--workflow", "feature", "--files", "src/a.py", *ZERO)
+                state = json.loads(self.fs.read_state(p.root))
+                yield p, state
+
+    def transfer(self, p, tid=None):
+        with mock.patch.object(self.park.dialog, "human_route", return_value=("terminal", "")), \
+                contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()):
+            self.park.cmd_transfer(mock.Mock(command="unpark" if tid else "park", id=tid,
+                                             by="Rita", revision=None), p.root)
+        return out.getvalue()
+
+    def test_park_halfway_resumes(self):
+        for p, state in self.projects():
+            tid = state["task_id"]
+            path = self.park.parked_path(p.root, tid)
+            with mock.patch.object(self.park, "write_parked", side_effect=InterruptedError), self.assertRaises(SystemExit):
+                self.transfer(p)
+            self.assertFalse(os.path.exists(path))
+            self.assertTrue(self.fs.state_exists(p.root))
+            with mock.patch.object(self.fs, "remove_state", side_effect=InterruptedError), self.assertRaises(SystemExit):
+                self.transfer(p)
+            self.assertEqual(self.park.read_parked(path, tid)["state"], state)
+            self.assertTrue(self.fs.state_exists(p.root))
+            self.fs.write_state(p.root, dict(state, goal="changed"))
+            with self.assertRaises(SystemExit):
+                self.transfer(p)
+            self.assertTrue(self.fs.state_exists(p.root))
+            self.fs.write_state(p.root, state)
+            self.transfer(p)
+            self.assertFalse(self.fs.state_exists(p.root))
+            with mock.patch.object(self.fs, "write_state", side_effect=InterruptedError), self.assertRaises(SystemExit):
+                self.transfer(p, tid)
+            self.assertTrue(os.path.isfile(path))
+            with mock.patch.object(os, "unlink", side_effect=InterruptedError), self.assertRaises(SystemExit):
+                self.transfer(p, tid)
+            self.assertEqual(json.loads(self.fs.read_state(p.root)), state)
+            self.assertTrue(os.path.isfile(path))
+            for argv in (("start", "--amend", "--files", "+other", "--why", "test"), ("close", "--abandon")):
+                refused = p.state(*argv)
+                self.assertNotEqual(refused.returncode, 0)
+                self.assertIn("unpark", refused.stderr)
+            self.assertEqual(json.loads(self.fs.read_state(p.root)), state)
+            self.transfer(p, tid)
+            self.assertFalse(os.path.exists(path))
+
+    def test_archived_task_cannot_be_restored_from_an_old_copy(self):
+        for p, state in self.projects():
+            tid = state["task_id"]
+            self.transfer(p)
+            path = self.park.parked_path(p.root, tid)
+            record = self.park.read_parked(path, tid)
+            self.transfer(p, tid)
+            p.ok("close", "--abandon")
+            self.park.write_parked(path, record, self.park.private_directory(p.root, path))
+            with self.assertRaises(SystemExit):
+                self.transfer(p, tid)
+            self.assertFalse(self.fs.state_exists(p.root))
+
+    def test_private_park_is_ignored_with_the_shipped_single_level_rule(self):
+        for p, state in self.projects():
+            p.write(".gitignore", ".ai/state/*.json\n")
+            self.transfer(p)
+            p.git("add", "-A")
+            self.assertNotIn(".ai/state/parked/", p.git("ls-files", ".ai/state/parked"))
+            self.transfer(p, state["task_id"])
+
+    def test_park_excludes_only_intervening_consent(self):
+        for p, state in self.projects():
+            tid = state["task_id"]
+            self.ledger.ledger_append(p.root, dict(type="use", id="mine-before"))
+            self.transfer(p)
+            self.ledger.ledger_append(p.root, dict(type="use", id="other-task"))
+            self.transfer(p, tid)
+            self.ledger.ledger_append(p.root, dict(type="use", id="mine-after"))
+            self.dialog.mirror_ledger(p.root)
+            if self.fs.db_for(p.root) is None:
+                lines = self.fs.read_text(p.root, ".ai/reports/%s/events.jsonl" % tid)
+            else:
+                lines = str(p.db().execute("SELECT line FROM journal WHERE task_id=?", (tid,)).fetchall())
+            self.assertIn("mine-before", lines)
+            self.assertIn("mine-after", lines)
+            self.assertNotIn("other-task", lines)
+
+    def test_park_refuses_visible_temporary_file(self):
+        for p, state in self.projects():
+            p.write(".gitignore", ".ai/state/*.json\n")
+            p.write(".ai/state/parked/.gitignore", "*.json\n")
+            with self.assertRaises(SystemExit):
+                self.transfer(p)
+            self.assertEqual(json.loads(self.fs.read_state(p.root)), state)
+            self.assertFalse(os.path.exists(self.park.parked_path(p.root, state["task_id"])))
+
+    def test_park_twice_noop(self):
+        for p, state in self.projects():
+            for argv in (["park", "--by", "Rita"], ["unpark", "--id", state["task_id"]]):
+                for env in ({"CLAUDECODE": "1"}, {"AI_UNATTENDED": "1"}):
+                    self.assertEqual(p.state(*argv, env=env).returncode, 5)
+            self.transfer(p)
+            self.assertIn("nothing to park", self.transfer(p))
+            p.ok("start", "--goal", "next", "--workflow", "feature", "--files", "b", *ZERO)
+            with self.assertRaises(SystemExit):
+                self.transfer(p, state["task_id"])
+            self.assertEqual(json.loads(self.fs.read_state(p.root))["goal"], "next")
+
+    def test_park_leaves_tree(self):
+        for p, state in self.projects():
+            tid = state["task_id"]
+            p.write("src/a.py", "stash")
+            p.git("stash", "push")
+            p.write("src/a.py", "staged")
+            p.git("add", "src/a.py")
+            p.write("src/a.py", "dirty")
+            p.write("a b", "new")
+
+            def snapshot(p=p, tid=tid):
+                def contents(rel):
+                    with open(os.path.join(p.root, rel), "rb") as handle:
+                        return handle.read()
+                if self.fs.db_for(p.root) is None:
+                    reports = [contents(".ai/reports/%s/%s" % (tid, name)) for name in ("task.md", "events.jsonl")]
+                else:
+                    reports = [p.db().execute("SELECT * FROM " + table).fetchall() for table in ("docs", "journal")]
+                return contents(".git/index"), contents("src/a.py"), contents("a b"), p.git("stash", "list"), reports
+
+            before = snapshot()
+            self.transfer(p)
+            self.assertEqual(snapshot(), before)
+            p.write("drift", "moved")
+            self.assertIn("tree moved", self.transfer(p, tid))
+            self.assertEqual(snapshot(), before)
+            self.assertEqual(json.loads(self.fs.read_state(p.root)), state)
+            self.transfer(p)
+            output = p.ok("start", "--goal", "second", "--workflow", "feature", "--files", "b", *ZERO).stdout
+            self.assertLess(output.index("a b"), output.index("started:"))
+            self.assertIn("src/a.py", output)
+
+
+
 class TestR7NoFiles(Case):
+    def test_stale_writer_cannot_undo_a_transfer(self):
+        sys.path.insert(0, SKILL)
+        try:
+            from rr_state import task  # pylint: disable=import-outside-toplevel
+        finally:
+            sys.path.remove(SKILL)
+        for mode in (None, DB_LOCAL):
+            with self.subTest(mode=mode):
+                p = self.project(mode)
+                p.ok("start", "--goal", "g", "--workflow", "feature", "--files", "src/a.py", *ZERO,
+                     env={"CLAUDE_CODE_SESSION_ID": "first"})
+                stale = task.load(p.root)
+                p.ok("start", "--amend", "--files", "+b", "--why", "test",
+                     env={"CLAUDE_CODE_SESSION_ID": "second"})
+                with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                    task.save(p.root, stale)
+                current = task.load(p.root)
+                self.assertEqual(current["owner_session"]["id"], "second")
+                self.assertIn("b", current["files"])
+
+    def test_session_handoff_in_hot_state(self):
+        p = self.project(DB_LOCAL)
+        p.ok("start", "--goal", "g", "--workflow", "feature", "--files", "src/a.py", *ZERO,
+             env={"CLAUDE_CODE_SESSION_ID": "first"})
+        con = p.db()
+        for sid in ("first", "second"):
+            row = con.execute("SELECT body FROM hot WHERE slot = 'state'").fetchone()
+            self.assertEqual(json.loads(row[0])["owner_session"]["id"], sid)
+            payload = dict(cwd=p.root, tool_name="Edit", tool_input={"file_path": p.root + "/src/a.py"},
+                           hook_event_name="PreToolUse", prompt_id="p", session_id="second")
+            result = subprocess.run([sys.executable, "-I", os.path.join(ROOT, "hooks/ai-guard.py"), "--only", "scope"],
+                                    input=json.dumps(payload), capture_output=True, text=True, check=True, env=p.env)
+            self.assertEqual("another session" in result.stdout, sid == "first")
+            if sid == "first":
+                p.ok("start", "--amend", "--files", "+b", "--why", "test",
+                     env={"CLAUDE_CODE_SESSION_ID": "second"})
+        events = [json.loads(row[0])["event"] for row in con.execute("SELECT line FROM journal")]
+        self.assertEqual(events.count("session_handoff"), 1)
+
     def test_a_light_task_in_db_local_leaves_no_file_and_git_sees_nothing(self):
         p = self.project(DB_LOCAL)
         p.light_task()
@@ -156,7 +346,7 @@ class TestR7NoFiles(Case):
         self.assertEqual(events[0], "task_started")
         self.assertEqual(events[-1], "task_closed")
         log = con.execute("SELECT name, truncated FROM logs WHERE task_id = ?", (tid,)).fetchall()
-        self.assertEqual(log, [("suite-1.log", 0)])
+        self.assertCountEqual(log, [("step-1.log", 0), ("suite-2.log", 0)])
         self.assertIsNone(con.execute("SELECT 1 FROM hot WHERE slot = 'state'").fetchone())
 
     def test_status_and_questions_answer_from_the_database_mid_task(self):
@@ -249,6 +439,21 @@ class TestR16TopicQuestionsStayFiles(Case):
 
 
 class TestR19FlipMidTask(Case):
+    def test_waiver_stays_in_the_original_file_journal_after_flip(self):
+        p = self.project()
+        p.write(".ai/policies/weight.project.json",
+                json.dumps({"version": 1, "modes": {"guarded": {"review": "by_files"}}}))
+        p.ok("start", "--goal", "waiver", "--workflow", "feature", "--files", "docs/new.md",
+             "--tests", "t", *ZERO, "--mode", "guarded", "--by", "test")
+        p.write(".ai/policies/storage.json", json.dumps(DB_LOCAL))
+        p.write("docs/new.md", "new\n")
+        p.ok("verify", "--scope", "all")
+        p.ok("close")
+        path, = [name for name in p.files_under(".ai/reports") if name.endswith("/events.jsonl")]
+        with open(os.path.join(p.root, path), encoding="utf-8") as fh:
+            self.assertEqual([json.loads(line)["event"] for line in fh][-2:], ["review_waived", "task_closed"])
+        self.assertFalse(os.path.exists(os.path.join(p.root, ".ai", "local", "riskrails.sqlite3")))
+
     def test_a_task_started_in_files_finishes_in_files_after_the_flip(self):
         p = self.project()
         p.ok("start", "--goal", "g", "--workflow", "feature", "--files", "src/a.py", "--tests", "t", *ZERO)
@@ -320,7 +525,7 @@ class TestR20SameBytesInBothStores(Case):
         for what in ("task.md", "journal", "state"):
             raw = project.ok("storage", "export", "--task", tid, "--what", what).stdout
             out[what] = normalise(raw, project, [tid])
-        out["log"] = project.ok("storage", "export", "--task", tid, "--log", "suite-1.log").stdout
+        out["log"] = project.ok("storage", "export", "--task", tid, "--log", "suite-2.log").stdout
         return out
 
     def test_task_md_journal_state_and_the_log_are_byte_identical_modulo_clock_ids_and_hashes(self):
@@ -434,6 +639,27 @@ class InProcess(unittest.TestCase):
 
 
 class TestAtomicClose(InProcess):
+    def test_waiver_is_committed_only_with_a_successful_archive(self):
+        self.project.write(".ai/policies/weight.project.json",
+                           json.dumps({"version": 1, "modes": {"guarded": {"review": "by_files"}}}))
+        self.assertEqual(self.run_main("start", "--goal", "waiver", "--workflow", "feature",
+                                       "--files", "docs/new.md", "--tests", "t", *ZERO,
+                                       "--mode", "guarded", "--by", "test")[0], 0)
+        self.project.write("docs/new.md", "new\n")
+        self.assertEqual(self.run_main("verify", "--scope", "all")[0], 0)
+        con = self.store.shared(self.project.root)
+
+        def events():
+            return [json.loads(row[0])["event"] for row in con.execute("SELECT line FROM journal ORDER BY seq")]
+
+        from rr_state import fs
+        with mock.patch.object(fs, "remove_state", side_effect=RuntimeError("boom")):
+            with self.assertRaises(RuntimeError):
+                self.run_main("close")
+        self.assertNotIn("review_waived", events())
+        self.assertEqual(self.run_main("close")[0], 0)
+        self.assertEqual(events().count("review_waived"), 1)
+
     def test_a_failure_in_the_middle_of_close_leaves_no_partial_row(self):
         self.assertEqual(self.start()[0], 0)
         con = self.store.shared(self.project.root)
@@ -487,8 +713,8 @@ class TestNoTransactionAcrossASubprocess(InProcess):
         marker = os.path.join(self.project.tmp, "seen")
         command = "python3 -c \"import sqlite3,sys; c=sqlite3.connect(sys.argv[1], timeout=0.2); c.execute('BEGIN IMMEDIATE'); c.execute('ROLLBACK'); open(sys.argv[2],'w').close()\" %s %s" % (
             os.path.join(self.project.root, ".ai", "local", "riskrails.sqlite3"), marker)
-        self.project.write(".ai/policies/verification.md", "verify_command: %s\n" % command)
-        self.project.write(".ai/policies/testing.md", "verify_command: %s\n" % command)
+        self.project.write(".ai/policies/verification.md", "verify_command: %s\nstep_test_command: true {files}\n" % command)
+        self.project.write(".ai/policies/testing.md", "verify_command: %s\nstep_test_command: true {files}\n" % command)
         code, out, err = self.run_main("verify", "--scope", "all")
         self.assertEqual(code, 0, out + err)
         self.assertTrue(os.path.exists(marker), "the command could not take the write lock")
@@ -532,7 +758,7 @@ class TestFilesModeUntouched(Case):
                 p.light_task()
                 self.assertFalse(os.path.exists(os.path.join(p.root, ".ai", "local")))
                 self.assertTrue(any(f.endswith("task.md") for f in p.files_under(".ai/reports")))
-                self.assertTrue(any(f.endswith("suite-1.log") for f in p.files_under(".ai/state/logs")))
+                self.assertTrue(any(f.endswith("suite-2.log") for f in p.files_under(".ai/state/logs")))
 
 
 class TestBoundedLog(Case):
@@ -541,12 +767,12 @@ class TestBoundedLog(Case):
         p.write(".ai/policies/weight.project.json", json.dumps({"tests": {"log_max_bytes": 2000}}))
         p.ok("start", "--goal", "g", "--workflow", "feature", "--files", "src/a.py", "--tests", "t", *ZERO)
         p.ok("verify", "--scope", "all")
-        row = p.db().execute("SELECT codec, bytes, truncated FROM logs").fetchone()
+        row = p.db().execute("SELECT codec, bytes, truncated FROM logs WHERE name = 'suite-2.log'").fetchone()
         self.assertEqual(row[0], "zlib")
         self.assertLess(row[1], 2200)
         self.assertEqual(row[2], 1)
         tid = p.db().execute("SELECT task_id FROM logs").fetchone()[0]
-        data = p.ok("storage", "export", "--task", tid, "--log", "suite-1.log").stdout
+        data = p.ok("storage", "export", "--task", tid, "--log", "suite-2.log").stdout
         self.assertIn("bytes cut from the middle", data)
         self.assertEqual(p.files_under(".ai/state"), [".ai/state/README.md"])
 

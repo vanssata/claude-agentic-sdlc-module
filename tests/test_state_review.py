@@ -21,6 +21,98 @@ from rr_state import fs as rr_fs, policy as rr_policy, task as rr_task  # noqa: 
 import weight  # noqa: E402  pylint: disable=wrong-import-position
 
 
+class TestGuardedWaiver(Base):
+    def prepare(self, count, review="by_files", extra=()):
+        overlay = {"version": 1, "modes": {"guarded": {"review": review, "review_free_max_files": 20}}}
+        self.p.write(".ai/policies/weight.project.json", json.dumps(overlay))
+        paths = ["docs/leaf-%d.md" % i for i in range(count)]
+        self.p.start("--mode", "guarded", "--by", "test", files=",".join(paths + list(extra)))
+        for path in paths:
+            self.p.write(path, "new\n")
+        self.p.ok("verify", "--scope", "all")
+        return self.task_id()
+
+    def waiver_events(self, task_id):
+        return [e["data"] for e in self.p.events(task_id) if e["event"] == "review_waived"]
+
+    def test_guarded_20_files_green_closes(self):
+        tid = self.prepare(20, extra=["docs/not-changed.md"])
+        self.assertIn("review waived", self.p.ok("status").stdout)
+        status = json.loads(self.p.ok("status", "--json").stdout)
+        self.assertIn("review waived", status["next_action"])
+        self.assertEqual(self.waiver_events(tid), [])
+        self.assertNotEqual(self.p.run("event", "review_waived").returncode, 0)
+        self.p.ok("close")
+        self.assertEqual(self.waiver_events(tid), [{"files": 20, "limit": 20, "tree": status["facts"]["tree"]}])
+
+    def test_failed_file_archive_does_not_journal_a_waiver(self):
+        tid = self.prepare(1)
+        with mock.patch.object(rr_task, "archive_state", side_effect=OSError("archive failed")):
+            with self.assertRaisesRegex(OSError, "archive failed"):
+                rr_close.cmd_close_v7(mock.Mock(abandon=False), self.p.root)
+        self.assertEqual(self.waiver_events(tid), [])
+        self.p.ok("close")
+        self.assertEqual(len(self.waiver_events(tid)), 1)
+
+    def test_guarded_21_files_owes_review(self):
+        tid = self.prepare(21)
+        self.assertEqual(self.p.run("close").returncode, 2)
+        self.assertEqual(self.waiver_events(tid), [])
+
+    def test_review_one_keeps_today(self):
+        self.prepare(1, review="one")
+        self.assertEqual(self.p.run("close").returncode, 2)
+
+    def test_waiver_off_when_tests_weakened(self):
+        tid = self.prepare(1, extra=["tests/test_widget.py"])
+        self.p.write("tests/test_widget.py", "pass\n")
+        self.p.ok("verify", "--scope", "all", "--after-fix", "change test")
+        self.assertNotIn("review waived", self.p.ok("status").stdout)
+        self.assertEqual(self.p.run("close").returncode, 2)
+        self.assertEqual(self.waiver_events(tid), [])
+
+    def test_waiver_needs_facts_green(self):
+        self.prepare(1)
+        state = self.p.state()
+        tree = state["verify"]["e2e_tree"]
+        policy = rr_policy.weight_policy(self.p.root)
+        facts = {"a": (True, ""), "b": (True, ""), "diff": [{"path": "a"}, {"path": "a"}]}
+
+        def eligible(**changes):
+            return rr_policy.review_waiver(dict(state, **changes), facts, tree, policy, [])
+
+        waiver = eligible()
+        self.assertEqual(waiver["files"], 1)
+        self.assertEqual(rr_close.close_owed(state, facts, tree, policy, waiver), [])
+        guarded = policy["modes"]["guarded"]
+        for limit in (0, 21, True, "20", None):
+            with mock.patch.dict(guarded, review_free_max_files=limit):
+                self.assertIsNone(eligible())
+        with mock.patch.dict(guarded, review_free_max_files=1):
+            self.assertEqual(eligible()["limit"], 1)
+            with mock.patch.dict(facts, diff=[{"path": "old"}, {"path": "new"}]):
+                self.assertIsNone(eligible())
+        for axis in weight.AXES:
+            self.assertIsNone(eligible(weight=dict(state["weight"], axes=dict(state["weight"]["axes"], **{axis: 2}))))
+        for mode in ("light", "full", "full_irreversible"):
+            self.assertIsNone(eligible(mode=mode))
+            if mode != "light":
+                self.assertEqual(rr_close.close_owed(dict(state, mode=mode), facts, tree, policy, waiver)[0][0],
+                                 "review")
+        self.assertIsNone(eligible(batch={"on": True}))
+        self.assertIsNone(eligible(review={"passes": 1, "status": "blockers_open"}))
+        self.assertIsNone(eligible(weight=dict(state["weight"], unknown=["coverage"])))
+        self.assertIsNone(eligible(verify=dict(state["verify"], e2e_tree="old")))
+        self.assertIsNone(eligible(verify=dict(state["verify"], runs=[])))
+        for key in ("a", "b"):
+            with mock.patch.dict(facts, {key: (False, "red")}):
+                self.assertIsNone(eligible())
+        with mock.patch.dict(facts, {"diff": None}):
+            self.assertIsNone(eligible())
+        for evidence in (None, [{"path": "tests/t.py"}]):
+            self.assertIsNone(rr_policy.review_waiver(state, facts, tree, policy, evidence))
+
+
 class TestSurface(Base):  # pylint: disable=too-many-public-methods  # one test per case keeps failures named
     def test_size_is_reported_not_gated(self):
         # R4: a 2 000-line, 40-file change closes in light mode; size is only reported.
@@ -50,7 +142,7 @@ class TestSurface(Base):  # pylint: disable=too-many-public-methods  # one test 
         weight_block = text.split("## Weight\n\n```\n", 1)[1].split("```", 1)[0].strip().split("\n")
         self.assertEqual(len(weight_block), 7)
         self.assertIn("override: light → guarded by test", text)
-        self.assertIn("| 1 | suite | 0 |", text)
+        self.assertIn("| 2 | suite | 0 |", text)
         self.assertIn("[HIGH] H1 the cache key ignores the locale", text)
         self.assertIn("| src/widget.py | +1 −1 | Edit |", text)
         self.assertIn("close: closed", text)
@@ -64,6 +156,7 @@ class TestSurface(Base):  # pylint: disable=too-many-public-methods  # one test 
         self.assertFalse(os.path.exists(os.path.join(self.p.root, ".ai", "state", "handoff.md")))
 
     def test_suite_budget(self):
+        self.p.write(".ai/policies/weight.project.json", '{"tests":{"budget":"count"}}')
         # R20: the third suite run is the human's.
         self.p.start()
         self.p.ok("verify", "--scope", "suite")
@@ -110,7 +203,7 @@ class TestSurface(Base):  # pylint: disable=too-many-public-methods  # one test 
         self.assertIn("src/other.py", s["approved_plan"]["steps"][0]["allowed_files"])
         self.assertEqual((s["current_stage"], s["stage"]), ("implementation", "build"))
         change = [e for e in self.p.events(s["task_id"]) if e["event"] == "scope_change"][0]["data"]
-        self.assertEqual(change, {"added": ["src/other.py"], "why": "the widget imports it"})
+        self.assertEqual(change, {"kind": "other", "added": ["src/other.py"], "why": "the widget imports it"})
         self.p.ok("verify", "--scope", "all")
         task = s["task_id"]
         self.p.ok("close")
@@ -425,7 +518,7 @@ class TestReviewPass1(Base):
         self.p.flag("touch")
         out = self.p.ok("verify", "--scope", "all").stdout
         self.assertIn("tree moved during the run", out)
-        self.assertIsNone(self.p.state()["verify"]["runs"][0]["tree"])
+        self.assertIsNone(self.p.state()["verify"]["runs"][1]["tree"])
         self.assertEqual(self.p.run("close").returncode, 2)
 
     def test_a_moved_tree_names_the_untracked_file_the_suite_wrote(self):
@@ -435,7 +528,7 @@ class TestReviewPass1(Base):
         self.assertIn("tree moved during the run", out)
         self.assertIn("cov.dat (untracked)", out)
         self.assertIn(".gitignore", out)
-        self.assertIsNone(self.p.state()["verify"]["runs"][0]["tree"])
+        self.assertIsNone(self.p.state()["verify"]["runs"][1]["tree"])
 
     def test_a_moved_tree_escapes_a_path_name_with_a_newline_or_an_escape(self):
         # A name from `git diff -z` is data: a newline or ESC in it must not forge a verify line.
@@ -538,10 +631,10 @@ class TestReviewPass2(Base):
         self.assertEqual(done.returncode, 1)
         self.assertIn("red on this tree", done.stderr)
         verify = self.p.state()["verify"]
-        self.assertEqual((verify["suite_runs"], len(verify["runs"])), (1, 2))
+        self.assertEqual((verify["suite_runs"], len(verify["runs"])), (1, 3))
         # The unrecorded run's log is the trace of a suite that ran for nothing.
         logs = os.listdir(os.path.join(self.p.root, ".ai", "state", "logs", self.task_id()))
-        self.assertNotIn("suite-3.log", logs)
+        self.assertNotIn("suite-4.log", logs)
 
     def test_a_green_under_codex_does_not_answer_a_red_under_claude(self):
         # Review M4 (pass 2) and N2: red under claude, then green under codex, on
@@ -607,7 +700,7 @@ class TestDocumentsOnly(unittest.TestCase):  # pylint: disable=too-many-public-m
         return self.p
 
     def green_then(self, *edits, mode=()):
-        """start, one green whole-suite run (G, run 1), then the edits (path, text)."""
+        """start, one green whole-suite run (G, run 2), then the edits (path, text)."""
         self.p.start(*mode, files=self.FILES)
         self.p.ok("verify", "--scope", "all")
         for rel, text in edits:
@@ -754,7 +847,7 @@ class TestDocumentsOnly(unittest.TestCase):  # pylint: disable=too-many-public-m
         self.green_then(("README.md", "# edited\n"))
         self.p.ok(*self.DOC_RUN)
         state = self.p.state()
-        state["verify"]["runs"].append({"n": 3, "scope": "suite", "exit": 1, "tree": None})
+        state["verify"]["runs"].append({"n": 4, "scope": "suite", "exit": 1, "tree": None})
         with open(self.p.state_file(), "w", encoding="utf-8") as fh:
             json.dump(state, fh)
         self.close_refused(self.OLD)
@@ -774,13 +867,13 @@ class TestDocumentsOnly(unittest.TestCase):  # pylint: disable=too-many-public-m
     def test_without_a_scoped_run_the_refusal_names_the_command(self):
         self.project()
         self.green_then(("README.md", "# edited\n"))
-        self.close_refused(self.ACTIONABLE % (1, 1, "tests/test_docs.py"))
+        self.close_refused(self.ACTIONABLE % (2, 1, "tests/test_docs.py"))
 
     def test_scoped_run_missing_a_doc_test_refuses(self):
         self.project(doc_tests="tests/test_docs.py tests/test_more.py")
         self.green_then(("README.md", "# edited\n"))
         self.p.ok(*self.DOC_RUN)
-        self.close_refused(self.ACTIONABLE % (1, 1, "tests/test_docs.py,tests/test_more.py"))
+        self.close_refused(self.ACTIONABLE % (2, 1, "tests/test_docs.py,tests/test_more.py"))
 
     def test_scoped_run_naming_every_doc_test_closes(self):
         self.project(doc_tests="tests/test_docs.py tests/test_more.py")
@@ -794,14 +887,14 @@ class TestDocumentsOnly(unittest.TestCase):  # pylint: disable=too-many-public-m
         self.green_then(("README.md", "# edited\n"))
         self.p.flag("stepred")
         self.assertEqual(self.p.run(*self.DOC_RUN).returncode, 1)
-        self.close_refused(self.ACTIONABLE % (1, 1, "tests/test_docs.py"))
+        self.close_refused(self.ACTIONABLE % (2, 1, "tests/test_docs.py"))
 
     def test_scoped_run_expected_fail_refuses(self):
         self.project()
         self.green_then(("README.md", "# edited\n"))
         self.assertEqual(self.p.run(*self.DOC_RUN, "--expect", "fail").returncode, 1)   # exit 0 inside: no bite
         self.assertTrue(self.p.state()["verify"]["runs"][-1]["expected_fail"])
-        self.close_refused(self.ACTIONABLE % (1, 1, "tests/test_docs.py"))
+        self.close_refused(self.ACTIONABLE % (2, 1, "tests/test_docs.py"))
 
     def test_scoped_run_before_g_refuses(self):
         self.project()
@@ -809,16 +902,16 @@ class TestDocumentsOnly(unittest.TestCase):  # pylint: disable=too-many-public-m
         self.p.write("README.md", "# edited\n")
         self.p.ok(*self.DOC_RUN)                             # run 1, on the edited tree
         self.p.write("README.md", "# r\n")
-        self.p.ok("verify", "--scope", "all")                # G is run 2, on the unedited tree
+        self.p.ok("verify", "--scope", "all")                # G is run 3, on the unedited tree
         self.p.write("README.md", "# edited\n")              # the tree of run 1 again: n <= G.n
-        self.close_refused(self.ACTIONABLE % (2, 1, "tests/test_docs.py"))
+        self.close_refused(self.ACTIONABLE % (3, 1, "tests/test_docs.py"))
 
     def test_scoped_run_on_another_tree_refuses(self):
         self.project()
         self.green_then(("README.md", "# edited\n"))
         self.p.ok(*self.DOC_RUN)
         self.p.write("README.md", "# edited again\n")
-        self.close_refused(self.ACTIONABLE % (1, 1, "tests/test_docs.py"))
+        self.close_refused(self.ACTIONABLE % (2, 1, "tests/test_docs.py"))
 
     # the green path and what must not move
 
@@ -831,11 +924,11 @@ class TestDocumentsOnly(unittest.TestCase):  # pylint: disable=too-many-public-m
         self.assertFalse(self.p.in_flight())
         archived = self.p.archived(task)
         self.assertEqual(archived["facts"]["documents"],
-                         {"since_run": 1, "since_tree": archived["verify"]["runs"][0]["tree"], "run": 2,
+                         {"since_run": 2, "since_tree": archived["verify"]["runs"][1]["tree"], "run": 3,
                           "paths": ["README.md", "docs/guide.md"], "tests": ["tests/test_docs.py"]})
         self.assertTrue(archived["facts"]["a"][0])
-        self.assertIn("documents only since run 1", archived["facts"]["a"][1])
-        self.assertIn("documents only since run 1", self.p.task_md(task))
+        self.assertIn("documents only since run 2", archived["facts"]["a"][1])
+        self.assertIn("documents only since run 2", self.p.task_md(task))
 
     def test_e2e_is_still_owed_on_this_tree(self):
         self.project()

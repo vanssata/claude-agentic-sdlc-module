@@ -98,13 +98,13 @@ def basename(p):
     return "/" if s == "" else s.rsplit("/", 1)[-1]
 
 
-def git_out(cwd, *args):
+def git_out(cwd, *args, timeout=None):
     """(stdout bstr, ok) of `git -C cwd …` with stderr discarded."""
     import subprocess                       # pylint: disable=import-outside-toplevel  # most calls never get here
     try:
         r = subprocess.run(["git", "-C", b_bytes(cwd), *args], stdout=subprocess.PIPE,
-                           stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, check=False)
-    except OSError:
+                           stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, check=False, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired):
         return "", False
     return bytes_b(r.stdout), r.returncode == 0
 

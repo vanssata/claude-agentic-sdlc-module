@@ -18,12 +18,12 @@ from rr_state import runtime as rr_runtime
 # changes something. A new type is added only when it has its own reader.
 EVENT_TYPES = [
     "task_started", "stage_started", "tier_set", "tier_raised", "plan_registered",
-    "scope_change", "step_started", "step_done", "field_set", "question_asked",
+    "scope_change", "scope_pins", "step_started", "step_done", "field_set", "question_asked",
     "question_answered", "gate_requested", "gate_approved", "gate_rejected", "note",
-    "handoff_written", "runtime_handoff", "model_fallback", "missed_reroute", "schema_migrated",
+    "handoff_written", "runtime_handoff", "session_handoff", "model_fallback", "missed_reroute", "schema_migrated",
     "task_closed", "findings_closed", "review_budget_refused", "human_set",
     # schema 7 (redesign 2.2a): the weight model's surface.
-    "weight_set", "weight_raised", "mode_set", "verify_run", "review_verdict",
+    "weight_set", "weight_raised", "mode_set", "verify_run", "review_verdict", "review_waived",
     # R36 (7c): the dialog's decisions and the consent ledger, mirrored by state.py.
     "decision_opened", "consent_recorded", "consent_used", "consent_voided", "decision_declined",
     "decision_settled", "decision_fallback", "plan_drift",
@@ -41,12 +41,12 @@ EVENT_TYPES = [
 # The types `event` will not write: each is the record of an authorization or a
 # lifecycle decision, and is emitted by the transition that made it. `event` is
 # for a hook reporting something that happened outside the state machine.
-FORGEABLE_EVENTS = {"gate_requested", "gate_approved", "gate_rejected",
+FORGEABLE_EVENTS = {"scope_pins", "gate_requested", "gate_approved", "gate_rejected",
                     "task_started", "task_closed", "weight_set", "weight_raised", "mode_set",
-                    "verify_run", "review_verdict", "decision_opened", "consent_recorded",
+                    "verify_run", "review_verdict", "review_waived", "decision_opened", "consent_recorded",
                     "consent_used", "consent_voided", "decision_declined", "decision_settled",
                     "decision_fallback", "plan_drift", "risk_recorded", "batch_set",
-                    "review_budget_lifted", "choice_set"}
+                    "review_budget_lifted", "choice_set", "session_handoff"}
 
 JOURNAL_MAX_BYTES = 4096
 DETAIL_MAX = 500
@@ -70,12 +70,12 @@ def journal_line(task_id, event, actor, stage, detail, data, runtime="unknown"):
     return text
 
 
-def append_journal(root, task_id, text):
+def append_journal(root, task_id, text, *, files_only=False):
     """One complete line, one os.write, O_APPEND. Best effort: every failure is
     swallowed, because the state write is the contract and the journal is not."""
     if not task_id:
         return False
-    if fs.db_for(root) is not None:
+    if not files_only and fs.db_for(root) is not None:
         # The line is stored whole, its newline included: the bytes the file would hold.
         fs.dbx(root, "journal_append", task_id, text.encode("utf-8"))
         return True
@@ -133,7 +133,7 @@ def record(state, event, detail=""):
     )
 
 
-def emit(root, state, event, detail="", data=None, legacy=None, actor="agent", rt=rr_runtime.Runtime()):
+def emit(root, state, event, detail="", data=None, legacy=None, actor="agent", rt=rr_runtime.Runtime(), *, pending=None):
     """One state change: today's history entry plus one journal line.
 
     `legacy` keeps history[]'s original event name where the journal's is newer,
@@ -143,5 +143,8 @@ def emit(root, state, event, detail="", data=None, legacy=None, actor="agent", r
     if event not in EVENT_TYPES:
         fs.die("unknown event type '%s' (have: %s)" % (event, ", ".join(EVENT_TYPES)))
     record(state, legacy or event, detail)
-    append_journal(root, state.get("task_id"), journal_line(
-        state.get("task_id"), event, actor, state.get("current_stage"), detail, data, runtime=rt.name))
+    line = journal_line(state.get("task_id"), event, actor, state.get("current_stage"), detail, data, runtime=rt.name)
+    if pending is None:
+        append_journal(root, state.get("task_id"), line)
+    else:
+        pending.append(line)
