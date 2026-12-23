@@ -514,7 +514,9 @@ def account_file():
     """The file whose change means the account changed (R36.18)."""
     if hook_runtime() == "codex":
         return os.path.join(os.environ.get("CODEX_HOME") or os.path.expanduser("~/.codex"), "auth.json")
-    return os.path.join(os.environ.get("HOME") or os.path.expanduser("~"), ".claude.json")
+    config = os.path.abspath(config_dir())
+    base = os.path.expanduser("~") if os.path.realpath(config) == os.path.realpath(os.path.expanduser("~/.claude")) else config
+    return os.path.join(base, ".claude.json")
 
 
 def account_mtime():

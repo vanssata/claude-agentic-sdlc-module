@@ -282,7 +282,7 @@ process.stdout.write(JSON.stringify(planModelUpdate({current: {availableModels: 
         return self.path("home-team")
 
     def dry(self, *args, merge=True, **env):
-        env.setdefault("CLAUDE_DIR", self.none())
+        env.setdefault("CLAUDE_DIR", os.path.join(env["HOME"], ".claude") if "HOME" in env else self.none())
         return run(*args, "--dry-run", merge=merge, **env)
 
     # == dry run renders for every plan

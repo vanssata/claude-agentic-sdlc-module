@@ -4,6 +4,16 @@ Notable changes to RiskRails (npm package `riskrails`). Format: [Keep a Changelo
 
 ## [Unreleased]
 
+## [4.10.2] — 2026-12-23
+
+### Fixed
+- Claude and Codex now read the selected account during installation and plan checks. A missing login no longer borrows the default account's subscription.
+- Alternate homes run their own hooks. Review changed Codex hooks in `/hooks`.
+
+### Added
+- Preview installation and updates with `npx riskrails@4.10.2 --all-instances --dry-run`. Repeat home flags to select specific instances, including native Antigravity installations managed by `agy`.
+- Remove a single instance with `--uninstall` and its home flag. See [multiple instances](docs/installation.md#multiple-instances).
+
 ## [4.10.1] — 2026-12-23
 
 ### Upgrade
@@ -300,6 +310,7 @@ Project schema 10 → 11: run `/rr-setup --update` after upgrading.
 - Risk tiers replaced by the weight and three modes (light, guarded, full); `/ai-*` and `/sdlc-*` become `/rr-*` (old names kept as aliases).
 - Guards in one Python process; task state in `.ai/state/state.json`. See "Upgrade to 3.0" in the README.
 
+[4.10.2]: https://github.com/vanssata/claude-agentic-sdlc-module/compare/v4.10.1...v4.10.2
 [4.10.1]: https://github.com/vanssata/claude-agentic-sdlc-module/compare/v4.10.0...v4.10.1
 [4.10.0]: https://github.com/vanssata/claude-agentic-sdlc-module/compare/v4.9.0...v4.10.0
 [4.9.0]: https://github.com/vanssata/claude-agentic-sdlc-module/compare/v4.8.0...v4.9.0

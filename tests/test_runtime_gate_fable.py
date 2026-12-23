@@ -144,7 +144,11 @@ class TestRuntimeGateFable(unittest.TestCase):  # pylint: disable=too-many-publi
 
     def node(self, claude_dir, *args, env=None):
         """The installer with CLAUDE_DIR set: stdout and stderr together, as `2>&1`."""
-        _, out, err = self.run_cmd(["node", INSTALL, *args], env=dict(env or {}, CLAUDE_DIR=claude_dir))
+        # A default-home fixture must use the same HOME at install and execution.
+        target = dict(env or {}, CLAUDE_DIR=claude_dir)
+        if os.path.basename(claude_dir) == ".claude":
+            target.setdefault("HOME", os.path.dirname(claude_dir))
+        _, out, err = self.run_cmd(["node", INSTALL, *args], env=target)
         return out + err
 
     def bash_c(self, command, home, stdin):
@@ -550,7 +554,7 @@ class TestRuntimeGateFable(unittest.TestCase):  # pylint: disable=too-many-publi
         self.node(d, "--plan", "pro")
         self.assertEqual(gate_count(path), 4, "moving from max to pro keeps the gate, without its Fable branch")
         self.assertNotIn("StopFailure", read_json(path)["hooks"], "and drops the StopFailure event it alone used")
-        self.assertTrue(read_json(path)["statusLine"]["command"].startswith(PREFIX),
+        self.assertTrue(read_json(path)["statusLine"]["command"].startswith(PREFIX.replace("$HOME/.claude", d)),
                         "and keeps the quota statusline (every plan)")
 
     def test_15_installer_an_install_from_before_wp5_is_upgraded_not_doubled(self):

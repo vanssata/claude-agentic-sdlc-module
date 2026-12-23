@@ -137,6 +137,9 @@ def detect_claude():
     """The port of detectClaudePlan (bin/riskrails.js before R36.16): ~/.claude.json's
     oauthAccount, the same regular expressions in the same order."""
     home = os.environ.get("HOME") or os.path.expanduser("~")
+    config = rr_runtime.runtime_home("claude")
+    if os.path.realpath(config) != os.path.realpath(os.path.join(home, ".claude")):
+        home = config
     account = read_json_object(os.path.join(home, ".claude.json")) or {}
     oauth = account.get("oauthAccount")
     o = oauth if isinstance(oauth, dict) else {}
@@ -188,24 +191,16 @@ def jwt_plan_type(token):
 
 
 def detect_codex():
-    """The port of codexDetectPlan and codexRender's mapping: chatgpt_plan_type from
-    the JWT in <CODEX_HOME>/auth.json, then ~/.codex/auth.json."""
-    home = os.environ.get("HOME") or os.path.expanduser("~")
-    raw, first = "", None
-    for path in (os.path.join(rr_runtime.runtime_home("codex"), "auth.json"), os.path.join(home, ".codex", "auth.json")):
-        data = read_json_object(path)
-        if data is None:
-            continue
-        first = data if first is None else first
-        tokens = data.get("tokens") or {}
-        tokens = tokens if isinstance(tokens, dict) else {}
-        for key in ("id_token", "access_token"):
-            value = tokens.get(key)
-            found = jwt_plan_type(js_str(value) if js_truthy(value) else "")
-            if js_truthy(found):
-                raw = js_str(found).lower()
-                break
-        if raw:
+    """Read only this instance's login, even if it is absent or unreadable."""
+    first = read_json_object(os.path.join(rr_runtime.runtime_home("codex"), "auth.json")) or {}
+    tokens = first.get("tokens")
+    tokens = tokens if isinstance(tokens, dict) else {}
+    raw = ""
+    for key in ("id_token", "access_token"):
+        value = tokens.get(key)
+        found = jwt_plan_type(js_str(value) if js_truthy(value) else "")
+        if js_truthy(found):
+            raw = js_str(found).lower()
             break
     plan, why, choices = None, "", None
     if raw in CODEX_PLAN_TYPES:
@@ -213,7 +208,6 @@ def detect_codex():
         choices = CODEX_PRO_TIERS if raw == "pro" else None
     elif re.search(r"^(team|business|enterprise|edu)", raw):
         plan, why = "business", "chatgpt_plan_type %s, uses the business profile" % raw
-    first = first or {}
     mode = first.get("auth_mode")
     api = (bool(first.get("OPENAI_API_KEY")) and not first.get("tokens")) or \
         (mode is not None and mode != "chatgpt")
@@ -277,9 +271,14 @@ def running_release(runtime):
 def installer_command(runtime, plan, version, context=None):
     if plan in NEW_PLAN_IDS[runtime]:    # the plugin route updates this code and leaves the record behind
         version = newer_release(version, running_release(runtime))
-    return "npx riskrails%s --target %s %s %s%s --yes" % (
+    home = os.path.abspath(rr_runtime.runtime_home(runtime))
+    selector = ""
+    if home != os.path.expanduser("~/." + runtime):
+        version = newer_release(version, "4.10.2")
+        selector = (" --home " if runtime == "claude" else " --codex-home ") + shlex.quote(home)
+    return "npx riskrails%s --target %s %s %s%s%s --yes" % (
         "@%s" % version if version else "", runtime, "--plan" if runtime == "claude" else "--codex-plan", plan,
-        " --context %s" % context if context else "")
+        " --context %s" % context if context else "", selector)
 
 
 def profile_detect(runtime, rt=rr_runtime.Runtime()):
@@ -304,15 +303,20 @@ def profile_detect(runtime, rt=rr_runtime.Runtime()):
         status = "acknowledged"           # the human kept this very plan for this very account (R36.18)
     else:
         status = "drift"
+        home = os.path.abspath(rr_runtime.runtime_home(runtime))
+        prefix = ""
+        if home != os.path.expanduser("~/." + runtime):
+            variable = "CLAUDE_CONFIG_DIR" if runtime == "claude" else "CODEX_HOME"
+            prefix = variable + "=" + shlex.quote(home) + " "
         if any({have, live["plan"]} <= pair for pair in SAME_TIER[runtime]):
             render = "profile"
-            command = "python3 %s profile set %s --runtime %s" % (
+            command = prefix + "python3 %s profile set %s --runtime %s" % (
                 shlex.quote(fs.ENTRY), live["plan"], runtime)
         else:
             render = "installer"
             command = installer_command(runtime, live["plan"], installed.get("plugin_version"),
                                         context_mode(prof))
-        ack = "python3 %s profile ack --runtime %s" % (shlex.quote(fs.ENTRY), runtime)
+        ack = prefix + "python3 %s profile ack --runtime %s" % (shlex.quote(fs.ENTRY), runtime)
     result = {"runtime": runtime, "status": status, "installed": installed, "live": live,
               "render": render, "command": command, "ack": ack, "decision": None}
     if status == "drift" and choices:
@@ -389,6 +393,10 @@ def open_drift(root, found, rt=rr_runtime.Runtime()):
     state = task.load(root, required=False, claim=False, rt=rt)
     state = state if state and task.is_v7(state) else None
     commands = [c["command"] for c in found.get("choices") or ()] or [found["command"]]
+    # The in-session dialog already has the selected home and accepts only
+    # state.py labels. The copyable terminal command above carries its own env.
+    if found["render"] == "profile" and commands[0].startswith("CLAUDE_CONFIG_DIR="):
+        commands = [shlex.join(shlex.split(commands[0])[1:])]
     options = [{"kind": "choice", "effect": "ack", "label": "Keep %s — do not ask again for this account" % kept}]
     options += [{"kind": "command", "label": command} for command in commands]
     decision, why = dialog.open_decision(root, state, "plan_drift", "Plan drift", question, options, "profile detect",
