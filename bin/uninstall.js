@@ -54,7 +54,7 @@ function planSettings(inv, ours) {
   if (isObj(doc.hooks) && dropOurHooks(doc.hooks, ours)) notes.push('our hook entries removed');
   if (isObj(doc.hooks) && Object.keys(doc.hooks).length === 0) delete doc.hooks;
   const line = doc.statusLine;
-  if (isObj(line) && typeof line.command === 'string' && line.command.startsWith(GATE)) {
+  if (isObj(line) && typeof line.command === 'string' && (line.command.startsWith(GATE) || (inv.gate && line.command.startsWith(inv.gate)))) {
     const own = ownCommand(line, inv.statusline);
     if (own) doc.statusLine = { type: 'command', command: own }; else delete doc.statusLine;
     notes.push(own ? 'statusLine restored to your own command' : 'our statusLine removed');

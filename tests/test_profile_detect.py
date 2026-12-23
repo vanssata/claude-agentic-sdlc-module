@@ -8,6 +8,7 @@ drift. Every home is a scratch directory; nothing reads the real ~/.claude.json.
 import base64
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -116,6 +117,30 @@ class ProfileDetect(unittest.TestCase):  # pylint: disable=too-many-public-metho
                 self.assertTrue(out["live"]["fingerprint"].startswith("sha256:"))
                 installed = case.get("installed")
                 self.assertEqual((out["installed"] or {}).get("plan"), installed and installed["plan"])
+
+    def test_instance_drift_commands(self):
+        for runtime, variable, option in (("claude", "CLAUDE_CONFIG_DIR", "--home"),
+                                           ("codex", "CODEX_HOME", "--codex-home")):
+            home = Home(runtime, {})
+            self.addCleanup(home.close)
+            alt = os.path.join(home.home, "team's account")
+            home.env[variable] = alt
+            write(os.path.join(alt, "riskrails", "profile.json"),
+                  {"runtime": runtime, "plan": "pro" if runtime == "claude" else "free", "plugin_version": "4.10.1"})
+            if runtime == "claude":
+                write(os.path.join(alt, ".claude.json"), {"oauthAccount": {"organizationType": "claude_max"}})
+            else:
+                write(os.path.join(alt, "auth.json"), {"tokens": {"id_token": jwt("plus")}})
+            result = json.loads(home.run("profile", "detect", "--runtime", runtime, "--json").stdout)
+            self.assertEqual(result["status"], "drift")
+            self.assertIn("riskrails@4.10.2", result["command"])
+            self.assertEqual(shlex.split(result["ack"])[0], variable + "=" + alt)
+            self.assertEqual(shlex.split(result["command"])[-3:], [option, alt, "--yes"])
+            if runtime == "claude":
+                write(os.path.join(alt, "riskrails", "profile.json"), {"runtime": runtime, "plan": "ultra"})
+                result = json.loads(home.run("profile", "detect", "--runtime", runtime, "--json").stdout)
+                self.assertEqual(result["render"], "profile")
+                self.assertEqual(shlex.split(result["command"])[0], variable + "=" + alt)
 
     def test_claude_cases(self):
         self.check_cases("claude")

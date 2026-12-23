@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// RiskRails installer (Claude Code and/or Codex). Node 18+, stdlib only.
-//   npx riskrails [--target auto|claude|codex|both] [--plan pro|team-pro|team-max|max|ultra|balanced-max]
+// RiskRails installer (Claude Code, Codex and Antigravity). Node 18+, stdlib only.
+//   npx riskrails [--target auto|claude|codex|both|antigravity] [--plan pro|team-pro|team-max|max|ultra|balanced-max]
 //                 [--fable auto|yes|no] [--codex-plan free|go|plus|pro-100|pro-200|pro-500|business|balanced-max] [--dry-run]
 //                 [--context default|economy] [--statusline-context yes|no]
 //                 [--statusline riskrails|own] [--home DIR] [--codex-home DIR] [--yes] [--version]
 //   npx riskrails --uninstall [--target T] [--home DIR] [--codex-home DIR] [--dry-run] [--yes]
-// --target defaults to auto: each runtime is installed only if its executable is on PATH.
+// --target defaults to auto: discover marked instances, otherwise check PATH.
 // --plan   Claude only: pro, team-pro (Team Standard seat), team-max (Team Premium seat), max
 //          or ultra (max's settings, larger budgets; max20, max-20x and max_20x are aliases
 //          of ultra, here and in an earlier install's record). Defaults to auto-detect from
@@ -38,6 +38,9 @@
 //          your command behind the quota check, as before 3.2, and brings a replaced one
 //          back. The choice is recorded in riskrails/statusline.json; a later install
 //          without --statusline keeps it.
+// --all-instances  discover marked Claude, Codex and Gemini homes under HOME.
+// --antigravity-home DIR  Gemini root containing config/plugins. Uses agy.
+// Repeat home flags to select a set. Use --uninstall with a home to remove just that instance.
 // --home / --codex-home  the runtime homes (default ~/.claude and ~/.codex; the environment
 //          variables CLAUDE_DIR and CODEX_DIR mean the same). Naming exactly one of them under
 //          --target auto installs that runtime alone.
@@ -81,8 +84,8 @@ function die(msg, code) { err(msg); process.exit(code); }
 // ------------------------------------------------------------------ arguments
 const env = process.env;
 let CLAUDE_DIR_GIVEN = !!env.CLAUDE_DIR, CODEX_DIR_GIVEN = !!env.CODEX_DIR;
-let CLAUDE_DIR = env.CLAUDE_DIR || path.join(os.homedir(), '.claude');
-let CODEX_DIR = env.CODEX_DIR || path.join(os.homedir(), '.codex');
+let CLAUDE_DIR = env.CLAUDE_DIR || env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
+let CODEX_DIR = env.CODEX_DIR || env.CODEX_HOME || path.join(os.homedir(), '.codex');
 const HOME = env.HOME || os.homedir();
 // One alias map for a plan given or read: Max 20x is Ultra. It mirrors ALIASES in
 // scripts/resolve-profile.py and PLAN_ALIASES in skills/ai-task/rr_state/profile.py. Codex `pro`
@@ -95,7 +98,9 @@ let CODEX_PLAN = '', CODEX_PLAN_GIVEN = false, YES = false;
 let CONTEXT = 'default', STATUSLINE_CONTEXT = 'yes', STATUSLINE = 'riskrails', STATUSLINE_GIVEN = false;
 // A flag that names a choice skips its menu on a terminal (bin/menu.js).
 let TARGET_GIVEN = false, FABLE_GIVEN = false, CONTEXT_GIVEN = false, UNINSTALL = false;
-const UNINSTALL_FLAGS = ['--uninstall', '--target', '--home', '--codex-home', '--dry-run', '--yes', '-y'];
+const requested = [], forwarded = [];
+let allInstances = false;
+const UNINSTALL_FLAGS = ['--antigravity-home', '--all-instances', '--uninstall', '--target', '--home', '--codex-home', '--dry-run', '--yes', '-y'];
 
 function version() {
   try { return JSON.parse(fs.readFileSync(path.join(SRC, 'package.json'), 'utf8')).version || 'unknown'; }
@@ -111,10 +116,12 @@ function usage() {
 {
   const argv = process.argv.slice(2);
   for (let i = 0; i < argv.length; i++) {
+    const start = i;
     let a = argv[i], val = null;
     const eq = a.indexOf('=');
     if (a.startsWith('--') && eq > 0) { val = a.slice(eq + 1); a = a.slice(0, eq); }
     const take = () => {
+      if (val === '') die('riskrails: missing value for ' + a, 2);
       if (val !== null) return val;
       const v = argv[++i];
       if (v === undefined || v === '') die('riskrails: missing value for ' + a, 2);
@@ -128,8 +135,10 @@ function usage() {
       case '--context': CONTEXT = take(); CONTEXT_GIVEN = true; break;
       case '--statusline-context': STATUSLINE_CONTEXT = take(); break;
       case '--statusline': STATUSLINE = take(); STATUSLINE_GIVEN = true; break;
-      case '--home': CLAUDE_DIR = path.resolve(take()); CLAUDE_DIR_GIVEN = true; break;
-      case '--codex-home': CODEX_DIR = path.resolve(take()); CODEX_DIR_GIVEN = true; break;
+      case '--all-instances': allInstances = true; break;
+      case '--antigravity-home': requested.push(['antigravity', path.resolve(take())]); break;
+      case '--home': CLAUDE_DIR = path.resolve(take()); requested.push(['claude', CLAUDE_DIR]); CLAUDE_DIR_GIVEN = true; break;
+      case '--codex-home': CODEX_DIR = path.resolve(take()); requested.push(['codex', CODEX_DIR]); CODEX_DIR_GIVEN = true; break;
       case '--dry-run': DRY = true; break;
       case '--yes': case '-y': YES = true; break;
       case '--uninstall': UNINSTALL = true; break;
@@ -137,6 +146,8 @@ function usage() {
       case '-h': case '--help': usage(); process.exit(0); break;
       default: die('unknown option: ' + argv[i], 2);
     }
+    if (!['--target', '--all-instances', '--home', '--codex-home', '--antigravity-home'].includes(a))
+      forwarded.push(...argv.slice(start, i + 1));
   }
   const stray = UNINSTALL ? argv.filter((a) => a.startsWith('-')).map((a) => a.split('=')[0]).find((a) => !UNINSTALL_FLAGS.includes(a)) : '';
   if (stray) die(`riskrails: ${stray} does not go with --uninstall; expected only ${UNINSTALL_FLAGS.filter((f) => f !== '-y').join(', ')} (see --help)`, 2);
@@ -144,7 +155,7 @@ function usage() {
     die('riskrails: --uninstall needs a terminal to confirm and this is not one; pass --yes to uninstall anyway, or --dry-run to print the plan', 2);
   }
 }
-if (!['auto', 'claude', 'codex', 'both'].includes(TARGET)) {
+if (!['auto', 'claude', 'codex', 'both', 'antigravity'].includes(TARGET)) {
   die(`--target must be auto|claude|codex|both (got '${TARGET}')`, 2);
 }
 if (!['default', 'economy'].includes(CONTEXT)) die(`--context must be default|economy (got '${CONTEXT}')`, 2);
@@ -432,6 +443,41 @@ function askStatusline() {
 }
 
 // ------------------------------------------------------------------ runtime detection
+const instances = require('./instances');
+const googleHome = env.GEMINI_HOME || (env.ANTIGRAVITY_HOME &&
+  (path.basename(env.ANTIGRAVITY_HOME) === 'antigravity-cli' ? path.dirname(env.ANTIGRAVITY_HOME) : env.ANTIGRAVITY_HOME));
+function runInstances(entries) {
+  if (!entries.length) die('No matching instances found', 1);
+  try {
+    process.exit(instances.run(entries, { source: SRC, remove: UNINSTALL, dry: DRY, yes: YES, ask, args: forwarded }));
+  } catch (e) { die(e.message, 2); }
+}
+if (allInstances && requested.length) die('Use --all-instances or explicit homes, not both', 2);
+if (requested.some(([rt]) => TARGET !== 'auto' && TARGET !== rt && !(TARGET === 'both' && rt !== 'antigravity')))
+  die('Home does not match --target', 2);
+if (requested.length > 1) {
+  try { instances.unique(requested); } catch (e) { die(e.message, 2); }
+}
+if (requested.some(([rt]) => rt === 'antigravity') || new Set(requested.map(([rt]) => rt)).size < requested.length)
+  runInstances(requested);
+if (requested.length && TARGET === 'auto') TARGET = requested.length === 2 ? 'both' : requested[0][0];
+if (TARGET === 'antigravity' && !allInstances)
+  runInstances([['antigravity', path.resolve(googleHome || path.join(HOME, '.gemini'))]]);
+const autoDiscover = TARGET === 'auto' && !requested.length && !CLAUDE_DIR_GIVEN && !CODEX_DIR_GIVEN &&
+  !UNINSTALL && !PLAN_GIVEN && !FABLE_GIVEN && !CODEX_PLAN_GIVEN;
+if (allInstances || autoDiscover) {
+  const active = { claude: env.CLAUDE_DIR || env.CLAUDE_CONFIG_DIR, codex: env.CODEX_DIR || env.CODEX_HOME,
+    antigravity: googleHome };
+  const entries = instances.discover(HOME, active, TARGET);
+  if (allInstances || entries.some(([rt, dir]) => rt === 'antigravity' || dir !== path.join(HOME, '.' + rt))) {
+    if (autoDiscover) {
+      for (const rt of ['claude', 'codex']) {
+        if (onPath(rt)) entries.push([rt, path.join(HOME, '.' + rt)]);
+      }
+    }
+    runInstances(entries);
+  }
+}
 let DO_CLAUDE = false, DO_CODEX = false;
 const skippedRuntime = (rt, dir) => err(`${rt}: ${dir} found but no ${rt} on PATH — skipped (--target ${rt} for it alone, --target both for both)`);
 if (TARGET === 'claude') DO_CLAUDE = true;
@@ -482,8 +528,8 @@ const shellWord = (w) => (/^[\w@%+=:,./-]+$/.test(w) ? w : `'${w.replace(/'/g, "
 // The flag command the picks stand for, with the homes this run was given; its --dry-run is the review.
 function wizardCommand(choices) {
   const argv = [...wizard.flags(choices).argv];
-  if (CLAUDE_DIR_GIVEN) argv.push('--home', CLAUDE_DIR);
-  if (CODEX_DIR_GIVEN) argv.push('--codex-home', CODEX_DIR);
+  if (choices.target !== 'codex' && (CLAUDE_DIR_GIVEN || env.CLAUDE_CONFIG_DIR)) argv.push('--home', CLAUDE_DIR);
+  if (choices.target !== 'claude' && (CODEX_DIR_GIVEN || env.CODEX_HOME)) argv.push('--codex-home', CODEX_DIR);
   return argv;
 }
 function wizardReview(argv) {
@@ -520,6 +566,8 @@ function runWizard() {
   let id = 'runtimes';
   for (;;) {
     let spec = wizard.steps(detected()).find((s) => s.id === id);
+    if (id === 'runtimes' && requested.length === 1 && TARGET !== 'both')
+      spec.items = spec.items.filter((item) => item.value === TARGET);
     const kept = picks[STEP_KEY[id] || id];
     const at = typeof kept === 'string' ? spec.items.findIndex((it) => it.value === kept) : -1;
     if (at >= 0) spec = { ...spec, initial: at };
@@ -687,7 +735,7 @@ function prettyModel(m, modern = false) {
 // live.plan is the profile's plan, live.from why, live.org/live.raw the account's own value.
 function detectPlan(runtime) {
   const out = python([path.join(SRC, 'skills/ai-task/state.py'), 'profile', 'detect', '--runtime', runtime, '--json'],
-    { env: { ...env, HOME, CODEX_HOME: CODEX_DIR }, allowFail: true });
+    { env: { ...env, HOME, CLAUDE_CONFIG_DIR: CLAUDE_DIR, CODEX_HOME: CODEX_DIR }, allowFail: true });
   try {
     const detected = JSON.parse(out);
     if (isObj(detected.live)) return { ...detected.live, status: detected.status, render: detected.render,
@@ -950,8 +998,34 @@ function shSplit(s) {                                            // shlex.split,
 // replaced by a second run the same day); with own it stays behind --then, and own brings
 // a replaced command back. The mode is recorded there too: a run without --statusline
 // keeps the recorded one, so the update notice's `--yes` does not undo own.
+// Bind only shipped commands, preserving user hooks and the default spelling.
+function bindCommand(command, runtime) {
+  const selected = path.resolve(runtime === 'claude' ? CLAUDE_DIR : CODEX_DIR);
+  const dir = exists(selected) ? fs.realpathSync(selected) : selected;
+  if (dir === path.join(HOME, '.' + runtime)) return command;
+  const escaped = dir.replace(/["\\$`]/g, (c) => '\\' + c);
+  return command.replace('$HOME/.' + runtime + '/hooks/', () => escaped + '/hooks/');
+}
+
+function instanceHooks(doc, runtime, existing) {
+  for (const [event, groups] of Object.entries(doc.hooks || {})) {
+    const replacements = new Map();
+    for (const group of groups) for (const hook of group.hooks) {
+      const old = hook.command;
+      hook.command = bindCommand(old, runtime);
+      replacements.set(old, hook.command);
+    }
+    for (const group of existing?.hooks?.[event] || []) {
+      if (!Array.isArray(group?.hooks)) continue;
+      for (const h of group.hooks) if (replacements.has(h?.command)) h.command = replacements.get(h.command);
+    }
+  }
+  return doc;
+}
+
+const legacyGate = '"$HOME/.claude/hooks/runtime-gate.py" statusline';
 function statuslineGate(file, gate, mode) {
-  const PREFIX = '"$HOME/.claude/hooks/runtime-gate.py" statusline';
+  const PREFIX = bindCommand(legacyGate, 'claude');
   const RECORD = path.join(path.dirname(file), 'riskrails', 'statusline.json');
   let record = {};
   try { const r = JSON.parse(read(RECORD)); if (isObj(r)) record = r; } catch (e) { /* none yet */ }
@@ -975,6 +1049,10 @@ function statuslineGate(file, gate, mode) {
   }
   const line = settings.statusLine;
   const cmd = isObj(line) ? (line.command === undefined ? '' : line.command) : '';
+  if (PREFIX !== legacyGate && typeof cmd === 'string' && cmd.startsWith(legacyGate)) {
+    line.command = PREFIX + cmd.slice(legacyGate.length);
+    gate = 'moved';
+  }
   let ours = typeof cmd === 'string' && cmd.startsWith(PREFIX);
   if (typeof cmd === 'string' && cmd.startsWith(OLD_PREFIX)) {
     line.command = PREFIX + cmd.slice(OLD_PREFIX.length);
@@ -1087,7 +1165,7 @@ function claudeDryRun() {
   out(`== claude: target directory ${CLAUDE_DIR}`);
   for (const l of statuslineGate(path.join(CLAUDE_DIR, 'settings.json'), 'on', 'dry')) out('== ' + l);
   out(`== settings snippet (merged into ${CLAUDE_DIR}/settings.json):`);
-  out(pretty(C.snippet));
+  out(pretty(instanceHooks(clone(C.snippet), 'claude')));
   let current = {};
   try { current = readJSON(path.join(CLAUDE_DIR, 'settings.json')); } catch (e) { /* nothing installed yet */ }
   if (Object.hasOwn(current, 'autoCompactWindow') && !Object.hasOwn(ownershipPlans.claude.plan.merged, 'autoCompactWindow'))
@@ -1358,7 +1436,19 @@ function pluginHookKeys(plugin, file) {
   }
   return keys;
 }
-const homeScript = (c) => { const m = typeof c === 'string' && c.match(/\$HOME\/\.(?:claude|codex)\/hooks\/([\w.-]+)/); return m ? m[1] : null; };
+const homeScript = (command) => {
+  if (typeof command !== 'string') return null;
+  for (const rt of ['claude', 'codex']) {
+    const prefix = '$HOME/.' + rt + '/hooks/';
+    for (const candidate of [prefix, bindCommand(prefix, rt)]) {
+      const start = command.indexOf('"' + candidate);
+      if (start < 0) continue;
+      const script = command.slice(start + 1 + candidate.length).match(/^([\w.-]+)"/);
+      if (script) return script[1];
+    }
+  }
+  return null;
+};
 const pluginRuns = (keys, ev, c) => !!keys[ev] && keys[ev].has(homeScript(c));
 
 // The groups of `newHooks` the plugin does not already run.
@@ -1610,7 +1700,7 @@ function claudeApply() {
     if (C.GATE === 'off' && hadStopFailure) out('removed: runtime-gate StopFailure (no Fable on this install)');
     // `*` replaces arrays wholesale (wanted for availableModels/fallbackModel), so everything
     // but .hooks merges first. CLAUDE_CODE_SUBAGENT_MODEL=sonnet from older installs goes.
-    const snippet = clone(C.snippet);
+    const snippet = instanceHooks(clone(C.snippet), 'claude', doc);
     const keys = pluginHookKeys(plugin, 'hooks.json');
     const newHooks = withoutPluginHooks(snippet.hooks || {}, keys);
     delete snippet.hooks;
@@ -1847,7 +1937,7 @@ function codexDryRun() {
   out('   routing: riskrails/routing.md');
   out('   profile: riskrails/profile.json');
   out(`== hooks.json entries (merged into ${CODEX_DIR}/hooks.json):`);
-  out(pretty(readJSON(path.join(SRC, 'codex/hooks.json'))));
+  out(pretty(instanceHooks(readJSON(path.join(SRC, 'codex/hooks.json')), 'codex')));
   out('== reminder: Codex lists a non-managed hook until you review it in /hooks');
 }
 
@@ -1895,7 +1985,7 @@ function codexApply() {
     dropHooks(doc, SHIM_RE);
     const keys = pluginHookKeys(plugin, 'codex-hooks.json');
     if (dropPluginDuplicates(doc, keys)) out('removed: the hook entries the riskrails plugin now runs');
-    const fresh = withoutPluginHooks(readJSON(path.join(SRC, 'codex/hooks.json')).hooks, keys);
+    const fresh = withoutPluginHooks(instanceHooks(readJSON(path.join(SRC, 'codex/hooks.json')), 'codex', doc).hooks, keys);
     const changed = Object.entries(fresh).some(([ev, entries]) => ((isObj(doc.hooks) && doc.hooks[ev]) || []).some(
       (old) => entries.some((e) => sameList(commands(e), commands(old)) && !sameList(e, old))));
     writeManaged(CODEX_DIR, HOOKS, pretty(mergeHooks(doc, fresh, true)) + '\n');
@@ -2048,6 +2138,7 @@ function homePlan(home, shipped, names, snippet) {
     return false;
   });
   const plan = uninstall.planUninstall({
+    gate: bindCommand(legacyGate, "claude"),
     files,
     shippedHooks: shipped.filter((f) => f.startsWith('hooks/')).map((f) => f.slice('hooks/'.length)),
     earlierSettings: oldestBackup(home, names[0]),

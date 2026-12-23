@@ -22,38 +22,38 @@ version: `npx riskrails` alone runs whatever was published last, and the hooks
 it installs see every command an agent runs.
 
 ```bash
-npx riskrails@4.10.1                       # detects Claude Code, Codex, or both, and updates each
-npx riskrails@4.10.1 --target codex        # auto | claude | codex | both
-npx riskrails@4.10.1 --dry-run             # print what would be written, write nothing
-npx riskrails@4.10.1 --home ~/alt-claude   # another Claude home (--codex-home for Codex)
-# The installer does not read CLAUDE_CONFIG_DIR or CODEX_HOME: with a home other than
-# ~/.claude or ~/.codex, pass it with --home / --codex-home (or CLAUDE_DIR / CODEX_DIR).
+npx riskrails@4.10.2                       # detects Claude Code, Codex, or both, and updates each
+npx riskrails@4.10.2 --target codex        # auto | claude | codex | both
+npx riskrails@4.10.2 --dry-run             # print what would be written, write nothing
+npx riskrails@4.10.2 --home ~/alt-claude   # another Claude home (--codex-home for Codex)
+npx riskrails@4.10.2 --all-instances --dry-run
+npx riskrails@4.10.2 --all-instances --yes
 
 # Claude-side options. The plan is detected from ~/.claude.json (organizationRateLimitTier
 # tells Max 5x from 20x; a Team account by its seat) and, on a terminal, proposed for you
 # to confirm with Enter; --yes takes the detection, or the plan recorded last time, without asking:
-npx riskrails@4.10.1 --plan pro            # Pro: opusplan session, opus pinned for STRONG and EXPERT
-npx riskrails@4.10.1 --plan team-pro       # Team, Standard seat: the pro profile with the Team label
-npx riskrails@4.10.1 --plan team-max       # Team, Premium seat: the max profile, Fable session when enabled
-npx riskrails@4.10.1 --plan max            # Max 5x: Fable [1m] session when enabled
-npx riskrails@4.10.1 --plan ultra          # Ultra (was Max 20x; max20 still works): max's settings, EXPERT twice per task without asking
-npx riskrails@4.10.1 --plan max --fable no # no Fable anywhere; architect inherits the Opus session
-npx riskrails@4.10.1 --plan balanced-max   # BalancedMax: only the session is strong (Opus 5.5, 200k); readers on Haiku,
+npx riskrails@4.10.2 --plan pro            # Pro: opusplan session, opus pinned for STRONG and EXPERT
+npx riskrails@4.10.2 --plan team-pro       # Team, Standard seat: the pro profile with the Team label
+npx riskrails@4.10.2 --plan team-max       # Team, Premium seat: the max profile, Fable session when enabled
+npx riskrails@4.10.2 --plan max            # Max 5x: Fable [1m] session when enabled
+npx riskrails@4.10.2 --plan ultra          # Ultra (was Max 20x; max20 still works): max's settings, EXPERT twice per task without asking
+npx riskrails@4.10.2 --plan max --fable no # no Fable anywhere; architect inherits the Opus session
+npx riskrails@4.10.2 --plan balanced-max   # BalancedMax: only the session is strong (Opus 5.5, 200k); readers on Haiku,
                                           # judgement on Sonnet, reviews on Opus, EXPERT at high, no Fable, no xhigh;
                                           # also picks the Codex balanced-max profile (Sol session, readers on Luna)
 
 # Codex options. If the saved plan and ~/.codex/auth.json cannot identify the tier,
 # the installer asks you to choose. With --yes it stops before writing.
-npx riskrails@4.10.1 --codex-plan plus     # Plus: Sol at medium, three agent threads, Astra at high, no xhigh
-npx riskrails@4.10.1 --codex-plan pro-200  # Pro 200: Astra 6.3 at high, six agent threads, Astra at xhigh; pro-100 and pro-500 share its budgets;
+npx riskrails@4.10.2 --codex-plan plus     # Plus: Sol at medium, three agent threads, Astra at high, no xhigh
+npx riskrails@4.10.2 --codex-plan pro-200  # Pro 200: Astra 6.3 at high, six agent threads, Astra at xhigh; pro-100 and pro-500 share its budgets;
                                           # free, go and business have profiles too; plain `pro` is refused (pick the tier)
-npx riskrails@4.10.1 --codex-plan balanced-max  # Pro's budgets, Sol session, FAST readers on Luna, Astra at high
+npx riskrails@4.10.2 --codex-plan balanced-max  # Pro's budgets, Sol session, FAST readers on Luna, Astra at high
 
 # Context (both runtimes):
-npx riskrails@4.10.1 --context economy     # the plan's compaction window (800 000 Max, 300 000 Pro); the guard also blocks
-npx riskrails@4.10.1 --context default     # the default: each runtime's own window and compaction; the guard only warns
-npx riskrails@4.10.1 --statusline-context no  # no model and context line in the statusline (default yes)
-npx riskrails@4.10.1 --statusline own         # Claude: keep your own statusline command (from 3.2.1; default riskrails: the plugin's)
+npx riskrails@4.10.2 --context economy     # the plan's compaction window (800 000 Max, 300 000 Pro); the guard also blocks
+npx riskrails@4.10.2 --context default     # the default: each runtime's own window and compaction; the guard only warns
+npx riskrails@4.10.2 --statusline-context no  # no model and context line in the statusline (default yes)
+npx riskrails@4.10.2 --statusline own         # Claude: keep your own statusline command (from 3.2.1; default riskrails: the plugin's)
 ```
 
 **Menus on a terminal (from 4.1.0).** Each question is a menu in this order:
@@ -99,14 +99,37 @@ Node 18 or newer and `python3` (Python 3.11 or newer) on `PATH` are required;
 the installer stops with one line when either is missing. From a checkout, `node bin/riskrails.js`
 takes the same flags. `./install.sh` only prints the `npx` line and exits 2.
 
-**Which runtimes.** `--target auto` installs for each runtime whose CLI is on
-`PATH`, and asks for that runtime's plan only. A `~/.claude` or `~/.codex`
-directory without its CLI is skipped with a one-line note; `--target both`
-includes it anyway, which is also the way in when the CLI exists but is not on
-this shell's `PATH` (an IDE extension's bundled binary, `sudo` without
-`~/.local/bin`). Naming `--home` alone installs Claude only, `--codex-home`
-alone Codex only. If it finds neither CLI it stops and tells you which
-`--target` to name; it never guesses one.
+### Multiple instances
+
+A plain install or update discovers named directories such as `~/.claude-team`,
+`~/.codex-work` and `~/.gemini-work` beside the defaults. Discovery checks
+direct children of `HOME` for account files, a RiskRails profile, or the
+Antigravity CLI directory or plugin. It skips symlink entries. Use
+`--all-instances --dry-run` to preview the marked homes and
+`--all-instances --target codex` to limit discovery to Codex.
+For a standard Claude or Codex setup the installer still checks the CLI on PATH.
+`--target both` selects Claude and Codex.
+
+Explicit paths select only those instances. Repeat a flag for arbitrary names.
+The installer also reads `CLAUDE_CONFIG_DIR`, `CODEX_HOME` and `GEMINI_HOME`.
+The legacy overrides `CLAUDE_DIR` and `CODEX_DIR` take precedence over the
+native variables. A home flag takes precedence over both.
+
+```bash
+npx riskrails@4.10.2 --home ~/.claude --home ~/.claude-team
+npx riskrails@4.10.2 --uninstall --codex-home ~/.codex-work
+npx riskrails@4.10.2 --uninstall --antigravity-home ~/.gemini-work
+```
+
+Claude reads `~/.claude.json` for the default home and `.claude.json` inside
+each alternate home. Codex reads only that home's `auth.json`. If a login
+is missing or a Pro tier is ambiguous, choose the plan for that home explicitly.
+Antigravity manages subscriptions and model selection. Its home flag names
+the Gemini directory containing `config/plugins`. RiskRails runs `agy plugin
+install` or `agy plugin uninstall riskrails` with an isolated temporary HOME.
+
+Each instance has its own update. If one fails, the command reports the path,
+continues with the others and exits nonzero. Retry just that path after fixing it.
 
 **Updating.** The same command updates in place: it backs up what it replaces
 under `<home>/backups/<stamp>/`, never duplicates a hook entry, and never
@@ -137,14 +160,14 @@ Restart the runtime afterwards.
 ## Uninstalling
 
 ```bash
-npx riskrails@<version> --uninstall [--target T] [--home DIR] [--codex-home DIR] [--dry-run] [--yes]
+npx riskrails@<version> --uninstall [--target T] [--home DIR] [--codex-home DIR] [--antigravity-home DIR] [--all-instances] [--dry-run] [--yes]
 ```
 
 Only those flags go with `--uninstall` (any other exits 2). Without a terminal
 it needs `--yes` or `--dry-run`; on a terminal it prints the plan and asks
 `[y/N]`. `--dry-run` prints the plan and writes nothing.
 
-Nothing is deleted. These are **moved** under `<home>/backups/<stamp>/`: the
+For Claude and Codex, these are **moved** under `<home>/backups/<stamp>/`: the
 agents, the hook files, the skills, `riskrails/` and `bin/claude-1m` (and the
 `~/.local/bin/claude-1m` link, when it points at this home). These are
 **edited**, after a copy of each goes to the same folder: our hook entries are
@@ -196,7 +219,7 @@ run it with.
 ## Google Antigravity with Gemini
 
 Use the Antigravity CLI (`agy`) and Python 3.11 or newer. From the root of
-a RiskRails 4.10.1 checkout or the extracted npm package, run these commands.
+a RiskRails 4.10.2 checkout or the extracted npm package, run these commands.
 
 ```bash
 agy plugin validate . --json
