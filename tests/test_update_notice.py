@@ -49,7 +49,8 @@ class TestUpdateNotice(unittest.TestCase):  # pylint: disable=too-many-public-me
             os.makedirs(path)
         self.registry = self.tmp + "/registry.json"
         self.env = {k: v for k, v in os.environ.items() if k not in (
-            "AI_HOOK_RUNTIME", "CI", "RISKRAILS_NO_UPDATE_CHECK", "CLAUDE_CODE_SESSION_ID", "CLAUDECODE")}
+            "AI_HOOK_RUNTIME", "CI", "RISKRAILS_NO_UPDATE_CHECK", "CLAUDECODE",
+            "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "AI_UNATTENDED", "CLAUDE_CODE_SESSION_ATTENDED")}
         self.env.update(HOME=self.home, CLAUDE_CONFIG_DIR=self.config, CODEX_HOME=self.codex,
                         AI_CONTEXT_GUARD_STATE=self.tmp + "/state",
                         RISKRAILS_REGISTRY_URL="http://127.0.0.1:9/riskrails/latest")

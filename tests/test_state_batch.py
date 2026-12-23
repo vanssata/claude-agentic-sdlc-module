@@ -117,12 +117,18 @@ class TestBatch(Base):  # pylint: disable=too-many-public-methods  # one test pe
         self.assertEqual((shown["ready"], shown["batch"], len(shown["steps"])), ([], False, 4))
         self.assertEqual((shown["batch_policy"]["tier"], shown["batch_policy"]["parallel"]), ("BALANCED", 3))
 
+    def _tier_steps(self):
+        # Exercise the project and default caps independently of the developer's Claude profile.
+        env = {"CLAUDE_CONFIG_DIR": os.path.join(self.p.tmp.name, ".claude"),
+               "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS": "20"}
+        return json.loads(self.p.ok("steps", "--json", env=env).stdout)
+
     def _shown_tier(self, batch, workers_level=None):
         self._project(batch=batch)
         if workers_level:
             self.p.write(".ai/policies/workers.json", json.dumps({"version": 1, "workers_level": workers_level}))
         self._start()
-        return json.loads(self.p.ok("steps", "--json").stdout)
+        return self._tier_steps()
 
     def test_adaptive_dispatch_respects_mode_capacity_and_choice(self):
         self._project(table=False)
@@ -524,7 +530,7 @@ class TestBatch(Base):  # pylint: disable=too-many-public-methods  # one test pe
 
     def _tiers(self, tiers):
         self._start(steps=[dict(s, tier=t) for s, t in zip(self.PLAN, tiers)])
-        return json.loads(self.p.ok("steps", "--json").stdout)
+        return self._tier_steps()
 
     def test_step_tier_is_stored_upper_case_and_missing_is_null(self):
         self._project(table=False)

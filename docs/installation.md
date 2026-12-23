@@ -22,38 +22,38 @@ version: `npx riskrails` alone runs whatever was published last, and the hooks
 it installs see every command an agent runs.
 
 ```bash
-npx riskrails@4.9.0                       # detects Claude Code, Codex, or both, and updates each
-npx riskrails@4.9.0 --target codex        # auto | claude | codex | both
-npx riskrails@4.9.0 --dry-run             # print what would be written, write nothing
-npx riskrails@4.9.0 --home ~/alt-claude   # another Claude home (--codex-home for Codex)
+npx riskrails@4.10.1                       # detects Claude Code, Codex, or both, and updates each
+npx riskrails@4.10.1 --target codex        # auto | claude | codex | both
+npx riskrails@4.10.1 --dry-run             # print what would be written, write nothing
+npx riskrails@4.10.1 --home ~/alt-claude   # another Claude home (--codex-home for Codex)
 # The installer does not read CLAUDE_CONFIG_DIR or CODEX_HOME: with a home other than
 # ~/.claude or ~/.codex, pass it with --home / --codex-home (or CLAUDE_DIR / CODEX_DIR).
 
 # Claude-side options. The plan is detected from ~/.claude.json (organizationRateLimitTier
 # tells Max 5x from 20x; a Team account by its seat) and, on a terminal, proposed for you
 # to confirm with Enter; --yes takes the detection, or the plan recorded last time, without asking:
-npx riskrails@4.9.0 --plan pro            # Pro: opusplan session, opus pinned for STRONG and EXPERT
-npx riskrails@4.9.0 --plan team-pro       # Team, Standard seat: the pro profile with the Team label
-npx riskrails@4.9.0 --plan team-max       # Team, Premium seat: the max profile, Fable session when enabled
-npx riskrails@4.9.0 --plan max            # Max 5x: Fable [1m] session when enabled
-npx riskrails@4.9.0 --plan ultra          # Ultra (was Max 20x; max20 still works): max's settings, EXPERT twice per task without asking
-npx riskrails@4.9.0 --plan max --fable no # no Fable anywhere; architect inherits the Opus session
-npx riskrails@4.9.0 --plan balanced-max   # BalancedMax: only the session is strong (Opus 5.5, 200k); readers on Haiku,
+npx riskrails@4.10.1 --plan pro            # Pro: opusplan session, opus pinned for STRONG and EXPERT
+npx riskrails@4.10.1 --plan team-pro       # Team, Standard seat: the pro profile with the Team label
+npx riskrails@4.10.1 --plan team-max       # Team, Premium seat: the max profile, Fable session when enabled
+npx riskrails@4.10.1 --plan max            # Max 5x: Fable [1m] session when enabled
+npx riskrails@4.10.1 --plan ultra          # Ultra (was Max 20x; max20 still works): max's settings, EXPERT twice per task without asking
+npx riskrails@4.10.1 --plan max --fable no # no Fable anywhere; architect inherits the Opus session
+npx riskrails@4.10.1 --plan balanced-max   # BalancedMax: only the session is strong (Opus 5.5, 200k); readers on Haiku,
                                           # judgement on Sonnet, reviews on Opus, EXPERT at high, no Fable, no xhigh;
                                           # also picks the Codex balanced-max profile (Sol session, readers on Luna)
 
 # Codex options. If the saved plan and ~/.codex/auth.json cannot identify the tier,
 # the installer asks you to choose. With --yes it stops before writing.
-npx riskrails@4.9.0 --codex-plan plus     # Plus: Sol at medium, three agent threads, Astra at high, no xhigh
-npx riskrails@4.9.0 --codex-plan pro-200  # Pro 200: Astra 6.3 at high, six agent threads, Astra at xhigh; pro-100 and pro-500 share its budgets;
+npx riskrails@4.10.1 --codex-plan plus     # Plus: Sol at medium, three agent threads, Astra at high, no xhigh
+npx riskrails@4.10.1 --codex-plan pro-200  # Pro 200: Astra 6.3 at high, six agent threads, Astra at xhigh; pro-100 and pro-500 share its budgets;
                                           # free, go and business have profiles too; plain `pro` is refused (pick the tier)
-npx riskrails@4.9.0 --codex-plan balanced-max  # Pro's budgets, Sol session, FAST readers on Luna, Astra at high
+npx riskrails@4.10.1 --codex-plan balanced-max  # Pro's budgets, Sol session, FAST readers on Luna, Astra at high
 
 # Context (both runtimes):
-npx riskrails@4.9.0 --context economy     # the plan's compaction window (800 000 Max, 300 000 Pro); the guard also blocks
-npx riskrails@4.9.0 --context default     # the default: each runtime's own window and compaction; the guard only warns
-npx riskrails@4.9.0 --statusline-context no  # no model and context line in the statusline (default yes)
-npx riskrails@4.9.0 --statusline own         # Claude: keep your own statusline command (from 3.2.1; default riskrails: the plugin's)
+npx riskrails@4.10.1 --context economy     # the plan's compaction window (800 000 Max, 300 000 Pro); the guard also blocks
+npx riskrails@4.10.1 --context default     # the default: each runtime's own window and compaction; the guard only warns
+npx riskrails@4.10.1 --statusline-context no  # no model and context line in the statusline (default yes)
+npx riskrails@4.10.1 --statusline own         # Claude: keep your own statusline command (from 3.2.1; default riskrails: the plugin's)
 ```
 
 **Menus on a terminal (from 4.1.0).** Each question is a menu in this order:
@@ -196,7 +196,7 @@ run it with.
 ## Google Antigravity with Gemini
 
 Use the Antigravity CLI (`agy`) and Python 3.11 or newer. From the root of
-a RiskRails 4.9.0 checkout or the extracted npm package, run these commands.
+a RiskRails 4.10.1 checkout or the extracted npm package, run these commands.
 
 ```bash
 agy plugin validate . --json
