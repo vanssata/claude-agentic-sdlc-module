@@ -4,6 +4,18 @@ Notable changes to RiskRails (npm package `riskrails`). Format: [Keep a Changelo
 
 ## [Unreleased]
 
+## [4.10.1] — 2026-12-23
+
+### Upgrade
+- Upgrade directly from 4.9.0 to 4.10.1 on npm. This package includes the 4.10.0 changes, which shipped on GitHub only.
+- Run `npx riskrails@4.10.1`, then `/rr-setup --update` in each project. On Codex, trust changed hooks again in `/hooks`.
+- Fresh projects can skip guarded review for eligible changes of up to 20 files. Existing projects keep one review by default. See [the review conditions](docs/weight.md#when-guarded-work-can-skip-review).
+
+### Fixed
+- Batch tier and update notice tests now run independently of local Claude profiles, concurrency limits and active Codex sessions.
+
+## [4.10.0] — 2026-12-22
+
 ### Changed
 - Fresh projects can skip guarded review for up to 20 changed files when all
   [verification and risk checks](docs/weight.md#when-guarded-work-can-skip-review)
@@ -288,6 +300,8 @@ Project schema 10 → 11: run `/rr-setup --update` after upgrading.
 - Risk tiers replaced by the weight and three modes (light, guarded, full); `/ai-*` and `/sdlc-*` become `/rr-*` (old names kept as aliases).
 - Guards in one Python process; task state in `.ai/state/state.json`. See "Upgrade to 3.0" in the README.
 
+[4.10.1]: https://github.com/vanssata/claude-agentic-sdlc-module/compare/v4.10.0...v4.10.1
+[4.10.0]: https://github.com/vanssata/claude-agentic-sdlc-module/compare/v4.9.0...v4.10.0
 [4.9.0]: https://github.com/vanssata/claude-agentic-sdlc-module/compare/v4.8.0...v4.9.0
 [4.8.0]: https://github.com/vanssata/claude-agentic-sdlc-module/compare/v4.6.0...v4.8.0
 [4.6.0]: https://github.com/vanssata/claude-agentic-sdlc-module/compare/v4.5.0...v4.6.0
