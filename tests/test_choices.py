@@ -712,18 +712,21 @@ class TestArchitect(Base):
         self.assertIn("ARCHITECT_RUN yes", self.arch(*topic).stdout)
 
     def test_architect_project_mandate_preserves_model_and_completion(self):
-        self.p.profile(MAX)
+        self.p.profile(CODEX)
+        codex = {"runtime": "codex", "env": {"CODEX_HOME": self.p.home}}
         self.p.write("docs/sdlc/intent/demo.md", "intent")
         topic = ("--topic", self.SLUG)
         args = (*topic, "--mode", "guarded", "--novelty", "1", "--project-requires-architect")
-        self.assertIn("CHOICE_ASK Q1 architect", self.arch(*args, runtime="codex").stdout)
-        self.assertIn("pending questions: Q1", self.arch(*args, runtime="codex").stdout)
-        self.p.ok("answer", *topic, "Q1=B", "--by", "Rita")
-        out = self.arch(*args, runtime="codex").stdout
+        prompt = self.arch(*args, **codex).stdout
+        self.assertIn("CHOICE_ASK Q1 architect", prompt)
+        self.assertIn("ARCHITECT_MODEL on=gpt-6.3-astra off=gpt-6.2-sol", prompt)
+        self.assertIn("pending questions: Q1", self.arch(*args, **codex).stdout)
+        self.p.ok("answer", *topic, "Q1=B", "--by", "Rita", **codex)
+        out = self.arch(*args, **codex).stdout
         self.assertIn("ARCHITECT_RUN yes", out)
         token = out.split("ARCHITECT_INPUT ")[1].splitlines()[0]
-        self.p.ok("choice", "complete", *topic, "--input", token, runtime="codex")
-        self.assertIn("input unchanged", self.arch(*args, runtime="codex").stdout)
+        self.p.ok("choice", "complete", *topic, "--input", token, **codex)
+        self.assertIn("input unchanged", self.arch(*args, **codex).stdout)
 
     def test_architect_spec_completion_after_rendering_decisions(self):
         path = "docs/sdlc/specs/demo.md"
